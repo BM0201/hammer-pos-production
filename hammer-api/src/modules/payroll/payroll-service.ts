@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
 import { calculateMonthlyPayroll, generateSalaryHistory, type ProratedSalaryResult } from "./payroll-calculator";
 import { generateDisbursementsForRun } from "./payroll-disbursement-service";
+import { splitNetPayBiweekly } from "./biweekly-split";
 import { computePayrollLineBreakdown, round2, type PayrollRates } from "./payroll-nicaragua";
 import { getPayrollRates } from "./payroll-rate-config";
 import {
@@ -548,6 +549,108 @@ export type CalculatePayrollOptions = {
   skipLoanEmployeeIds?: string[];
 };
 
+/**
+ * Empleados que YA están en una corrida POSTED de ese mes (otra que no sea
+ * `exceptRunId`). Una planilla posteada ya pagó o va a pagar a esa gente: una
+ * corrida de "todas las sucursales" encima de una por sucursal los pagaba
+ * dos veces (noviembre 2026: 1ª quincena de 3 empleados repetida).
+ */
+async function employeesInPostedRunsFor(year: number, month: number, exceptRunId?: string) {
+  const lines = await prisma.payrollLine.findMany({
+    where: { payrollRun: { year, month, status: "POSTED", ...(exceptRunId ? { id: { not: exceptRunId } } : {}) } },
+    select: { employeeId: true, employee: { select: { fullName: true } } },
+  });
+  return new Map(lines.map((l) => [l.employeeId, l.employee.fullName]));
+}
+
+/** Nombres de los empleados de `employeeIds` que ya están en una planilla posteada (pura, para el guard de postear). */
+export function doublePostedEmployeeNames(employeeIds: string[], postedById: Map<string, string>): string[] {
+  return [...new Set(employeeIds)].filter((id) => postedById.has(id)).map((id) => postedById.get(id)!);
+}
+
+export type ComputedPayrollLine = ReturnType<typeof computePayrollLineBreakdown> & {
+  employeeId: string;
+  firstHalf: number;
+  secondHalf: number;
+};
+
+/**
+ * Calcula las líneas de la planilla SIN escribir nada (solo lecturas). La usan
+ * el cálculo que guarda (calculatePayrollRun) y la planilla sugerida del
+ * Centro de operaciones, así ambos dan exactamente los mismos números.
+ */
+async function computePayrollLines(
+  year: number,
+  month: number,
+  branchId: string | undefined,
+  options: CalculatePayrollOptions | undefined,
+  exceptRunId?: string,
+) {
+  const [result, rates, postedById] = await Promise.all([
+    calculateMonthlyPayroll(year, month, branchId),
+    // Se pasa el período de ESTA corrida (no el mes actual): una planilla de
+    // marzo recalculada en mayo usa las tasas legales vigentes en marzo.
+    getPayrollRates({ year, month }),
+    employeesInPostedRunsFor(year, month, exceptRunId),
+  ]);
+
+  // Antigüedad por empleado: define la tasa de provisión de indemnización
+  // (tramos del Art. 45 CT) al corte del período que se calcula.
+  const employeeFlagsById = new Map(
+    (
+      await prisma.employee.findMany({
+        where: { id: { in: result.employees.map((emp) => emp.employeeId) } },
+        select: { id: true, startDate: true, lastLiquidationAt: true, applyIrRetention: true, inssSalary: true },
+      })
+    ).map((emp) => [emp.id, emp]),
+  );
+  const periodEnd = lastMomentOfMonth(year, month);
+  const includeIds = options?.includeEmployeeIds?.length ? new Set(options.includeEmployeeIds) : null;
+  const skipLoanIds = new Set(options?.skipLoanEmployeeIds ?? []);
+  // Asistencia: cada falta INJUSTIFICADA del mes es un día de pago menos.
+  const absenceDaysById = await unjustifiedAbsenceDaysByEmployee(
+    result.employees.map((emp) => emp.employeeId),
+    year,
+    month,
+  );
+
+  const lines: ComputedPayrollLine[] = [];
+  const skippedAlreadyPosted: { employeeId: string; fullName: string }[] = [];
+  for (const emp of result.employees) {
+    if (emp.daysWorked === 0) continue;
+    // Selección unitaria del cálculo: empleados fuera de la lista no entran.
+    if (includeIds && !includeIds.has(emp.employeeId)) continue;
+    // Ya cobra en otra planilla posteada de este mes: no se le vuelve a calcular.
+    if (postedById.has(emp.employeeId)) {
+      skippedAlreadyPosted.push({ employeeId: emp.employeeId, fullName: postedById.get(emp.employeeId)! });
+      continue;
+    }
+    const grossSalary = Math.max(0, emp.proratedSalary);
+    const loanDeductions = skipLoanIds.has(emp.employeeId) ? 0 : await calculateLoanDeduction(emp.employeeId, grossSalary);
+    const empFlags = employeeFlagsById.get(emp.employeeId);
+    // Cálculo Nicaragua (payroll-nicaragua.ts): INSS laboral + IR solo si al
+    // trabajador se le retiene (applyIrRetention), cargas patronales y provisiones.
+    const line = computePayrollLineBreakdown({
+      monthlySalary: emp.monthlySalary,
+      grossSalary,
+      daysWorked: emp.daysWorked,
+      totalDays: emp.totalDays,
+      loanDeductions,
+      otherDeductions: 0,
+      rates,
+      indemnizacionRate: empFlags
+        ? indemnizacionAccrualRate(monthsOfService(empFlags.lastLiquidationAt ?? empFlags.startDate, periodEnd))
+        : undefined,
+      applyIrRetention: empFlags?.applyIrRetention ?? false,
+      inssMonthlySalary: empFlags?.inssSalary != null ? Number(empFlags.inssSalary) : undefined,
+      absenceDays: absenceDaysById.get(emp.employeeId) ?? 0,
+    });
+    lines.push({ ...line, employeeId: emp.employeeId, ...splitNetPayBiweekly(line.grossSalary, line.netPay) });
+  }
+
+  return { lines, employees: result.employees, rates, skippedAlreadyPosted };
+}
+
 export async function calculatePayrollRun(
   year: number,
   month: number,
@@ -559,13 +662,17 @@ export async function calculatePayrollRun(
 
   const existing = await findPayrollRunForPeriod(year, month, branchId ?? null);
   if (existing?.status === "POSTED") {
-    throw new Error("INVALID_INPUT: La nomina de este periodo ya fue posteada");
+    // Ya posteada (y quizá con quincenas pagadas): no se recalcula, se devuelve tal cual quedó.
+    return {
+      payrollRun: existing,
+      employees: [] as ProratedSalaryResult[],
+      rates: undefined,
+      alreadyPosted: true,
+      skippedAlreadyPosted: [] as { employeeId: string; fullName: string }[],
+    };
   }
 
-  // prompt-nomina-config.md Fase 2.3 — se pasa el período de ESTA corrida
-  // (no el mes actual): una planilla de marzo recalculada en mayo debe usar
-  // las tasas legales vigentes en marzo, no las de hoy.
-  const [result, rates] = await Promise.all([calculateMonthlyPayroll(year, month, branchId), getPayrollRates({ year, month })]);
+  const { lines, employees, rates, skippedAlreadyPosted } = await computePayrollLines(year, month, branchId, options, existing?.id);
   const run = existing
     ? await prisma.payrollRun.update({
         where: { id: existing.id },
@@ -597,56 +704,11 @@ export async function calculatePayrollRun(
   let totalNet = 0;
   let totalEmployerCost = 0;
 
-  // Antigüedad por empleado: define la tasa de provisión de indemnización
-  // (tramos del Art. 45 CT) al corte del período que se calcula.
-  const employeeFlagsById = new Map(
-    (
-      await prisma.employee.findMany({
-        where: { id: { in: result.employees.map((emp) => emp.employeeId) } },
-        select: { id: true, startDate: true, lastLiquidationAt: true, applyIrRetention: true, inssSalary: true },
-      })
-    ).map((emp) => [emp.id, emp]),
-  );
-  const periodEnd = lastMomentOfMonth(year, month);
-  const includeIds = options?.includeEmployeeIds?.length ? new Set(options.includeEmployeeIds) : null;
-  const skipLoanIds = new Set(options?.skipLoanEmployeeIds ?? []);
-  // Asistencia: cada falta INJUSTIFICADA del mes es un día de pago menos.
-  const absenceDaysById = await unjustifiedAbsenceDaysByEmployee(
-    result.employees.map((emp) => emp.employeeId),
-    year,
-    month,
-  );
-
-  for (const emp of result.employees) {
-    if (emp.daysWorked === 0) continue;
-    // Selección unitaria del cálculo: empleados fuera de la lista no entran.
-    if (includeIds && !includeIds.has(emp.employeeId)) continue;
-    const grossSalary = Math.max(0, emp.proratedSalary);
-    const loanDeductions = skipLoanIds.has(emp.employeeId) ? 0 : await calculateLoanDeduction(emp.employeeId, grossSalary);
-    const otherDeductions = 0;
-    const empFlags = employeeFlagsById.get(emp.employeeId);
-    // Cálculo Nicaragua (payroll-nicaragua.ts): INSS laboral + IR solo si al
-    // trabajador se le retiene (applyIrRetention), cargas patronales y provisiones.
-    const line = computePayrollLineBreakdown({
-      monthlySalary: emp.monthlySalary,
-      grossSalary,
-      daysWorked: emp.daysWorked,
-      totalDays: emp.totalDays,
-      loanDeductions,
-      otherDeductions,
-      rates,
-      indemnizacionRate: empFlags
-        ? indemnizacionAccrualRate(monthsOfService(empFlags.lastLiquidationAt ?? empFlags.startDate, periodEnd))
-        : undefined,
-      applyIrRetention: empFlags?.applyIrRetention ?? false,
-      inssMonthlySalary: empFlags?.inssSalary != null ? Number(empFlags.inssSalary) : undefined,
-      absenceDays: absenceDaysById.get(emp.employeeId) ?? 0,
-    });
-
+  for (const line of lines) {
     await prisma.payrollLine.create({
       data: {
         payrollRunId: run.id,
-        employeeId: emp.employeeId,
+        employeeId: line.employeeId,
         grossSalary: decimal(line.grossSalary),
         inssLaboral: decimal(line.inssLaboral),
         ir: decimal(line.ir),
@@ -715,7 +777,7 @@ export async function calculatePayrollRun(
     },
   });
 
-  return { payrollRun, employees: result.employees, rates };
+  return { payrollRun, employees, rates, alreadyPosted: false, skippedAlreadyPosted };
 }
 
 /**
@@ -847,6 +909,17 @@ export async function postPayrollRun(id: string, actorUserId?: string) {
     throw new Error("INVALID_INPUT: Solo se puede postear una nomina en borrador");
   }
 
+  // Nadie se paga dos veces en el mismo mes: si otra planilla posteada ya lo tiene, no se postea este borrador.
+  const alreadyPaid = doublePostedEmployeeNames(
+    existing.lines.map((l) => l.employeeId),
+    await employeesInPostedRunsFor(existing.year, existing.month, existing.id),
+  );
+  if (alreadyPaid.length > 0) {
+    throw new Error(
+      `INVALID_INPUT: ${alreadyPaid.join(", ")} ya está en otra planilla posteada de este mes. Vuelve a calcular este borrador (los quita solo) y luego postea.`,
+    );
+  }
+
   const result = await prisma.$transaction(async (tx) => {
     const transition = await tx.payrollRun.updateMany({
       where: { id, status: "DRAFT" },
@@ -947,3 +1020,71 @@ export async function postPayrollRun(id: string, actorUserId?: string) {
 // eliminó: quedó huérfana desde que payDisbursementPeriod (payroll-disbursement-
 // service) sincroniza el gasto REAL al pagar cada quincena. Reconectarla habría
 // duplicado los gastos de nómina.
+
+/**
+ * Planilla sugerida para el Centro de operaciones: el cálculo de "todas las
+ * sucursales" del mes SIN guardar nada (mismos números que Calcular), más lo
+ * que ya quedó posteado ese mes con el estado de cada quincena. Quien ya está
+ * en una planilla posteada no vuelve a aparecer como pendiente.
+ */
+export async function getSuggestedPayroll(year: number, month: number) {
+  assertValidPayrollPeriod(year, month);
+  const [{ lines }, postedRuns, draft] = await Promise.all([
+    computePayrollLines(year, month, undefined, undefined),
+    prisma.payrollRun.findMany({
+      where: { year, month, status: "POSTED" },
+      select: {
+        lines: { select: { employeeId: true, netPay: true, employee: { select: { fullName: true, branch: { select: { name: true } } } } } },
+        disbursements: { select: { employeeId: true, period: true, amount: true, status: true } },
+      },
+    }),
+    prisma.payrollRun.findFirst({ where: { year, month, branchId: null, status: "DRAFT" }, select: { id: true } }),
+  ]);
+
+  const employees = await prisma.employee.findMany({
+    where: { id: { in: lines.map((l) => l.employeeId) } },
+    select: { id: true, fullName: true, branch: { select: { name: true } } },
+  });
+  const employeeById = new Map(employees.map((e) => [e.id, e]));
+  const pending = lines.map((l) => ({
+    employeeId: l.employeeId,
+    fullName: employeeById.get(l.employeeId)?.fullName ?? "—",
+    branchName: employeeById.get(l.employeeId)?.branch?.name ?? null,
+    grossSalary: l.grossSalary,
+    totalDeductions: l.totalDeductions,
+    netPay: l.netPay,
+    firstHalf: l.firstHalf,
+    secondHalf: l.secondHalf,
+  }));
+
+  const posted = postedRuns.flatMap((run) =>
+    run.lines.map((line) => {
+      const half = (period: "FIRST_HALF" | "SECOND_HALF") => {
+        const d = run.disbursements.find((x) => x.employeeId === line.employeeId && x.period === period);
+        return d ? { amount: Number(d.amount), paid: d.status === "PAID" } : null;
+      };
+      return {
+        employeeId: line.employeeId,
+        fullName: line.employee.fullName,
+        branchName: line.employee.branch?.name ?? null,
+        netPay: Number(line.netPay),
+        firstHalf: half("FIRST_HALF"),
+        secondHalf: half("SECOND_HALF"),
+      };
+    }),
+  );
+
+  const sum = (xs: number[]) => round2(xs.reduce((a, b) => a + b, 0));
+  return {
+    year,
+    month,
+    draftRunId: draft?.id ?? null,
+    pending,
+    pendingTotals: {
+      netPay: sum(pending.map((p) => p.netPay)),
+      firstHalf: sum(pending.map((p) => p.firstHalf)),
+      secondHalf: sum(pending.map((p) => p.secondHalf)),
+    },
+    posted,
+  };
+}

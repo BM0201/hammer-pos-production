@@ -430,7 +430,10 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
         flash("error", getErrorMessage(raw, "Error al calcular nomina"));
         return;
       }
-      const data = unwrapApiData(raw) as PayrollResult;
+      const data = unwrapApiData(raw) as PayrollResult & {
+        alreadyPosted?: boolean;
+        skippedAlreadyPosted?: { employeeId: string; fullName: string }[];
+      };
       setPayrollResult(data);
       if (!selection) {
         // Corrida completa: el roster de selección parte de todos los incluidos.
@@ -438,7 +441,14 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
         setExcludedEmpIds(new Set());
         setSkipLoanEmpIds(new Set());
       }
-      flash("success", `Nomina calculada: ${money(data.totalGross)}`);
+      const skipped = data.skippedAlreadyPosted ?? [];
+      flash(
+        "success",
+        data.alreadyPosted
+          ? "Esta nómina ya está posteada: se muestra lo que quedó, no se recalcula"
+          : `Nomina calculada: ${money(data.totalGross)}` +
+              (skipped.length ? ` · fuera (ya en planilla posteada): ${skipped.map((s) => s.fullName).join(", ")}` : ""),
+      );
       if (data.payrollRunStatus === "POSTED") {
         await loadDisbursements(data.payrollRunId);
       } else {

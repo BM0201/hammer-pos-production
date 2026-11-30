@@ -44,6 +44,8 @@ export async function POST(req: NextRequest) {
       period: month,
       branchId: branchId ?? "all",
       ...serialized,
+      alreadyPosted: result.alreadyPosted,
+      skippedAlreadyPosted: result.skippedAlreadyPosted,
       syncResult: null,
       note: syncToExpenses
         ? "La sincronizacion de gastos se realiza al postear la nomina, no durante el calculo."

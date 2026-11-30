@@ -680,6 +680,22 @@ const server = http.createServer(async (req, res) => {
     return ok(res, [{ id: `cb-${branchId}`, code: "CAJA-01", description: branchId === "br-central" ? "Caja principal Central" : "Caja principal" }]);
   }
   // Tipo de cambio (Configuración y Tesorería): arranca vacío, como producción; guardar agrega al histórico.
+  if (path === "/api/payroll/suggested") {
+    // Muestra fija de la tarjeta "Planilla sugerida" del Centro de operaciones.
+    const half = (amount: number, paid: boolean) => ({ amount, paid });
+    return ok(res, {
+      year: 2026, month: 11, draftRunId: null,
+      pending: [
+        { employeeId: "e1", fullName: "Empleado A", branchName: "Managua Central", grossSalary: 10000, totalDeductions: 700, netPay: 9300, firstHalf: 5000, secondHalf: 4300 },
+        { employeeId: "e2", fullName: "Empleado B", branchName: "Rivas", grossSalary: 9000, totalDeductions: 630, netPay: 8370, firstHalf: 4500, secondHalf: 3870 },
+      ],
+      pendingTotals: { netPay: 17670, firstHalf: 9500, secondHalf: 8170 },
+      posted: [
+        { employeeId: "e3", fullName: "Empleado C", branchName: "Masaya", netPay: 7726.96, firstHalf: half(4750, true), secondHalf: half(2976.96, false) },
+      ],
+      nextPayday: { date: new Date(Date.now() + 86_400_000).toISOString(), nominalDay: 30, adjusted: false, adjustedReason: null, half: 2, year: 2026, month: 11 },
+    });
+  }
   if (path === "/api/master/treasury/exchange-rates" && method === "GET") return ok(res, mockExchangeRates);
   if (path === "/api/master/treasury/exchange-rates" && method === "POST") {
     const body = await readJson(req);
