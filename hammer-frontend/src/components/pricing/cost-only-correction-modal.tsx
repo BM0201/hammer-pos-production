@@ -6,7 +6,7 @@ import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { money, fmtDatePadded } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { useSubmitting } from "@/lib/client/use-submitting";
-import { type CostAction } from "@/lib/cost-correction-logic";
+import { type CostAction, costActionForTypedValue, COST_ACTION_TARGET_LABEL } from "@/lib/cost-correction-logic";
 import { type CostSourceDescription, fallbackCostAfterClear } from "@/components/pricing/cost-correction-sheet";
 
 /**
@@ -114,15 +114,15 @@ export function CostOnlyCorrectionModal({
             <div>
               <label className="mb-1 block text-xs text-[var(--color-text-muted)]">Costo nuevo</label>
               <input type="number" value={costAction === "CLEAR_BRANCH_COST" ? "" : costInput} disabled={costAction === "CLEAR_BRANCH_COST"}
-                onChange={(e) => { setCostInput(e.target.value); setCostAction("SET_BRANCH_COST"); }}
+                onChange={(e) => { setCostInput(e.target.value); setCostAction(costActionForTypedValue(costAction)); }}
                 placeholder={costAction === "CLEAR_BRANCH_COST" && newCost !== null ? `quedaría ${money(newCost)}` : undefined}
                 className="h-11 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]" />
               <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
                 {costSource.history.lastPurchase && (
-                  <button type="button" onClick={() => { setCostAction("SET_BRANCH_COST"); setCostInput(String(costSource.history.lastPurchase!.cost)); }} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Usar última compra ({money(costSource.history.lastPurchase.cost)})</button>
+                  <button type="button" onClick={() => { setCostAction(costActionForTypedValue(costAction)); setCostInput(String(costSource.history.lastPurchase!.cost)); }} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Usar última compra ({money(costSource.history.lastPurchase.cost)})</button>
                 )}
                 {costSource.history.otherBranchCosts.map((b) => (
-                  <button key={b.branchId} type="button" onClick={() => { setCostAction("SET_BRANCH_COST"); setCostInput(String(b.cost)); }} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Usar costo de {b.branchName} ({money(b.cost)})</button>
+                  <button key={b.branchId} type="button" onClick={() => { setCostAction(costActionForTypedValue(costAction)); setCostInput(String(b.cost)); }} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Usar costo de {b.branchName} ({money(b.cost)})</button>
                 ))}
                 {costSource.allowedCorrections.includes("CLEAR_BRANCH_COST") && (
                   <button type="button" onClick={() => setCostAction("CLEAR_BRANCH_COST")} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Quitar costo de sucursal{fallbackCostAfterClear(costSource.history) !== null ? ` → quedaría ${money(fallbackCostAfterClear(costSource.history)!)}` : ""}</button>
@@ -135,6 +135,8 @@ export function CostOnlyCorrectionModal({
                 )}
               </div>
             </div>
+
+            {costAction && <p className="text-xs text-[var(--color-text-muted)]">Se guarda como: <strong className="text-[var(--color-text)]">{COST_ACTION_TARGET_LABEL[costAction]}</strong></p>}
 
             <input
               type="text"

@@ -130,12 +130,9 @@ export function validateIntakeLine(input: ValidateIntakeLineInput): IntakeLineVa
     }
   }
 
-  if (input.kind !== "OPENING_BALANCE" && (input.enteredCost === null || input.enteredCost <= 0) && (input.currentEffectiveCost === null || input.currentEffectiveCost <= 0)) {
-    // Conteo nunca necesita costo salvo este caso (producto sin costo y con conteo > 0) — igual que carga inicial.
-    const countsAsInbound = input.kind === "ADD_STOCK" || (input.kind === "PHYSICAL_COUNT" && (input.quantity ?? 0) > input.currentQty);
-    if (countsAsInbound) {
-      errors.push({ code: "NO_COST_NO_AVERAGE", kind: "DATA", text: "Sin costo: escribí el costo de la factura." });
-    }
+  // Un conteo nunca necesita costo: solo corrige la cantidad.
+  if (input.kind === "ADD_STOCK" && (input.enteredCost === null || input.enteredCost <= 0) && (input.currentEffectiveCost === null || input.currentEffectiveCost <= 0)) {
+    errors.push({ code: "NO_COST_NO_AVERAGE", kind: "DATA", text: "Sin costo: escribí el costo de la factura." });
   }
 
   if (input.newPrice !== null) {

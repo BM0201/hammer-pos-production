@@ -1145,13 +1145,9 @@ function rowCells(line: IntakeLine, branchIds: string[], cells: Map<string, Prev
   return branchIds.map((id) => cells.get(cellKey(line.productId, id))).filter((c): c is PreviewCell => !!c);
 }
 
-function shouldShowCostInput(kind: IntakeKind, cells: PreviewCell[]): boolean {
-  if (kind === "OPENING_BALANCE") return true;
-  if (kind === "ADD_STOCK") return true;
-  // PHYSICAL_COUNT: oculto salvo que ALGUNA sucursal elegida no tenga costo
-  // previo (NO_COST_NO_AVERAGE es por celda — si ninguna lo necesita, no
-  // tiene sentido mostrarlo; si una sola lo necesita, hay que poder llenarlo).
-  return cells.length > 0 && cells.some((c) => c.currentWac === null && c.lastPurchaseCost === null);
+/** Un conteo físico solo corrige cantidad: nunca pide costo. */
+function shouldShowCostInput(kind: IntakeKind): boolean {
+  return kind !== "PHYSICAL_COUNT";
 }
 
 /**
@@ -1284,7 +1280,7 @@ function hasLineError(lineMessages: PreviewLineMessage[], codes: Set<string>): b
 
 function IntakeTableRow({ line, kind, branches, branchIds, cells, lineMessages, previewFailed, expanded, onToggleExpanded, rowLoading, rowStatus, priceEditorOpen, onTogglePriceEditor, onUpdate, onSetOverride, onResetOverride, onRemove, quantityRef, onEnterNext, showSalePrice, priceColumnBranchIds, showPriceExpandToggle, primaryBranch, onSetSalePrice, onResetSalePrice }: RowProps) {
   const lineCells = rowCells(line, branchIds, cells);
-  const showCost = shouldShowCostInput(kind, lineCells);
+  const showCost = shouldShowCostInput(kind);
   const singleBranchId = branchIds.length === 1 ? branchIds[0] : null;
   const quantityHasError = !previewFailed && hasLineError(lineMessages, QUANTITY_ERROR_CODES);
   const costHasError = !previewFailed && hasLineError(lineMessages, COST_ERROR_CODES);
@@ -1408,7 +1404,7 @@ function IntakeTableRow({ line, kind, branches, branchIds, cells, lineMessages, 
 
 function IntakeCardRow({ line, kind, branches, branchIds, cells, lineMessages, previewFailed, expanded, onToggleExpanded, rowLoading, rowStatus, onUpdate, onSetOverride, onResetOverride, onRemove, onEnterNext, showSalePrice, primaryBranch, onSetSalePrice, onResetSalePrice }: RowProps) {
   const lineCells = rowCells(line, branchIds, cells);
-  const showCost = shouldShowCostInput(kind, lineCells);
+  const showCost = shouldShowCostInput(kind);
   const singleBranchId = branchIds.length === 1 ? branchIds[0] : null;
   const quantityHasError = !previewFailed && hasLineError(lineMessages, QUANTITY_ERROR_CODES);
   const costHasError = !previewFailed && hasLineError(lineMessages, COST_ERROR_CODES);

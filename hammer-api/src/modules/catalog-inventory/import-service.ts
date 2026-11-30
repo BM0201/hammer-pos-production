@@ -194,13 +194,11 @@ function addsInventory(importType: NormalizedImportType) {
 }
 
 /**
- * ¿La fila genera una ENTRADA (necesita costo positivo)? Sumar con cantidad > 0, o un
- * conteo que deja el stock por encima del actual. Cantidad 0 al sumar no mueve nada.
+ * ¿La fila necesita costo positivo? Solo al SUMAR con cantidad > 0. Fijar stock o un
+ * conteo solo corrigen la cantidad: nunca piden costo, aunque el stock suba.
  */
-export function importRowIsInbound(importType: NormalizedImportType, quantity: number | undefined, currentOnHand: number) {
-  if (quantity === undefined) return false;
-  if (addsInventory(importType)) return quantity > 0;
-  return changesInventory(importType) && quantity > currentOnHand;
+export function importRowNeedsCost(importType: NormalizedImportType, quantity: number | undefined) {
+  return quantity !== undefined && addsInventory(importType) && quantity > 0;
 }
 
 function changesInventory(importType: NormalizedImportType) {
@@ -434,14 +432,14 @@ export async function previewUnifiedCatalogInventoryImport(input: PreviewInput) 
     ? await prisma.inventoryBalance.findMany({ where: { productId: { in: products.map((p) => p.id) } }, select: { productId: true, branchId: true, quantityOnHand: true } })
     : [];
   const onHand = new Map(balances.map((b) => [`${b.branchId}:${b.productId}`, Number(b.quantityOnHand)]));
-  const isInboundFor = (qty: number | undefined, current: number) => importRowIsInbound(importType, qty, current);
+  const needsCostFor = (qty: number | undefined) => importRowNeedsCost(importType, qty);
   const costPairs: Array<{ productId: string; branchId: string; enteredCost: null }> = [];
   for (const row of rows) {
     if (row.cost !== undefined && row.cost > 0) continue;
     const productId = productIdBySku.get((skuByRowNumber.get(row.rowNumber) ?? row.sku).toUpperCase());
     if (!productId) continue;
     for (const branch of resolveBranches(row)) {
-      if (branch && isInboundFor(row.quantity, onHand.get(`${branch.id}:${productId}`) ?? 0)) costPairs.push({ productId, branchId: branch.id, enteredCost: null });
+      if (branch && needsCostFor(row.quantity)) costPairs.push({ productId, branchId: branch.id, enteredCost: null });
     }
   }
   const resolvedCost = costPairs.length > 0 ? await resolveInboundUnitCostBatch(prisma, costPairs) : new Map();
@@ -490,7 +488,7 @@ export async function previewUnifiedCatalogInventoryImport(input: PreviewInput) 
       }
       const productId = productIdBySku.get(rowSku.toUpperCase());
       const current = productId && branch ? onHand.get(`${branch.id}:${productId}`) ?? 0 : 0;
-      if (!messages.length && branch && isInboundFor(row.quantity, current) && !(row.cost !== undefined && row.cost > 0)) {
+      if (!messages.length && branch && needsCostFor(row.quantity) && !(row.cost !== undefined && row.cost > 0)) {
         if (!(productId && resolvedCost.get(`${branch.id}:${productId}`)?.cost)) {
           messages.push(`Sin costo: agrega la columna "costo" (${exists ? "el producto no tiene costo" : "producto nuevo"} en ${branch.code}).`);
         }
@@ -1361,17 +1359,21 @@ export async function executeUnifiedCatalogInventoryImport(input: ExecuteInput) 
               movementQuantity = Math.abs(delta);
             }
 
+            // Fijar stock / conteo sin costo escrito: solo corrige cantidad (no toca el WAC, nunca pide costo).
+            const quantityOnly = !addsInventory(importType) && !(unitCost !== null && unitCost > 0);
             const movementResult = await createInventoryMovementTx(tx, {
               actorUserId: input.actorUserId,
               branchId: line.targetBranchId,
               productId: product.id,
               movementType,
               quantity: movementQuantity,
+              keepWac: quantityOnly,
               unitCost: movementType === InventoryMovementType.ADJUSTMENT_IN && !(unitCost !== null && unitCost > 0)
                 ? await (async () => {
                   const resolved = await resolveInboundUnitCost(tx, { productId: product.id, branchId: line.targetBranchId!, enteredCost: null });
-                  if (!resolved.cost) throw new ImportLineExecutionError('Sin costo: agrega la columna "costo".', line.id, line.rowNumber);
-                  return Number(resolved.cost);
+                  if (resolved.cost) return Number(resolved.cost);
+                  if (quantityOnly) return 0;
+                  throw new ImportLineExecutionError('Sin costo: agrega la columna "costo".', line.id, line.rowNumber);
                 })()
                 : unitCost ?? 0,
               referenceType: "IMPORT_BATCH",

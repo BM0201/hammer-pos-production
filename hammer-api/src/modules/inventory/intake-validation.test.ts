@@ -249,3 +249,9 @@ test("precio bajo costo sigue bloqueando (PRICE_BELOW_COST, sin cambios de Commi
   assert.equal(result.status, "ERROR");
   assert.ok(result.messages.some((m) => m.code === "PRICE_BELOW_COST"));
 });
+
+test("PHYSICAL_COUNT que SUBE el stock sin ningún costo: nunca pide costo (solo corrige cantidad)", () => {
+  const result = validateIntakeLine(base({ kind: "PHYSICAL_COUNT", quantity: 50, currentQty: 10, enteredCost: null, currentEffectiveCost: null, lastPurchaseCost: null }));
+  assert.ok(!result.messages.some((m) => m.code === "NO_COST_NO_AVERAGE"));
+  assert.notEqual(result.status, "ERROR");
+});

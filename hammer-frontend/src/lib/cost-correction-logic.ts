@@ -121,3 +121,19 @@ export function recalculateReferencePrices(input: {
     keepMarginPct: priceForMargin(input.newCost, oldMarginPct),
   };
 }
+
+/**
+ * Al escribir un costo (o elegir uno del historial) se conserva DÓNDE se
+ * guarda si ya se eligió "costo global" o "costo promedio"; antes todo
+ * cambiaba a escondidas a "costo de esta sucursal".
+ */
+export function costActionForTypedValue(current: CostAction | null): CostAction {
+  return current === "SET_GLOBAL_COST" || current === "SET_AVERAGE_COST" ? current : "SET_BRANCH_COST";
+}
+
+export const COST_ACTION_TARGET_LABEL: Record<CostAction, string> = {
+  SET_BRANCH_COST: "Costo propio de esta sucursal",
+  CLEAR_BRANCH_COST: "Se quita el costo propio de esta sucursal",
+  SET_GLOBAL_COST: "Costo general del producto (sucursales sin costo propio)",
+  SET_AVERAGE_COST: "Costo promedio del producto",
+};

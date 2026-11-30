@@ -40,9 +40,6 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "INSUFFICIENT_STOCK") {
       return fail("CONFLICT", "Stock insuficiente para este ajuste.", 409);
     }
-    if (error instanceof Error && error.message === "NO_EFFECTIVE_COST_FOR_MANUAL_ADJUSTMENT") {
-      return fail("VALIDATION_ERROR", "No hay costo efectivo/WAC para registrar una entrada manual sin tocar costos.", 422);
-    }
     return toHttpErrorResponse(error);
   }
 }

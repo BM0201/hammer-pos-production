@@ -266,11 +266,10 @@ async function processBatchTx(
 /**
  * Commit 1 §2 — "prevalidación por sucursal antes de la primera tanda":
  * todas las líneas, con la MISMA regla de costo que la vista previa y que
- * el guardado (resolveInboundUnitCostBatch). Si alguna no resuelve costo
- * (y el movimiento es de entrada — ADD_STOCK siempre, PHYSICAL_COUNT solo
- * si la cantidad sube), la sucursal queda FAILED SIN aplicar nada, con la
- * lista completa. OPENING_BALANCE no entra: validateInput() ya exige
- * costo > 0 ahí mismo, antes de llegar acá.
+ * el guardado (resolveInboundUnitCostBatch). Si alguna no resuelve costo,
+ * la sucursal queda FAILED SIN aplicar nada, con la lista completa. Solo
+ * ADD_STOCK: un conteo (PHYSICAL_COUNT) corrige cantidad y nunca pide
+ * costo; OPENING_BALANCE ya exige costo > 0 en validateInput().
  */
 async function prevalidateBranchLines(
   db: PrismaClient,
@@ -279,14 +278,9 @@ async function prevalidateBranchLines(
   branchCode: string,
   lines: ResolvedLine[],
 ): Promise<IntakeErrorLine[]> {
-  if (kind === "OPENING_BALANCE") return [];
+  if (kind !== "ADD_STOCK") return [];
 
-  const balances = kind === "PHYSICAL_COUNT"
-    ? await db.inventoryBalance.findMany({ where: { branchId, productId: { in: lines.map((l) => l.productId) } }, select: { productId: true, quantityOnHand: true } })
-    : [];
-  const currentQtyByProductId = new Map(balances.map((b) => [b.productId, Number(b.quantityOnHand)]));
-
-  const needsCost = lines.filter((line) => kind === "ADD_STOCK" || (kind === "PHYSICAL_COUNT" && line.quantity > (currentQtyByProductId.get(line.productId) ?? 0)));
+  const needsCost = lines;
   if (needsCost.length === 0) return [];
 
   const resolved = await resolveInboundUnitCostBatch(db, needsCost.map((line) => ({ productId: line.productId, branchId, enteredCost: line.unitCost ?? null })));

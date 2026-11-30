@@ -342,6 +342,23 @@ test("PHYSICAL_COUNT no toca el costo, aunque el conteo suba el stock", async ()
   assert.equal(Number(balance.weightedAverageCost), 402.30, "el costo no se mueve");
 });
 
+test("PHYSICAL_COUNT que SUBE el stock sin WAC ni costo alguno: se aplica igual, kardex a costo 0", async () => {
+  const { db, getBalance, movements } = buildFakeDb({ initialBalances: [{ branchId: BRANCH_1, productId: "p1", quantityOnHand: 5, weightedAverageCost: 0 }] });
+  const result = await createMultiBranchIntake({ clientRequestId: "req-count-nocost", actorUserId: "user-1", kind: "PHYSICAL_COUNT", reason: "Conteo", branchIds: [BRANCH_1], lines: [{ productId: "p1", quantity: 12 }] }, db);
+  assert.equal(result.branches[0].status, "DONE");
+  assert.equal(Number(getBalance(BRANCH_1, "p1").quantityOnHand), 12);
+  assert.equal(Number(getBalance(BRANCH_1, "p1").weightedAverageCost), 0, "el conteo no inventa un costo");
+  assert.equal(Number(movements.at(-1)!.unitCost), 0);
+});
+
+test("PHYSICAL_COUNT que SUBE el stock con WAC 0 pero costo global: valoriza el kardex con ese costo, sin tocar el WAC", async () => {
+  const { db, getBalance, movements } = buildFakeDb({ initialBalances: [{ branchId: BRANCH_1, productId: "p1", quantityOnHand: 5, weightedAverageCost: 0 }], productCost: new Map([["p1", { globalCost: 80 }]]) });
+  const result = await createMultiBranchIntake({ clientRequestId: "req-count-global", actorUserId: "user-1", kind: "PHYSICAL_COUNT", reason: "Conteo", branchIds: [BRANCH_1], lines: [{ productId: "p1", quantity: 12 }] }, db);
+  assert.equal(result.branches[0].status, "DONE");
+  assert.equal(Number(getBalance(BRANCH_1, "p1").weightedAverageCost), 0);
+  assert.equal(Number(movements.at(-1)!.unitCost), 80);
+});
+
 test("PHYSICAL_COUNT puede fijar el stock en 0 (no se omite como si fuera 'nada que hacer')", async () => {
   const { db, getBalance } = buildFakeDb({ initialBalances: [{ branchId: BRANCH_1, productId: "p1", quantityOnHand: 40, weightedAverageCost: 100 }] });
   const result = await createMultiBranchIntake({

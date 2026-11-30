@@ -164,6 +164,8 @@ export function Product360({ productId }: { productId: string }) {
   // D · Fase 3 (prompt-completo-pendientes-2026-10.md) — "Corregir costo" en
   // la pestaña de Precios y Costos: qué sucursal tiene el modal abierto.
   const [correctingBranchId, setCorrectingBranchId] = useState<string | null>(null);
+  // Sube al corregir un costo: vuelve a montar la tabla por sucursal para que muestre el costo nuevo.
+  const [branchPricingVersion, setBranchPricingVersion] = useState(0);
   // "Editar producto" — mismo panel que la lista; las categorías se piden al abrirlo.
   const [editCategories, setEditCategories] = useState<Category[] | null>(null);
   const sessionState = useSession();
@@ -564,11 +566,12 @@ export function Product360({ productId }: { productId: string }) {
               branchId={correctingBranchId}
               productName={product.name}
               onClose={() => setCorrectingBranchId(null)}
-              onDone={() => { setCorrectingBranchId(null); toast.success("Costo corregido."); void reloadProduct(); }}
+              onDone={() => { setCorrectingBranchId(null); toast.success("Costo corregido."); setBranchPricingVersion((v) => v + 1); void reloadProduct(); }}
             />
           )}
 
           <BranchPricingBlock
+            key={branchPricingVersion}
             productId={product.id}
             standardSalePriceFallback={product.standardSalePrice}
             assignedBranchIds={new Set(product.branchProductSettings.filter((s) => s.isAvailable).map((s) => s.branch.id))}

@@ -286,3 +286,15 @@ test("BASE_AUTO respeta la reserva mínima: si abrir dejaría menos de la reserv
     (error: unknown) => (error as { code?: string }).code === "INSUFFICIENT_LOOSE_AND_RESERVED_PACKAGE_STOCK",
   );
 });
+
+test("keepWac — un conteo/ajuste que sube el stock con WAC 0 y sin costo se aplica, sin tocar el WAC; sin keepWac sigue bloqueado", async () => {
+  const world = { ...BASE_CONFIG, initialCanonicalBalance: { quantityOnHand: 20, closedPackageQuantity: 0, looseUnitQuantity: 20, weightedAverageCost: 0 } };
+  const blocked = createFusionFakeTx(world);
+  const input = { actorUserId: "user-1", branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.canonicalProductId, movementType: "ADJUSTMENT_IN" as const, quantity: 5, unitCost: 0, referenceType: "MANUAL_ADJUSTMENT", referenceId: "count-nocost" };
+  await assert.rejects(createInventoryMovementTx(blocked.tx, input), /positive unit cost/);
+
+  const { tx, getBalance } = createFusionFakeTx(world);
+  await createInventoryMovementTx(tx, { ...input, keepWac: true });
+  assert.equal(getBalance().quantityOnHand.toNumber(), 25);
+  assert.equal(getBalance().weightedAverageCost.toNumber(), 0, "el conteo no inventa un costo");
+});

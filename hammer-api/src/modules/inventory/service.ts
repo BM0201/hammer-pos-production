@@ -25,6 +25,7 @@ import {
   resolveInventoryProductForMovement,
 } from "@/modules/inventory/unit-conversion";
 import { branchProductScopeFilter, excludeDerivedStockGroupMembers, resolveGlobalCostWriteTarget } from "@/modules/catalog/service";
+import { resolveInboundUnitCost } from "@/modules/inventory/resolve-inbound-unit-cost";
 import { isWacDrivesCostChainEnabled } from "@/modules/catalog/cost-chain-config";
 import { checkStockGroupHealth } from "@/modules/catalog/stock-group-health";
 import { refreshProductStateTx } from "@/modules/catalog-inventory/product-state-service";
@@ -264,6 +265,8 @@ type InventoryMovementInput = {
   allowLargeWacJump?: boolean;
   /** Precio de venta nuevo que fija este mismo movimiento, ya por unidad BASE — referencia de SUSPECTED_PACKAGE_COST_AS_UNIT_COST en la primera entrada (gana sobre el precio vigente). */
   newSalePricePerBaseUnit?: number | null;
+  /** Conteo/ajuste que solo corrige la cantidad: no toca el WAC y acepta costo 0 (unitCost solo valoriza el kardex). */
+  keepWac?: boolean;
 };
 
 type ConsumeSharedStockForSaleInput = {
@@ -638,11 +641,11 @@ export async function createInventoryMovementTx(
   }
   // EXPLICIT con costo 0 es la reversión de una venta cuyo movimiento
   // original no tenía costo registrado (dato legado) — restaura cantidad
-  // SIN tocar el WAC (promediar contra costo 0 lo corrompería). Único
-  // camino eximido del guard ZERO_COST_INBOUND; cualquier otra composición
-  // con costo 0 en una entrada sigue bloqueada como siempre.
-  const zeroCostExplicitRestore = composition.kind === "EXPLICIT" && baseMovementUnitCost.eq(0);
-  if (inbound && baseMovementUnitCost.eq(new Prisma.Decimal(0)) && !zeroCostExplicitRestore) {
+  // SIN tocar el WAC (promediar contra costo 0 lo corrompería). Un conteo
+  // o ajuste de cantidad (keepWac) tampoco toca el WAC ni necesita costo.
+  // Cualquier otra entrada con costo 0 sigue bloqueada como siempre.
+  const keepWac = input.keepWac === true || (composition.kind === "EXPLICIT" && baseMovementUnitCost.eq(0));
+  if (inbound && baseMovementUnitCost.eq(new Prisma.Decimal(0)) && !keepWac) {
     throw new WacValidationError("ZERO_COST_INBOUND", "Inbound movements require a positive unit cost.");
   }
 
@@ -696,7 +699,7 @@ export async function createInventoryMovementTx(
   // un WAC de referencia real; se puede autorizar con allowHighUnitCost.
   if (wacEnabled) {
     detectPackageCostAsUnitCost({
-      inbound,
+      inbound: inbound && !keepWac,
       baseMovementUnitCost,
       existingWac: balance.weightedAverageCost,
       packageFactor,
@@ -712,7 +715,7 @@ export async function createInventoryMovementTx(
   // canónico como referencia en su lugar: nadie compra por unidad más
   // caro de lo que vende. Solo se consulta el precio cuando hace falta
   // (no en cada movimiento) para no sumar una query al camino caliente.
-  if (inbound && !input.allowHighUnitCost && balance.weightedAverageCost.lte(2) && packageFactor.gte(4) && resolved.conversion) {
+  if (inbound && !keepWac && !input.allowHighUnitCost && balance.weightedAverageCost.lte(2) && packageFactor.gte(4) && resolved.conversion) {
     const canonicalProductId = resolved.conversion.canonicalProductId;
     const [canonicalProduct, canonicalSetting] = await Promise.all([
       tx.product.findUnique({ where: { id: canonicalProductId }, select: { standardSalePrice: true } }),
@@ -843,7 +846,7 @@ export async function createInventoryMovementTx(
     }
   }
 
-  const next = zeroCostExplicitRestore
+  const next = keepWac
     ? {
         newQty: inbound ? balance.quantityOnHand.add(baseMovementQty) : balance.quantityOnHand.sub(baseMovementQty),
         newWac: balance.weightedAverageCost,
@@ -1614,6 +1617,26 @@ export type ManualAdjustmentTxOptions = {
   referenceId?: string;
 };
 
+/**
+ * Costo por unidad BASE con que se valoriza en el kardex un conteo o ajuste
+ * que solo corrige cantidad: el WAC de la sucursal si hay; si no, el costo
+ * efectivo (costo manual de sucursal, global, última compra); si no, 0.
+ * Nunca bloquea: el costo no importa para corregir una cantidad.
+ */
+async function quantityOnlyBaseUnitCostTx(
+  tx: Prisma.TransactionClient,
+  branchId: string,
+  productId: string,
+  baseWac: Prisma.Decimal | null | undefined,
+  conversionFactor: number | Prisma.Decimal | null | undefined,
+): Promise<Prisma.Decimal> {
+  if (baseWac?.gt(0)) return baseWac;
+  const { cost } = await resolveInboundUnitCost(tx, { productId, branchId, enteredCost: null });
+  if (!cost) return new Prisma.Decimal(0);
+  // resolveInboundUnitCost devuelve el costo por unidad de VENTA de productId.
+  return conversionFactor ? convertSaleUnitCostToBaseUnitCost({ saleUnitCost: cost, conversionFactor }) : cost;
+}
+
 export async function createManualInventoryAdjustmentTx(
   tx: Prisma.TransactionClient,
   input: ManualAdjustmentInput,
@@ -1656,12 +1679,10 @@ export async function createManualInventoryAdjustmentTx(
       }
 
       const netBaseDelta = closedDelta.mul(new Prisma.Decimal(conversion.conversionFactorToBase ?? conversion.conversionFactor)).add(looseDelta);
-      const baseWac = shared.balance?.weightedAverageCost ?? new Prisma.Decimal(0);
-      if (netBaseDelta.gt(0) && baseWac.lte(0)) {
-        throw new Error("NO_EFFECTIVE_COST_FOR_MANUAL_ADJUSTMENT");
-      }
+      const baseWac = await quantityOnlyBaseUnitCostTx(tx, input.branchId, input.productId, shared.balance?.weightedAverageCost, conversion.conversionFactor);
 
       const movementResult = await createInventoryMovementTx(tx, {
+        keepWac: true,
         actorUserId: input.actorUserId,
         branchId: input.branchId,
         productId: conversion.canonicalProductId,
@@ -1786,16 +1807,13 @@ export async function createManualInventoryAdjustmentTx(
       throw new Error("INSUFFICIENT_STOCK");
     }
 
-    const baseWac = shared.balance?.weightedAverageCost ?? new Prisma.Decimal(0);
+    const baseWac = await quantityOnlyBaseUnitCostTx(tx, input.branchId, input.productId, shared.balance?.weightedAverageCost, conversion?.conversionFactor);
     const saleUnitCost = conversion && !isBaseUnitAdjustment
       ? convertBaseUnitCostToSaleUnitCost({ baseUnitCost: baseWac, conversionFactor: conversion.conversionFactor })
       : baseWac;
     const unitCost = isBaseUnitAdjustment && conversion
       ? convertSaleUnitCostToBaseUnitCost({ saleUnitCost, conversionFactor: conversion.conversionFactor })
       : saleUnitCost;
-    if (isInboundMovement(movementType) && unitCost.lte(0)) {
-      throw new Error("NO_EFFECTIVE_COST_FOR_MANUAL_ADJUSTMENT");
-    }
 
     // Fusión de Inventario v2, Fase 1.3: un ajuste de SALIDA sobre el lado
     // suelto de un grupo con paquetes debe recomponer (abrir cajas) en vez
@@ -1806,6 +1824,7 @@ export async function createManualInventoryAdjustmentTx(
     // sueltas — no tiene sentido "abrir" para completar cajas).
     const targetsLooseSide = Boolean(conversion?.tracksPackages) && movementProductId === conversion?.canonicalProductId;
     const movementResult = await createInventoryMovementTx(tx, {
+      keepWac: true,
       actorUserId: input.actorUserId,
       branchId: input.branchId,
       productId: movementProductId,
@@ -2014,9 +2033,14 @@ export async function createOpeningBalanceTx(
       const nextWac = input.costMode === "SET_BRANCH_COST" && isFirstEverStock && unitCost.gt(0)
         ? unitCost
         : balance.weightedAverageCost;
-      if (movementType === "ADJUSTMENT_IN" && nextWac.lte(0)) {
+      // Un conteo físico solo corrige cantidad: nunca exige costo.
+      const isQuantityOnlyCount = input.costMode === "QUANTITY_ONLY" && input.stockMode === "SET_PHYSICAL_STOCK";
+      if (movementType === "ADJUSTMENT_IN" && nextWac.lte(0) && !isQuantityOnlyCount) {
         throw new WacValidationError("ZERO_COST_INBOUND", "Inbound movements require a positive unit cost.");
       }
+      const movementUnitCost = isQuantityOnlyCount
+        ? await quantityOnlyBaseUnitCostTx(tx, input.branchId, input.productId, nextWac, conversion?.conversionFactor)
+        : nextWac;
       let closedPackageBefore: Prisma.Decimal | null = null;
       let closedPackageAfter: Prisma.Decimal | null = null;
       let looseUnitBefore: Prisma.Decimal | null = null;
@@ -2052,7 +2076,7 @@ export async function createOpeningBalanceTx(
           productId: inventoryProductId,
           movementType,
           quantity: movementBaseQty,
-          unitCost: nextWac,
+          unitCost: movementUnitCost,
           referenceType,
           referenceId,
           notes: `${input.reason}${input.notes ? ` - ${input.notes}` : ""}`,

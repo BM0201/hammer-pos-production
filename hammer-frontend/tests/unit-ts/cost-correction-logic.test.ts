@@ -6,6 +6,7 @@ import {
   buildCorrectionSummary,
   buildCorrectionPayloadItem,
   recalculateReferencePrices,
+  costActionForTypedValue,
 } from "@/lib/cost-correction-logic";
 
 // ── shouldWarnSuggestedIncrease (2.2, modo Automático) ────────────────────
@@ -121,4 +122,11 @@ test("sin costo/precio viejo, misma ganancia y mismo % quedan null — no hay ba
 test("margen >= 100% no produce un precio (división por cero o negativa) — queda null en vez de Infinity", () => {
   const result = recalculateReferencePrices({ newCost: 90, oldCost: null, oldPrice: null, recommendedMarginPercent: 100, minMarginPercent: null, realizedMarginPct: null });
   assert.equal(result.suggested, null);
+});
+
+test("costActionForTypedValue: escribir el valor no cambia 'costo global' a 'costo de sucursal'", () => {
+  assert.equal(costActionForTypedValue("SET_GLOBAL_COST"), "SET_GLOBAL_COST");
+  assert.equal(costActionForTypedValue("SET_AVERAGE_COST"), "SET_AVERAGE_COST");
+  assert.equal(costActionForTypedValue(null), "SET_BRANCH_COST");
+  assert.equal(costActionForTypedValue("CLEAR_BRANCH_COST"), "SET_BRANCH_COST");
 });
