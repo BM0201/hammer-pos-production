@@ -35,13 +35,34 @@ const RESPONSIBLE_FIELD_LABELS: Record<CostSourceField, string> = {
   NONE: "Sin costo",
 };
 
-/** Pura — qué acciones tienen sentido según quién manda el costo hoy (tabla D.1.2). */
+/**
+ * Pura — qué acciones tienen sentido según quién manda el costo hoy (tabla D.1.2).
+ * El costo general (SET_GLOBAL_COST) se ofrece siempre salvo con el WAC al mando:
+ * escribe globalCost y averageCost juntos (como el perfil y las compras), así
+ * que también corrige un costo que venía del promedio o de la última compra; con
+ * BRANCH quita el costo propio de la sucursal para que use el general.
+ * SET_AVERAGE_COST queda solo para el WAC de la sucursal.
+ */
 export function allowedCorrectionsFor(costSource: CostSourceField): CostCorrectionAction[] {
   const actions: CostCorrectionAction[] = ["SET_BRANCH_COST"];
   if (costSource === "BRANCH") actions.push("CLEAR_BRANCH_COST");
-  if (costSource === "GLOBAL" || costSource === "NONE") actions.push("SET_GLOBAL_COST");
-  if (costSource === "GLOBAL_AVERAGE" || costSource === "WAC_ESTIMATE") actions.push("SET_AVERAGE_COST");
+  actions.push(costSource === "WAC_ESTIMATE" ? "SET_AVERAGE_COST" : "SET_GLOBAL_COST");
   return actions;
+}
+
+/**
+ * Quita el costo propio (branchCost) para que la sucursal use el costo general:
+ * siempre el de `branchId`, y el de todas las demás si `allBranches`. En una
+ * fusión el costo de sucursal vive en el canónico. Devuelve las sucursales limpiadas.
+ */
+export async function clearBranchCostsTx(tx: CostCorrectionDbClient, input: { productId: string; branchId: string; allBranches: boolean }): Promise<string[]> {
+  const conversion = await getProductStockConversion(tx, input.productId);
+  const targetProductId = conversion && !conversion.isCanonical ? conversion.canonicalProductId : input.productId;
+  const where = { productId: targetProductId, branchCost: { not: null }, ...(input.allBranches ? {} : { branchId: input.branchId }) };
+  const rows = await tx.branchProductSetting.findMany({ where, select: { branchId: true } });
+  if (rows.length === 0) return [];
+  await tx.branchProductSetting.updateMany({ where, data: { branchCost: null } });
+  return rows.map((r) => r.branchId);
 }
 
 export function suspectCostEqualsPrice(cost: number | null, price: number | null): CostSuspicion | null {
@@ -240,6 +261,8 @@ export type CorrectCostInput = {
   reason: string;
   actorUserId: string;
   allowHighUnitCost?: boolean;
+  /** SET_GLOBAL_COST: quitar también el costo propio de las DEMÁS sucursales (el de esta siempre se quita). */
+  clearOtherBranchCosts?: boolean;
 };
 
 export type CorrectCostResult = { effectiveCost: number | null; costSource: CostSourceField; previousValue: number | null; newValue: number | null };
@@ -255,7 +278,8 @@ export type CorrectCostResult = { effectiveCost: number | null; costSource: Cost
  * ahí arriesgaría más de lo que gana. Las demás acciones sí usan `tx`.
  */
 export async function correctProductCostTx(tx: Prisma.TransactionClient, input: CorrectCostInput): Promise<CorrectCostResult> {
-  if (input.reason.trim().length < 10) throw new Error("VALIDATION_ERROR: El motivo debe tener al menos 10 caracteres.");
+  // El motivo es opcional: sin él, la bitácora igual dice qué se hizo.
+  const reason = input.reason.trim() || "Corrección de costo";
   if (input.action !== "CLEAR_BRANCH_COST" && (input.newCost === undefined || input.newCost <= 0)) {
     throw new Error("VALIDATION_ERROR: El costo debe ser mayor a 0. 'No sé el costo' es Quitar costo de sucursal, no cero.");
   }
@@ -266,6 +290,7 @@ export async function correctProductCostTx(tx: Prisma.TransactionClient, input: 
   }
 
   let newValue: number | null = null;
+  let clearedBranchIds: string[] = [];
 
   if (input.action === "SET_BRANCH_COST") {
     const conversion = await getProductStockConversion(tx, input.productId);
@@ -283,25 +308,21 @@ export async function correctProductCostTx(tx: Prisma.TransactionClient, input: 
     await tx.$queryRaw`SELECT id FROM "BranchProductSetting" WHERE "branchId" = ${input.branchId} AND "productId" = ${targetProductId} FOR UPDATE`;
     await tx.branchProductSetting.update({ where: { branchId_productId: { branchId: input.branchId, productId: targetProductId } }, data: { branchCost: null } });
   } else if (input.action === "SET_AVERAGE_COST") {
-    if (before.costSource === "WAC_ESTIMATE") {
-      const resolution = await resolveInventoryProductForMovement(tx, input.productId);
-      await tx.$queryRaw`SELECT id FROM "InventoryBalance" WHERE "branchId" = ${input.branchId} AND "productId" = ${resolution.inventoryProductId} FOR UPDATE`;
-      const balance = await tx.inventoryBalance.findUnique({ where: { branchId_productId: { branchId: input.branchId, productId: resolution.inventoryProductId } } });
-      if (!balance) throw new Error("INVENTORY_BALANCE_NOT_FOUND");
-      newValue = input.newCost!;
-      await tx.inventoryBalance.update({
-        where: { id: balance.id },
-        data: { weightedAverageCost: new Prisma.Decimal(newValue), inventoryValue: balance.quantityOnHand.mul(newValue) },
-      });
-    } else {
-      // GLOBAL_AVERAGE — Product.averageCost, SIN tocar globalCost (corrección más angosta que SET_GLOBAL_COST).
-      await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${input.productId} FOR UPDATE`;
-      newValue = input.newCost!;
-      await tx.product.update({ where: { id: input.productId }, data: { averageCost: new Prisma.Decimal(newValue), costUpdatedAt: new Date(), costUpdatedByUserId: input.actorUserId } });
-    }
+    // Solo WAC_ESTIMATE (allowedCorrectionsFor): el promedio del producto se corrige con SET_GLOBAL_COST.
+    const resolution = await resolveInventoryProductForMovement(tx, input.productId);
+    await tx.$queryRaw`SELECT id FROM "InventoryBalance" WHERE "branchId" = ${input.branchId} AND "productId" = ${resolution.inventoryProductId} FOR UPDATE`;
+    const balance = await tx.inventoryBalance.findUnique({ where: { branchId_productId: { branchId: input.branchId, productId: resolution.inventoryProductId } } });
+    if (!balance) throw new Error("INVENTORY_BALANCE_NOT_FOUND");
+    newValue = input.newCost!;
+    await tx.inventoryBalance.update({
+      where: { id: balance.id },
+      data: { weightedAverageCost: new Prisma.Decimal(newValue), inventoryValue: balance.quantityOnHand.mul(newValue) },
+    });
   } else if (input.action === "SET_GLOBAL_COST") {
     newValue = input.newCost!;
     await updateProduct(input.productId, { globalCost: newValue, allowHighUnitCost: input.allowHighUnitCost, actorUserId: input.actorUserId });
+    // Un costo propio viejo tapa el general: el de esta sucursal se quita siempre.
+    clearedBranchIds = await clearBranchCostsTx(tx, { productId: input.productId, branchId: input.branchId, allBranches: input.clearOtherBranchCosts === true });
   }
 
   const effective = await getEffectiveProductPricing(tx, { branchId: input.branchId, productId: input.productId });
@@ -320,7 +341,8 @@ export async function correctProductCostTx(tx: Prisma.TransactionClient, input: 
         previousValue: before.effectiveCost,
         newValue,
         previousCostSource: before.costSource,
-        reason: input.reason,
+        reason,
+        clearedBranchCostBranchIds: clearedBranchIds,
         suspicionsAtTimeOfCorrection: before.suspicions.map((s) => s.code),
         origin: "bandeja_precios",
       } as unknown as Prisma.InputJsonValue,
@@ -333,7 +355,7 @@ export async function correctProductCostTx(tx: Prisma.TransactionClient, input: 
   // por ningún escritor central — llamarlo de nuevo acá es inofensivo
   // (idempotente) y cubre esos 3 caminos. Mismo best-effort de siempre.
   try {
-    await refreshProductStateTx(tx, [input.productId], [input.branchId]);
+    await refreshProductStateTx(tx, [input.productId], [...new Set([input.branchId, ...clearedBranchIds])]);
   } catch {
     // Nunca debe tumbar la corrección de costo real.
   }

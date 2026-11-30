@@ -3,6 +3,7 @@ import test from "node:test";
 import { Prisma } from "@prisma/client";
 import {
   allowedCorrectionsFor,
+  clearBranchCostsTx,
   suspectCostEqualsPrice,
   describeCostSource,
   correctProductCostTx,
@@ -34,6 +35,15 @@ type FakeProduct = {
 type FakeSetting = { branchId: string; productId: string; branchPrice: Prisma.Decimal | null; branchCost: Prisma.Decimal | null; branchName?: string };
 type FakeMember = { productId: string; stockGroupId: string; isCanonical: boolean; conversionFactor: Prisma.Decimal; isPackagePresentation?: boolean };
 type FakeBalance = { id: string; branchId: string; productId: string; quantityOnHand: Prisma.Decimal; weightedAverageCost: Prisma.Decimal | null; inventoryValue?: Prisma.Decimal };
+
+type SettingWhere = { productId: string; branchId?: string | { not: string }; branchCost?: { not: null } };
+function matchesSetting(s: FakeSetting, where: SettingWhere): boolean {
+  if (s.productId !== where.productId) return false;
+  if (where.branchCost && s.branchCost === null) return false;
+  if (typeof where.branchId === "string") return s.branchId === where.branchId;
+  if (where.branchId) return s.branchId !== where.branchId.not;
+  return true;
+}
 
 function createFakeDb(opts: {
   products?: FakeProduct[];
@@ -78,10 +88,15 @@ function createFakeDb(opts: {
         const s = settings.get(`${where.branchId_productId.branchId}:${where.branchId_productId.productId}`);
         return s ? { branchPrice: s.branchPrice, branchCost: s.branchCost } : null;
       },
-      findMany: async ({ where }: { where: { productId: string; branchId: { not: string }; branchCost: { not: null } } }) => {
+      findMany: async ({ where }: { where: SettingWhere }) => {
         return [...settings.values()]
-          .filter((s) => s.productId === where.productId && s.branchId !== where.branchId.not && s.branchCost !== null)
+          .filter((s) => matchesSetting(s, where))
           .map((s) => ({ branchId: s.branchId, productId: s.productId, branchCost: s.branchCost, branch: { id: s.branchId, name: s.branchName ?? s.branchId } }));
+      },
+      updateMany: async ({ where, data }: { where: SettingWhere; data: Partial<FakeSetting> }) => {
+        const matched = [...settings.entries()].filter(([, s]) => matchesSetting(s, where));
+        for (const [key, s] of matched) settings.set(key, { ...s, ...data });
+        return { count: matched.length };
       },
       upsert: async ({ where, create, update }: { where: { branchId_productId: { branchId: string; productId: string } }; create: Record<string, unknown>; update: Record<string, unknown> }) => {
         const key = `${where.branchId_productId.branchId}:${where.branchId_productId.productId}`;
@@ -170,21 +185,16 @@ function baseProduct(overrides: Partial<FakeProduct> = {}): FakeProduct {
 
 // ── allowedCorrectionsFor (pura) ──────────────────────────────────────────
 
-test("allowedCorrectionsFor: BRANCH ofrece SET_BRANCH_COST y CLEAR_BRANCH_COST", () => {
-  assert.deepEqual(allowedCorrectionsFor("BRANCH"), ["SET_BRANCH_COST", "CLEAR_BRANCH_COST"]);
+test("allowedCorrectionsFor: BRANCH ofrece SET_BRANCH_COST, CLEAR_BRANCH_COST y pasar al costo general", () => {
+  assert.deepEqual(allowedCorrectionsFor("BRANCH"), ["SET_BRANCH_COST", "CLEAR_BRANCH_COST", "SET_GLOBAL_COST"]);
 });
-test("allowedCorrectionsFor: GLOBAL ofrece SET_BRANCH_COST y SET_GLOBAL_COST", () => {
-  assert.deepEqual(allowedCorrectionsFor("GLOBAL"), ["SET_BRANCH_COST", "SET_GLOBAL_COST"]);
+test("allowedCorrectionsFor: GLOBAL, NONE, GLOBAL_AVERAGE y LAST_PURCHASE ofrecen el costo general (escribe global y promedio juntos)", () => {
+  for (const source of ["GLOBAL", "NONE", "GLOBAL_AVERAGE", "LAST_PURCHASE"] as const) {
+    assert.deepEqual(allowedCorrectionsFor(source), ["SET_BRANCH_COST", "SET_GLOBAL_COST"], source);
+  }
 });
-test("allowedCorrectionsFor: NONE ofrece SET_BRANCH_COST y SET_GLOBAL_COST (igual que GLOBAL: no hay nada que limpiar)", () => {
-  assert.deepEqual(allowedCorrectionsFor("NONE"), ["SET_BRANCH_COST", "SET_GLOBAL_COST"]);
-});
-test("allowedCorrectionsFor: GLOBAL_AVERAGE y WAC_ESTIMATE ofrecen SET_AVERAGE_COST, no SET_GLOBAL_COST", () => {
-  assert.deepEqual(allowedCorrectionsFor("GLOBAL_AVERAGE"), ["SET_BRANCH_COST", "SET_AVERAGE_COST"]);
+test("allowedCorrectionsFor: WAC_ESTIMATE ofrece SET_AVERAGE_COST (el WAC de la sucursal), no el costo general", () => {
   assert.deepEqual(allowedCorrectionsFor("WAC_ESTIMATE"), ["SET_BRANCH_COST", "SET_AVERAGE_COST"]);
-});
-test("allowedCorrectionsFor: LAST_PURCHASE solo ofrece SET_BRANCH_COST (no hay acción directa sobre la última compra)", () => {
-  assert.deepEqual(allowedCorrectionsFor("LAST_PURCHASE"), ["SET_BRANCH_COST"]);
 });
 
 // ── suspectCostEqualsPrice (pura) ─────────────────────────────────────────
@@ -233,7 +243,7 @@ test("describeCostSource: BRANCH es responsable cuando branchCost está puesto",
   const result = await describeCostSource(PRODUCT, BRANCH, db);
   assert.equal(result.costSource, "BRANCH");
   assert.equal(result.effectiveCost, 80);
-  assert.deepEqual(result.allowedCorrections, ["SET_BRANCH_COST", "CLEAR_BRANCH_COST"]);
+  assert.deepEqual(result.allowedCorrections, ["SET_BRANCH_COST", "CLEAR_BRANCH_COST", "SET_GLOBAL_COST"]);
 });
 
 test("describeCostSource: GLOBAL_AVERAGE es responsable cuando no hay branchCost pero sí averageCost", async () => {
@@ -265,7 +275,7 @@ test("describeCostSource: LAST_PURCHASE es responsable como último respaldo", a
   const result = await describeCostSource(PRODUCT, BRANCH, db);
   assert.equal(result.costSource, "LAST_PURCHASE");
   assert.equal(result.effectiveCost, 45);
-  assert.deepEqual(result.allowedCorrections, ["SET_BRANCH_COST"]);
+  assert.deepEqual(result.allowedCorrections, ["SET_BRANCH_COST", "SET_GLOBAL_COST"]);
 });
 
 test("describeCostSource: NONE cuando no hay ningún costo registrado", async () => {
@@ -330,12 +340,30 @@ test("zero/negativo → VALIDATION_ERROR sin escribir nada", async () => {
   assert.equal(settings.get(`${BRANCH}:${PRODUCT}`)?.branchCost?.toNumber(), 80, "el costo no debe cambiar");
 });
 
-test("motivo con menos de 10 caracteres → VALIDATION_ERROR", async () => {
-  const { db } = createFakeDb({ products: [baseProduct()], settings: [{ branchId: BRANCH, productId: PRODUCT, branchPrice: d(150), branchCost: d(80) }] });
-  await assert.rejects(
-    () => correctProductCostTx(db as any, { productId: PRODUCT, branchId: BRANCH, action: "SET_BRANCH_COST", newCost: 90, reason: "corto", actorUserId: ACTOR }),
-    /VALIDATION_ERROR/,
-  );
+test("motivo opcional: vacío se acepta y la bitácora dice 'Corrección de costo'", async () => {
+  const { db, settings, auditLogs } = createFakeDb({ products: [baseProduct()], settings: [{ branchId: BRANCH, productId: PRODUCT, branchPrice: d(150), branchCost: d(80) }] });
+  await correctProductCostTx(db as any, { productId: PRODUCT, branchId: BRANCH, action: "SET_BRANCH_COST", newCost: 90, reason: "  ", actorUserId: ACTOR });
+  assert.equal(settings.get(`${BRANCH}:${PRODUCT}`)?.branchCost?.toNumber(), 90);
+  assert.equal((auditLogs[0].metadataJson as { reason: string }).reason, "Corrección de costo");
+});
+
+test("clearBranchCostsTx: quita el costo propio de esta sucursal; con allBranches, de todas", async () => {
+  const OTHER = "branch-2";
+  const make = () => createFakeDb({
+    products: [baseProduct()],
+    settings: [
+      { branchId: BRANCH, productId: PRODUCT, branchPrice: null, branchCost: d(80) },
+      { branchId: OTHER, productId: PRODUCT, branchPrice: null, branchCost: d(95) },
+    ],
+  });
+  const one = make();
+  assert.deepEqual(await clearBranchCostsTx(one.db, { productId: PRODUCT, branchId: BRANCH, allBranches: false }), [BRANCH]);
+  assert.equal(one.settings.get(`${BRANCH}:${PRODUCT}`)?.branchCost, null);
+  assert.equal(one.settings.get(`${OTHER}:${PRODUCT}`)?.branchCost?.toNumber(), 95, "la otra sucursal conserva su costo");
+
+  const all = make();
+  assert.deepEqual((await clearBranchCostsTx(all.db, { productId: PRODUCT, branchId: BRANCH, allBranches: true })).sort(), [BRANCH, OTHER].sort());
+  assert.equal(all.settings.get(`${OTHER}:${PRODUCT}`)?.branchCost, null);
 });
 
 test("LA QUE IMPORTA — CLEAR_BRANCH_COST: el costo cae al promedio/global de respaldo", async () => {
@@ -366,15 +394,16 @@ test("LA QUE IMPORTA — SET_BRANCH_COST en un miembro de fusión: escribe en el
   assert.equal(settings.get(`${BRANCH}:${memberId}`)?.branchCost, null, "el miembro NO debe recibir su propio branchCost");
 });
 
-test("SET_AVERAGE_COST (GLOBAL_AVERAGE): corrige SOLO Product.averageCost, sin tocar globalCost", async () => {
+test("SET_AVERAGE_COST con GLOBAL_AVERAGE: rechazado — el promedio del producto se corrige con el costo general (global y promedio juntos)", async () => {
   const { db, products } = createFakeDb({
-    products: [baseProduct({ averageCost: d(999), globalCost: d(70) })], // 999 es el error a corregir
+    products: [baseProduct({ averageCost: d(999), globalCost: d(70) })],
     settings: [{ branchId: BRANCH, productId: PRODUCT, branchPrice: d(150), branchCost: null }],
   });
-  const result = await correctProductCostTx(db as any, { productId: PRODUCT, branchId: BRANCH, action: "SET_AVERAGE_COST", newCost: 58, reason: "corrigiendo el costo promedio", actorUserId: ACTOR });
-  assert.equal(products.get(PRODUCT)?.averageCost?.toNumber(), 58);
-  assert.equal(products.get(PRODUCT)?.globalCost?.toNumber(), 70, "globalCost no se toca — corrección más angosta que SET_GLOBAL_COST");
-  assert.equal(result.effectiveCost, 58);
+  await assert.rejects(
+    () => correctProductCostTx(db as any, { productId: PRODUCT, branchId: BRANCH, action: "SET_AVERAGE_COST", newCost: 58, reason: "", actorUserId: ACTOR }),
+    /VALIDATION_ERROR/,
+  );
+  assert.equal(products.get(PRODUCT)?.averageCost?.toNumber(), 999, "nada escrito");
 });
 
 test("SET_AVERAGE_COST (WAC_ESTIMATE): corrige InventoryBalance.weightedAverageCost y recalcula inventoryValue", async () => {

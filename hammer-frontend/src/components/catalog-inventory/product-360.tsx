@@ -243,7 +243,10 @@ export function Product360({ productId }: { productId: string }) {
 
   const product = data.product;
   const totalStock = product.inventoryBalances.reduce((s, i) => s + Number(i.quantityOnHand), 0);
-  const totalValue = product.inventoryBalances.reduce((s, i) => s + Number(i.inventoryValue), 0);
+  // Valor a costo EFECTIVO de cada sucursal (el WAC está apagado y suele estar en 0).
+  const branchCostOf = (branchId: string) => pricing?.branches.find((r) => r.branchId === branchId)?.effectiveCost ?? null;
+  const branchValueOf = (b: { branch: { id: string }; quantityOnHand: string }) => Number(b.quantityOnHand) * (branchCostOf(b.branch.id) ?? 0);
+  const totalValue = product.inventoryBalances.reduce((s, b) => s + branchValueOf(b), 0);
 
   async function handlePrintLabel() {
     if (sessionState.status !== "authenticated") {
@@ -293,7 +296,7 @@ export function Product360({ productId }: { productId: string }) {
   const scopeCode = scope.mode === "branch" ? scope.branchCode : null;
   const scopeBalance = scopeBranchId ? product.inventoryBalances.find((b) => b.branch.id === scopeBranchId) : undefined;
   const stockInScope = scopeBranchId ? Number(scopeBalance?.quantityOnHand ?? 0) : totalStock;
-  const valueInScope = scopeBranchId ? Number(scopeBalance?.inventoryValue ?? 0) : totalValue;
+  const valueInScope = scopeBranchId ? (scopeBalance ? branchValueOf(scopeBalance) : 0) : totalValue;
   const pricingRow = scopeBranchId ? pricing?.branches.find((r) => r.branchId === scopeBranchId) ?? null : null;
   const standardPrice = Number(product.standardSalePrice) > 0 ? Number(product.standardSalePrice) : null;
   const priceInScope = scopeBranchId ? pricingRow?.effectivePrice ?? null : standardPrice;
@@ -515,7 +518,7 @@ export function Product360({ productId }: { productId: string }) {
                     <th>Sucursal</th>
                     <th className="text-right!">Cantidad</th>
                     <th className="text-right!">Mínimo</th>
-                    <th className="text-right!">Costo promedio</th>
+                    <th className="text-right!">Costo</th>
                     <th className="text-right!">Valor inventario</th>
                   </tr>
                 </thead>
@@ -530,8 +533,8 @@ export function Product360({ productId }: { productId: string }) {
                         </td>
                         <td className="text-right font-mono font-semibold">{qty(b.quantityOnHand)}</td>
                         <td className="text-right font-mono text-[var(--color-text-muted)]">{policy ? qty(policy.minQuantity) : "—"}</td>
-                        <td className="text-right font-mono">{money(b.weightedAverageCost)}</td>
-                        <td className="text-right font-mono font-semibold text-[var(--color-text)]">{money(b.inventoryValue)}</td>
+                        <td className="text-right font-mono">{branchCostOf(b.branch.id) === null ? "—" : money(branchCostOf(b.branch.id)!)}</td>
+                        <td className="text-right font-mono font-semibold text-[var(--color-text)]">{money(branchValueOf(b))}</td>
                       </tr>
                     );
                   })}

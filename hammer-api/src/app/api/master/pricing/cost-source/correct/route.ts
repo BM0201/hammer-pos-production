@@ -19,8 +19,9 @@ const correctSchema = z.object({
   branchId: z.string().cuid(),
   action: z.enum(["SET_BRANCH_COST", "CLEAR_BRANCH_COST", "SET_GLOBAL_COST", "SET_AVERAGE_COST"]),
   value: z.number().positive().optional(),
-  reason: z.string().min(10),
+  reason: z.string().max(500).optional(),
   allowHighUnitCost: z.boolean().optional(),
+  clearOtherBranchCosts: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -38,9 +39,10 @@ export async function POST(request: Request) {
       branchId: parsed.data.branchId,
       action: parsed.data.action,
       newCost: parsed.data.value,
-      reason: parsed.data.reason,
+      reason: parsed.data.reason ?? "",
       actorUserId: session!.userId,
       allowHighUnitCost: parsed.data.allowHighUnitCost,
+      clearOtherBranchCosts: parsed.data.clearOtherBranchCosts,
     }));
 
     return ok(result);

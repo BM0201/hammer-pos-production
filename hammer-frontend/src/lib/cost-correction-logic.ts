@@ -134,6 +134,6 @@ export function costActionForTypedValue(current: CostAction | null): CostAction 
 export const COST_ACTION_TARGET_LABEL: Record<CostAction, string> = {
   SET_BRANCH_COST: "Costo propio de esta sucursal",
   CLEAR_BRANCH_COST: "Se quita el costo propio de esta sucursal",
-  SET_GLOBAL_COST: "Costo general del producto (sucursales sin costo propio)",
-  SET_AVERAGE_COST: "Costo promedio del producto",
+  SET_GLOBAL_COST: "Costo general del producto (esta sucursal deja su costo propio, si tenía)",
+  SET_AVERAGE_COST: "Promedio (WAC) de esta sucursal",
 };

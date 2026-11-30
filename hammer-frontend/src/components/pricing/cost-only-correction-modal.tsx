@@ -33,6 +33,7 @@ export function CostOnlyCorrectionModal({
   const [costAction, setCostAction] = useState<CostAction | null>(null);
   const [costInput, setCostInput] = useState("");
   const [reason, setReason] = useState("");
+  const [clearOtherBranchCosts, setClearOtherBranchCosts] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [submitting, run] = useSubmitting();
   const [error, setError] = useState<string | null>(null);
@@ -58,14 +59,17 @@ export function CostOnlyCorrectionModal({
     ? (costSource ? fallbackCostAfterClear(costSource.history) : null)
     : (costInput.trim() === "" ? null : (Number.isFinite(Number(costInput)) ? Number(costInput) : null));
 
-  const canSubmit = reason.trim().length >= 10 && costAction !== null && (costAction === "CLEAR_BRANCH_COST" || (newCost !== null && newCost > 0));
+  const canSubmit = costAction !== null && (costAction === "CLEAR_BRANCH_COST" || (newCost !== null && newCost > 0));
 
   async function handleSubmit() {
     await run(async () => {
       const res = await apiFetch("/api/master/pricing/cost-source/correct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId, branchId, action: costAction, value: costAction === "CLEAR_BRANCH_COST" ? undefined : newCost, reason }),
+        body: JSON.stringify({
+          productId, branchId, action: costAction, value: costAction === "CLEAR_BRANCH_COST" ? undefined : newCost, reason,
+          clearOtherBranchCosts: costAction === "SET_GLOBAL_COST" && clearOtherBranchCosts,
+        }),
       });
       const raw = await res.json().catch(() => null);
       if (!res.ok) { setError(raw?.error?.message ?? "No se pudo corregir el costo."); return; }
@@ -128,21 +132,32 @@ export function CostOnlyCorrectionModal({
                   <button type="button" onClick={() => setCostAction("CLEAR_BRANCH_COST")} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Quitar costo de sucursal{fallbackCostAfterClear(costSource.history) !== null ? ` → quedaría ${money(fallbackCostAfterClear(costSource.history)!)}` : ""}</button>
                 )}
                 {costSource.allowedCorrections.includes("SET_GLOBAL_COST") && (
-                  <button type="button" onClick={() => { setCostAction("SET_GLOBAL_COST"); setCostInput(costSource.effectiveCost !== null ? String(costSource.effectiveCost) : ""); }} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Corregir el costo global</button>
+                  <button type="button" onClick={() => setCostAction("SET_GLOBAL_COST")} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Usar como costo general</button>
                 )}
                 {costSource.allowedCorrections.includes("SET_AVERAGE_COST") && (
-                  <button type="button" onClick={() => { setCostAction("SET_AVERAGE_COST"); setCostInput(costSource.effectiveCost !== null ? String(costSource.effectiveCost) : ""); }} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Corregir el costo promedio</button>
+                  <button type="button" onClick={() => setCostAction("SET_AVERAGE_COST")} className="rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">Corregir el promedio (WAC) de esta sucursal</button>
                 )}
               </div>
             </div>
 
             {costAction && <p className="text-xs text-[var(--color-text-muted)]">Se guarda como: <strong className="text-[var(--color-text)]">{COST_ACTION_TARGET_LABEL[costAction]}</strong></p>}
 
+            {/* Un costo propio viejo en otra sucursal tapa el costo general: se puede quitar acá mismo. */}
+            {costAction === "SET_GLOBAL_COST" && costSource.history.otherBranchCosts.length > 0 && (
+              <label className="flex items-start gap-2 text-xs text-[var(--color-text-muted)]">
+                <input type="checkbox" checked={clearOtherBranchCosts} onChange={(e) => setClearOtherBranchCosts(e.target.checked)} className="mt-0.5" />
+                <span>
+                  Quitar también el costo propio de {costSource.history.otherBranchCosts.map((b) => `${b.branchName} (${money(b.cost)})`).join(", ")}, para que usen este costo general.
+                  {!clearOtherBranchCosts && " Si no, esas sucursales siguen con su costo propio."}
+                </span>
+              </label>
+            )}
+
             <input
               type="text"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Motivo (obligatorio, mínimo 10 caracteres)"
+              placeholder="Motivo (opcional)"
               className="h-11 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]"
             />
 
