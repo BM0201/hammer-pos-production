@@ -18,6 +18,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { aguinaldoAccrued, indemnizacionPayout, vacationDaysAccrued, vacationPayout } from "./prestaciones-sociales";
 import { vacationDaysTakenByEmployee } from "./employee-vacation-service";
+import { readjustAfterTermination } from "./payroll-service";
 
 export const SETTLEMENT_KINDS = ["ROLLOVER", "TERMINATION"] as const;
 type SettlementKind = (typeof SETTLEMENT_KINDS)[number];
@@ -189,7 +190,10 @@ export async function settleEmployeeTx(
 }
 
 export async function settleEmployee(employeeId: string, input: SettleEmployeeInput, actorUserId?: string) {
-  return prisma.$transaction((tx) => settleEmployeeTx(tx, employeeId, input, actorUserId));
+  const created = await prisma.$transaction((tx) => settleEmployeeTx(tx, employeeId, input, actorUserId));
+  // La liquidación no incluye el salario del mes: ese va en la planilla, prorrateado hasta la baja.
+  if (input.kind === "TERMINATION") await readjustAfterTermination(employeeId, actorUserId);
+  return created;
 }
 
 /** Historial de liquidaciones de un empleado (para el drawer). */

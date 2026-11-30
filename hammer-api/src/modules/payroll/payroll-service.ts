@@ -177,6 +177,7 @@ export async function updateEmployee(id: string, input: UpdateEmployeeInput, act
     metadataJson: input,
   });
 
+  if (input.endDate) await readjustAfterTermination(employee.id, actorUserId);
   return employee;
 }
 
@@ -197,6 +198,7 @@ export async function deactivateEmployee(id: string, actorUserId?: string) {
     metadataJson: { endDate: employee.endDate },
   });
 
+  await readjustAfterTermination(employee.id, actorUserId);
   return employee;
 }
 
@@ -547,6 +549,8 @@ export type CalculatePayrollOptions = {
   includeEmployeeIds?: string[];
   /** Empleados a los que NO se les aplica deducción de préstamo en esta corrida. */
   skipLoanEmployeeIds?: string[];
+  /** Interno: deducción de préstamo ya aplicada (línea posteada que se reajusta); no se vuelve a calcular. */
+  fixedLoanDeductions?: Map<string, number>;
 };
 
 /**
@@ -573,6 +577,48 @@ export type ComputedPayrollLine = ReturnType<typeof computePayrollLineBreakdown>
   firstHalf: number;
   secondHalf: number;
 };
+
+/** Montos de una línea calculada, listos para guardar en PayrollLine. */
+function payrollLineAmounts(line: ComputedPayrollLine) {
+  return {
+    grossSalary: decimal(line.grossSalary),
+    inssLaboral: decimal(line.inssLaboral),
+    ir: decimal(line.ir),
+    inssPatronal: decimal(line.inssPatronal),
+    inatec: decimal(line.inatec),
+    provisions: decimal(line.provisions),
+    aguinaldoAccrual: decimal(line.aguinaldoAccrual),
+    vacacionesAccrual: decimal(line.vacacionesAccrual),
+    indemnizacionAccrual: decimal(line.indemnizacionAccrual),
+    absenceDays: decimal(line.absenceDays),
+    absenceDeduction: decimal(line.absenceDeduction),
+    loanDeductions: decimal(line.loanDeductions),
+    otherDeductions: decimal(line.otherDeductions),
+    netPay: decimal(line.netPay),
+    employerCost: decimal(line.employerCost),
+  };
+}
+
+/**
+ * Cuánto va en cada quincena PENDIENTE cuando se reajusta una línea ya
+ * posteada: si no se ha pagado nada, el reparto normal (1ª medio salario, 2ª el
+ * resto); si ya se pagó la 1ª, la 2ª es neto − lo pagado (nunca negativa) y lo
+ * pagado de más queda en `overpaid`. Pura.
+ */
+export function pendingHalvesAfterAdjust(
+  next: { netPay: number; firstHalf: number; secondHalf: number },
+  paidAmount: number,
+  pendingPeriods: ("FIRST_HALF" | "SECOND_HALF")[],
+) {
+  const amounts = new Map<"FIRST_HALF" | "SECOND_HALF", number>();
+  if (pendingPeriods.length === 2) {
+    amounts.set("FIRST_HALF", next.firstHalf);
+    amounts.set("SECOND_HALF", next.secondHalf);
+  } else if (pendingPeriods.length === 1) {
+    amounts.set(pendingPeriods[0], round2(Math.max(0, next.netPay - paidAmount)));
+  }
+  return { amounts, overpaid: round2(Math.max(0, paidAmount - next.netPay)) };
+}
 
 /**
  * Calcula las líneas de la planilla SIN escribir nada (solo lecturas). La usan
@@ -626,7 +672,9 @@ async function computePayrollLines(
       continue;
     }
     const grossSalary = Math.max(0, emp.proratedSalary);
-    const loanDeductions = skipLoanIds.has(emp.employeeId) ? 0 : await calculateLoanDeduction(emp.employeeId, grossSalary);
+    const fixedLoan = options?.fixedLoanDeductions?.get(emp.employeeId);
+    const loanDeductions =
+      fixedLoan ?? (skipLoanIds.has(emp.employeeId) ? 0 : await calculateLoanDeduction(emp.employeeId, grossSalary));
     const empFlags = employeeFlagsById.get(emp.employeeId);
     // Cálculo Nicaragua (payroll-nicaragua.ts): INSS laboral + IR solo si al
     // trabajador se le retiene (applyIrRetention), cargas patronales y provisiones.
@@ -706,25 +754,7 @@ export async function calculatePayrollRun(
 
   for (const line of lines) {
     await prisma.payrollLine.create({
-      data: {
-        payrollRunId: run.id,
-        employeeId: line.employeeId,
-        grossSalary: decimal(line.grossSalary),
-        inssLaboral: decimal(line.inssLaboral),
-        ir: decimal(line.ir),
-        inssPatronal: decimal(line.inssPatronal),
-        inatec: decimal(line.inatec),
-        provisions: decimal(line.provisions),
-        aguinaldoAccrual: decimal(line.aguinaldoAccrual),
-        vacacionesAccrual: decimal(line.vacacionesAccrual),
-        indemnizacionAccrual: decimal(line.indemnizacionAccrual),
-        absenceDays: decimal(line.absenceDays),
-        absenceDeduction: decimal(line.absenceDeduction),
-        loanDeductions: decimal(line.loanDeductions),
-        otherDeductions: decimal(line.otherDeductions),
-        netPay: decimal(line.netPay),
-        employerCost: decimal(line.employerCost),
-      },
+      data: { payrollRunId: run.id, employeeId: line.employeeId, ...payrollLineAmounts(line) },
     });
 
     totalGross += line.grossSalary;
@@ -1087,4 +1117,91 @@ export async function getSuggestedPayroll(year: number, month: number) {
     },
     posted,
   };
+}
+
+/** La baja ya quedó guardada: si el reajuste de la planilla falla, se avisa en el log y se puede repetir. */
+export async function readjustAfterTermination(employeeId: string, actorUserId?: string) {
+  try {
+    return await readjustPostedLineForTermination(employeeId, actorUserId);
+  } catch (error) {
+    console.error("[payroll] no se pudo reajustar la planilla posteada tras la baja", employeeId, error);
+    return null;
+  }
+}
+
+/**
+ * Baja con la planilla del mes YA posteada: la línea quedó con el mes completo.
+ * Se reajusta a lo que corresponde (salario hasta el día de la baja, faltas al
+ * día) y las quincenas PENDIENTES se rehacen (si ya se pagó la 1ª, la 2ª es
+ * neto − lo pagado). El préstamo ya descontado al postear se mantiene: ese
+ * saldo ya bajó. El gasto de costo laboral del mes se corrige igual. Si ya se
+ * pagaron las dos quincenas no se toca nada y se informa lo pagado de más.
+ * Un borrador no lo necesita: Calcular ya prorratea hasta la baja.
+ */
+async function readjustPostedLineForTermination(employeeId: string, actorUserId?: string) {
+  const employee = await prisma.employee.findUnique({ where: { id: employeeId }, select: { endDate: true } });
+  if (!employee?.endDate) return { status: "NO_END_DATE" as const };
+  // Mismo calendario que calculateMonthlyPayroll (fecha del proceso; UTC en Vercel).
+  const year = employee.endDate.getFullYear();
+  const month = employee.endDate.getMonth() + 1;
+
+  const line = await prisma.payrollLine.findFirst({
+    where: { employeeId, payrollRun: { year, month, status: "POSTED" } },
+    include: { employee: { select: { id: true, fullName: true, position: true, branchId: true, monthlySalary: true } } },
+  });
+  if (!line) return { status: "NO_POSTED_LINE" as const };
+
+  const { lines } = await computePayrollLines(
+    year,
+    month,
+    undefined,
+    { includeEmployeeIds: [employeeId], fixedLoanDeductions: new Map([[employeeId, Number(line.loanDeductions)]]) },
+    line.payrollRunId,
+  );
+  const next = lines[0];
+  if (!next) return { status: "NOT_IN_MONTH" as const };
+
+  const disbursements = await prisma.payrollDisbursement.findMany({ where: { payrollLineId: line.id } });
+  const paid = round2(disbursements.filter((d) => d.status === "PAID").reduce((s, d) => s + Number(d.amount), 0));
+  const pending = disbursements.filter((d) => d.status === "PENDING");
+  const { amounts, overpaid } = pendingHalvesAfterAdjust(next, paid, pending.map((d) => d.period));
+  if (pending.length === 0) return { status: "ALREADY_PAID" as const, paid, netPay: next.netPay, overpaid };
+
+  const before = { grossSalary: Number(line.grossSalary), netPay: Number(line.netPay) };
+  const oldDeductions = Number(line.inssLaboral) + Number(line.ir) + Number(line.loanDeductions) + Number(line.otherDeductions);
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.payrollLine.update({
+      where: { id: line.id },
+      data: payrollLineAmounts(next),
+      include: { employee: { select: { id: true, fullName: true, position: true, branchId: true, monthlySalary: true } } },
+    });
+    await tx.payrollRun.update({
+      where: { id: line.payrollRunId },
+      data: {
+        totalGross: { increment: decimal(round2(next.grossSalary - before.grossSalary)) },
+        totalDeductions: { increment: decimal(round2(next.totalDeductions - oldDeductions)) },
+        totalNet: { increment: decimal(round2(next.netPay - before.netPay)) },
+        totalEmployerCost: { increment: decimal(round2(next.employerCost - Number(line.employerCost))) },
+      },
+    });
+    for (const d of pending) {
+      const moved = await tx.payrollDisbursement.updateMany({
+        where: { id: d.id, status: "PENDING" },
+        data: { amount: decimal(amounts.get(d.period) ?? 0) },
+      });
+      if (moved.count === 0) throw new Error("CONFLICT: una quincena de este empleado se acaba de pagar; vuelve a intentar.");
+    }
+    await syncPostedPayrollLineExpense(tx, updated, year, month);
+  });
+
+  await logAuditEvent({
+    actorUserId,
+    module: "payroll",
+    action: "payroll_line.readjusted_for_termination",
+    entityType: "PayrollLine",
+    entityId: line.id,
+    metadataJson: { employeeId, year, month, before, after: { grossSalary: next.grossSalary, netPay: next.netPay }, paid, overpaid },
+  });
+
+  return { status: "ADJUSTED" as const, before, after: { grossSalary: next.grossSalary, netPay: next.netPay }, paid, overpaid, pendingAmounts: Object.fromEntries(amounts) };
 }
