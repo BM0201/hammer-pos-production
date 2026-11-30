@@ -174,21 +174,22 @@ export function Product360({ productId }: { productId: string }) {
   // Se pide al abrir el perfil (en cualquier pestaña) y otra vez al volver a Resumen,
   // así no queda viejo tras editar en Precios y costos.
   const [pricing, setPricing] = useState<BranchPricingStatus | null>(null);
-  const pricingRequested = useRef(false);
+  // También se vuelve a pedir tras "Corregir costo" (branchPricingVersion), para que Existencias muestre el costo nuevo.
+  const pricingLoadedVersion = useRef<number | null>(null);
   useEffect(() => {
-    if (tab !== "general" && pricingRequested.current) return;
+    if (tab !== "general" && pricingLoadedVersion.current === branchPricingVersion) return;
     let cancelled = false;
     apiFetch(`/api/master/pricing/product/${productId}/branches`)
       .then(async (res) => {
         const raw = await res.json();
         if (!res.ok) throw new Error(raw?.error?.message ?? "pricing");
         if (cancelled) return;
-        pricingRequested.current = true;
+        pricingLoadedVersion.current = branchPricingVersion;
         setPricing(unwrapApiData(raw) as BranchPricingStatus);
       })
       .catch(() => { /* la franja muestra "—"; Precios y costos avisa el error al abrirla */ });
     return () => { cancelled = true; };
-  }, [productId, tab]);
+  }, [productId, tab, branchPricingVersion]);
 
   async function toggleBranchAssignment(branchId: string, isAvailable: boolean) {
     const res = await apiFetch(`/api/catalog/products/${productId}/branch-settings`, {

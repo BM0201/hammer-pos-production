@@ -298,3 +298,19 @@ test("keepWac — un conteo/ajuste que sube el stock con WAC 0 y sin costo se ap
   assert.equal(getBalance().quantityOnHand.toNumber(), 25);
   assert.equal(getBalance().weightedAverageCost.toNumber(), 0, "el conteo no inventa un costo");
 });
+
+test("keepWac — la entrada se anota al WAC (no al costo pasado) y la salida mayor al stock sigue bloqueada", async () => {
+  const world = { ...BASE_CONFIG, initialCanonicalBalance: { quantityOnHand: 20, closedPackageQuantity: 0, looseUnitQuantity: 20, weightedAverageCost: 0 } };
+  const base = { actorUserId: "user-1", branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.canonicalProductId, referenceType: "MANUAL_ADJUSTMENT", referenceId: "count-keep", keepWac: true };
+
+  const up = createFusionFakeTx(world);
+  await createInventoryMovementTx(up.tx, { ...base, movementType: "ADJUSTMENT_IN" as const, quantity: 5, unitCost: 50 });
+  assert.equal(Number(up.movements.at(-1)!.unitCost), 0, "el Historial de costo no ve un salto que no pasó");
+  assert.equal(up.getBalance().weightedAverageCost.toNumber(), 0);
+
+  const down = createFusionFakeTx(world);
+  await assert.rejects(
+    createInventoryMovementTx(down.tx, { ...base, movementType: "ADJUSTMENT_OUT" as const, quantity: 25, unitCost: 50 }),
+    /INSUFFICIENT_STOCK|insufficient|stock/i,
+  );
+});

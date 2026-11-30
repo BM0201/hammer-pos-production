@@ -351,12 +351,17 @@ test("PHYSICAL_COUNT que SUBE el stock sin WAC ni costo alguno: se aplica igual,
   assert.equal(Number(movements.at(-1)!.unitCost), 0);
 });
 
-test("PHYSICAL_COUNT que SUBE el stock con WAC 0 pero costo global: valoriza el kardex con ese costo, sin tocar el WAC", async () => {
-  const { db, getBalance, movements } = buildFakeDb({ initialBalances: [{ branchId: BRANCH_1, productId: "p1", quantityOnHand: 5, weightedAverageCost: 0 }], productCost: new Map([["p1", { globalCost: 80 }]]) });
-  const result = await createMultiBranchIntake({ clientRequestId: "req-count-global", actorUserId: "user-1", kind: "PHYSICAL_COUNT", reason: "Conteo", branchIds: [BRANCH_1], lines: [{ productId: "p1", quantity: 12 }] }, db);
+test("PHYSICAL_COUNT con WAC 0 y costo global: la entrada se anota al WAC (0, el Historial de costo no ve un salto falso); la salida se valoriza con el costo global", async () => {
+  const up = buildFakeDb({ initialBalances: [{ branchId: BRANCH_1, productId: "p1", quantityOnHand: 5, weightedAverageCost: 0 }], productCost: new Map([["p1", { globalCost: 80 }]]) });
+  await createMultiBranchIntake({ clientRequestId: "req-count-up", actorUserId: "user-1", kind: "PHYSICAL_COUNT", reason: "Conteo", branchIds: [BRANCH_1], lines: [{ productId: "p1", quantity: 12 }] }, up.db);
+  assert.equal(Number(up.getBalance(BRANCH_1, "p1").weightedAverageCost), 0);
+  assert.equal(Number(up.movements.at(-1)!.unitCost), 0);
+
+  const down = buildFakeDb({ initialBalances: [{ branchId: BRANCH_1, productId: "p1", quantityOnHand: 20, weightedAverageCost: 0 }], productCost: new Map([["p1", { globalCost: 80 }]]) });
+  const result = await createMultiBranchIntake({ clientRequestId: "req-count-down", actorUserId: "user-1", kind: "PHYSICAL_COUNT", reason: "Conteo", branchIds: [BRANCH_1], lines: [{ productId: "p1", quantity: 12 }] }, down.db);
   assert.equal(result.branches[0].status, "DONE");
-  assert.equal(Number(getBalance(BRANCH_1, "p1").weightedAverageCost), 0);
-  assert.equal(Number(movements.at(-1)!.unitCost), 80);
+  assert.equal(Number(down.getBalance(BRANCH_1, "p1").quantityOnHand), 12);
+  assert.equal(Number(down.movements.at(-1)!.unitCost), 80, "el faltante vale a costo global");
 });
 
 test("PHYSICAL_COUNT puede fijar el stock en 0 (no se omite como si fuera 'nada que hacer')", async () => {

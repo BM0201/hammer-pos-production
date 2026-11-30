@@ -183,10 +183,17 @@ export type CostSourceDescription = {
 type CostCorrectionDbClient = typeof prisma | Prisma.TransactionClient;
 
 export async function describeCostSource(productId: string, branchId: string, db: CostCorrectionDbClient = prisma): Promise<CostSourceDescription> {
+  // En una fusión el derivado no tiene costo propio: sus costos salen del
+  // canónico × su factor (resolveFusionMemberCost). Se leen de ahí, no de
+  // los campos propios del derivado, que nadie usa.
+  const conversion = await getProductStockConversion(db, productId);
+  const isDerived = Boolean(conversion && !conversion.isCanonical);
+  const costProductId = isDerived ? conversion!.canonicalProductId : productId;
+  const toMemberUnit = (value: Prisma.Decimal | null) => (value === null ? null : Number(value) * (isDerived ? Number(conversion!.conversionFactor) : 1));
   const [effective, product, otherSettings, lastPurchaseLine, recentSales, branchCostLog] = await Promise.all([
     getEffectiveProductPricing(db, { branchId, productId }),
-    db.product.findUniqueOrThrow({ where: { id: productId }, select: { standardSalePrice: true, averageCost: true, globalCost: true, lastPurchaseCost: true } }),
-    db.branchProductSetting.findMany({ where: { productId, branchId: { not: branchId }, branchCost: { not: null } }, include: { branch: { select: { id: true, name: true } } } }),
+    db.product.findUniqueOrThrow({ where: { id: costProductId }, select: { standardSalePrice: true, averageCost: true, globalCost: true, lastPurchaseCost: true } }),
+    db.branchProductSetting.findMany({ where: { productId: costProductId, branchId: { not: branchId }, branchCost: { not: null } }, include: { branch: { select: { id: true, name: true } } } }),
     db.purchaseOrderLine.findFirst({
       where: { productId, newGlobalCost: { not: null } },
       orderBy: { purchaseOrder: { createdAt: "desc" } },
@@ -212,19 +219,18 @@ export async function describeCostSource(productId: string, branchId: string, db
   const branchCostResponsibleDate = branchCostLog ? ` (${branchCostLog.action === "OPENING_BALANCE_CREATE" ? "saldo inicial" : "importación"} del ${branchCostLog.occurredAt.toISOString().slice(0, 10)})` : "";
   const responsibleFieldLabel = costSource === "BRANCH" ? `${RESPONSIBLE_FIELD_LABELS.BRANCH}${branchCostResponsibleDate}` : RESPONSIBLE_FIELD_LABELS[costSource];
 
-  const otherBranchCosts = otherSettings.map((s) => ({ branchId: s.branchId, branchName: s.branch.name, cost: Number(s.branchCost) }));
+  const otherBranchCosts = otherSettings.map((s) => ({ branchId: s.branchId, branchName: s.branch.name, cost: toMemberUnit(s.branchCost)! }));
 
   const suspicions: CostSuspicion[] = [];
   const equalsPriceSuspicion = suspectCostEqualsPrice(effectiveCost, effectivePrice);
   if (equalsPriceSuspicion) suspicions.push(equalsPriceSuspicion);
-  const lastPurchaseCostNum = lastPurchaseLine ? Number(lastPurchaseLine.finalUnitCost || lastPurchaseLine.unitCost) : (product.lastPurchaseCost === null ? null : Number(product.lastPurchaseCost));
+  const lastPurchaseCostNum = lastPurchaseLine ? Number(lastPurchaseLine.finalUnitCost || lastPurchaseLine.unitCost) : toMemberUnit(product.lastPurchaseCost);
   const farFromPurchase = suspectCostFarFromPurchase(effectiveCost, lastPurchaseCostNum);
   if (farFromPurchase) suspicions.push(farFromPurchase);
   const farFromBranches = suspectCostFarFromOtherBranches(effectiveCost, otherBranchCosts.map((b) => b.cost));
   if (farFromBranches) suspicions.push(farFromBranches);
 
   // PACKAGE_AS_UNIT — solo tiene sentido para el canónico de un grupo con presentaciones de escala real (mismo umbral que updateProduct/wac.ts).
-  const conversion = await getProductStockConversion(db, productId);
   if (conversion?.isCanonical) {
     const siblings = await db.productStockGroupMember.findMany({ where: { stockGroupId: conversion.stockGroupId, isActive: true, isCanonical: false }, select: { conversionFactor: true } });
     const packageFactor = maxPackageFactorForSanityCheck(siblings.map((s) => s.conversionFactor));
@@ -243,8 +249,8 @@ export async function describeCostSource(productId: string, branchId: string, db
     history: {
       lastPurchase: lastPurchaseLine ? { cost: lastPurchaseCostNum!, date: lastPurchaseLine.purchaseOrder.createdAt.toISOString(), supplierName: lastPurchaseLine.supplierNameSnapshot } : null,
       otherBranchCosts,
-      averageCost: product.averageCost === null ? null : Number(product.averageCost),
-      globalCost: product.globalCost === null ? null : Number(product.globalCost),
+      averageCost: toMemberUnit(product.averageCost),
+      globalCost: toMemberUnit(product.globalCost),
       recentSaleCostSnapshots: recentSales.map((s) => ({ saleDate: s.saleOrder.createdAt.toISOString(), cost: Number(s.costSnapshot) })),
       branchCostOrigin: branchCostLog ? { action: branchCostLog.action, occurredAt: branchCostLog.occurredAt.toISOString(), actorName: branchCostLog.actor?.fullName ?? branchCostLog.actor?.username ?? null } : null,
     },

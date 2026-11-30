@@ -644,7 +644,8 @@ export async function createInventoryMovementTx(
   // SIN tocar el WAC (promediar contra costo 0 lo corrompería). Un conteo
   // o ajuste de cantidad (keepWac) tampoco toca el WAC ni necesita costo.
   // Cualquier otra entrada con costo 0 sigue bloqueada como siempre.
-  const keepWac = input.keepWac === true || (composition.kind === "EXPLICIT" && baseMovementUnitCost.eq(0));
+  const zeroCostExplicitRestore = composition.kind === "EXPLICIT" && baseMovementUnitCost.eq(0);
+  const keepWac = input.keepWac === true || zeroCostExplicitRestore;
   if (inbound && baseMovementUnitCost.eq(new Prisma.Decimal(0)) && !keepWac) {
     throw new WacValidationError("ZERO_COST_INBOUND", "Inbound movements require a positive unit cost.");
   }
@@ -846,7 +847,14 @@ export async function createInventoryMovementTx(
     }
   }
 
-  const next = keepWac
+  // keepWac en una SALIDA pasa igual por recalculateWeightedAverage: la salida
+  // nunca mueve el WAC, y así conserva el chequeo de stock insuficiente.
+  // Una ENTRADA keepWac se anota al WAC vigente (0 si no hay): el Historial de
+  // costo (wac-history.ts) repite la cuenta con ese unitCost y no debe ver un
+  // salto que no ocurrió.
+  const keepWacInbound = keepWac && inbound && !zeroCostExplicitRestore;
+  const storedUnitCost = keepWacInbound ? balance.weightedAverageCost : baseMovementUnitCost;
+  const next = zeroCostExplicitRestore || keepWacInbound
     ? {
         newQty: inbound ? balance.quantityOnHand.add(baseMovementQty) : balance.quantityOnHand.sub(baseMovementQty),
         newWac: balance.weightedAverageCost,
@@ -953,7 +961,7 @@ export async function createInventoryMovementTx(
       productId: inventoryProductId,
       movementType: effectiveMovementType,
       quantity: baseMovementQty,
-      unitCost: baseMovementUnitCost,
+      unitCost: storedUnitCost,
       referenceType: input.referenceType,
       referenceId: input.referenceId,
       notes: input.notes,
@@ -1011,7 +1019,7 @@ export async function createInventoryMovementTx(
           baseQuantity: baseMovementQty.toString(),
           conversionFactor: resolved.conversion.conversionFactor.toString(),
           saleUnitCost: movementUnitCost.toString(),
-          baseUnitCost: baseMovementUnitCost.toString(),
+          baseUnitCost: storedUnitCost.toString(),
         } : null,
         balanceQty: updatedBalance.quantityOnHand.toString(),
         balanceWac: updatedBalance.weightedAverageCost.toString(),
@@ -1618,10 +1626,11 @@ export type ManualAdjustmentTxOptions = {
 };
 
 /**
- * Costo por unidad BASE con que se valoriza en el kardex un conteo o ajuste
- * que solo corrige cantidad: el WAC de la sucursal si hay; si no, el costo
- * efectivo (costo manual de sucursal, global, última compra); si no, 0.
- * Nunca bloquea: el costo no importa para corregir una cantidad.
+ * Costo por unidad BASE con que se valoriza en el kardex la SALIDA de un
+ * conteo o ajuste que solo corrige cantidad: el WAC de la sucursal si hay;
+ * si no, el costo efectivo (costo manual de sucursal, global, última
+ * compra); si no, 0. Nunca bloquea. (Una ENTRADA keepWac se anota al WAC
+ * vigente dentro de createInventoryMovementTx, aunque se le pase este costo.)
  */
 async function quantityOnlyBaseUnitCostTx(
   tx: Prisma.TransactionClient,
@@ -1808,12 +1817,11 @@ export async function createManualInventoryAdjustmentTx(
     }
 
     const baseWac = await quantityOnlyBaseUnitCostTx(tx, input.branchId, input.productId, shared.balance?.weightedAverageCost, conversion?.conversionFactor);
-    const saleUnitCost = conversion && !isBaseUnitAdjustment
+    // Por la unidad del movimiento: en unidad base (va al canónico) es el costo base tal cual;
+    // antes se dividía otra vez por el factor y quedaba factor× más bajo.
+    const unitCost = conversion && !isBaseUnitAdjustment
       ? convertBaseUnitCostToSaleUnitCost({ baseUnitCost: baseWac, conversionFactor: conversion.conversionFactor })
       : baseWac;
-    const unitCost = isBaseUnitAdjustment && conversion
-      ? convertSaleUnitCostToBaseUnitCost({ saleUnitCost, conversionFactor: conversion.conversionFactor })
-      : saleUnitCost;
 
     // Fusión de Inventario v2, Fase 1.3: un ajuste de SALIDA sobre el lado
     // suelto de un grupo con paquetes debe recomponer (abrir cajas) en vez
@@ -2038,7 +2046,8 @@ export async function createOpeningBalanceTx(
       if (movementType === "ADJUSTMENT_IN" && nextWac.lte(0) && !isQuantityOnlyCount) {
         throw new WacValidationError("ZERO_COST_INBOUND", "Inbound movements require a positive unit cost.");
       }
-      const movementUnitCost = isQuantityOnlyCount
+      // Entrada: al WAC vigente (lo que repite el Historial de costo). Salida de un conteo: valorizada con el costo efectivo si el WAC es 0.
+      const movementUnitCost = isQuantityOnlyCount && movementType === "ADJUSTMENT_OUT"
         ? await quantityOnlyBaseUnitCostTx(tx, input.branchId, input.productId, nextWac, conversion?.conversionFactor)
         : nextWac;
       let closedPackageBefore: Prisma.Decimal | null = null;

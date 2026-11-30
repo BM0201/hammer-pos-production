@@ -282,8 +282,8 @@ export async function approveStockCount(id: string, actorUserId: string, db: Pri
   ]);
 
   // El conteo en sí ya quedó APPROVED (el trabajo del contador terminó ahí)
-  // — pero si la Entrada generada falló (ej. un producto recién encontrado
-  // sin costo resolvible, mismo caso que IM-000008), avisarlo acá para que
+  // — pero si la Entrada generada falló (ej. un producto que ya no existe o
+  // un conflicto de concurrencia; el costo ya no bloquea un conteo), avisarlo acá para que
   // el dueño la corrija con "Editar y reintentar" (prompt-entrada-reintento-precio.md
   // Commit 2) en vez de creer que el stock ya quedó ajustado.
   if (intakeResult.overallStatus !== "DONE") {
