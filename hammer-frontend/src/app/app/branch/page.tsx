@@ -18,6 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { LoanRequestPanel } from "@/components/payroll/loan-request-panel";
 import { apiFetch, unwrapApiData, type ApiResponse } from "@/lib/client/api";
 import { money, fmtTimeShort, qty2 } from "@/lib/format";
 import { getActiveBranchId } from "@/lib/client/active-branch";
@@ -377,6 +378,7 @@ export default function BranchDayPage() {
         <SalesSection sales={data.sales} />
         <RecentSalesSection recent={data.recentSales} />
         <StockSection items={data.lowStock} className="md:col-span-2" />
+        <LoanRequestPanel branchId={branchId} />
       </div>
     </section>
   );

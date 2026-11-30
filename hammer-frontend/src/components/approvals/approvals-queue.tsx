@@ -17,6 +17,23 @@ type PriceOverridePayload = {
   minMarginPercent?: number;
   effectiveCost?: number | null;
 };
+/** Payload de una solicitud de préstamo (referenceType EMPLOYEE_LOAN). */
+type EmployeeLoanPayload = {
+  employeeName?: string;
+  amount?: number;
+  installmentAmount?: number | null;
+  installmentFrequency?: "MONTHLY" | "BIWEEKLY";
+  activeLoanBalance?: number;
+};
+const REFERENCE_LABEL: Record<string, string> = {
+  EMPLOYEE_LOAN: "Préstamo a empleado",
+  PRICE_OVERRIDE: "Precio fuera de banda",
+  STOCK_ADJUSTMENT: "Ajuste de inventario",
+  DISPATCH_OVERRIDE: "Despacho forzado",
+  RETAINED_CASH_EXPENSE: "Gasto de caja retenida",
+  SaleReturn: "Devolución",
+  SaleCancellation: "Anulación de venta",
+};
 type ApprovalItem = {
   id: string;
   type: string;
@@ -28,12 +45,13 @@ type ApprovalItem = {
   createdAt: string;
   requestedBy: { id: string; username: string; fullName: string };
   branch?: { id: string; code: string; name: string } | null;
-  payloadJson?: PriceOverridePayload | null;
+  payloadJson?: (PriceOverridePayload & EmployeeLoanPayload) | null;
 };
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatMoney(v));
 
-export function ApprovalsQueue({ branchId }: { branchId?: string }) {
+/** `compact`: versión del Centro de mando — sin encabezado largo y se oculta si no hay nada por aprobar. */
+export function ApprovalsQueue({ branchId, compact = false }: { branchId?: string; compact?: boolean }) {
   const sessionState = useSession();
   const currentUserId = sessionState.status === "authenticated" ? sessionState.session.userId : null;
   const [items, setItems] = useState<ApprovalItem[]>([]);
@@ -82,29 +100,55 @@ export function ApprovalsQueue({ branchId }: { branchId?: string }) {
     await load();
   }
 
+  if (compact && items.length === 0 && !message) return null;
+
   return (
-    <section className="space-y-4">
-      <div className="rounded-lg border border-[var(--color-border)] p-3 text-sm bg-[var(--color-surface-muted)]">
-        <strong>Cola operativa de aprobaciones</strong>
-        <p className="text-[var(--color-text-muted)]">Revisa y resuelve solicitudes sensibles de sucursal.</p>
-        <p className="text-xs text-[var(--color-text-soft)]">Actualización automática cada ~25 segundos.</p>
-      </div>
+    <section
+      className={compact ? "space-y-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3.5" : "space-y-4"}
+      style={compact ? { boxShadow: "var(--shadow-card)" } : undefined}
+    >
+      {compact ? (
+        <p className="text-[12px] font-semibold text-[var(--color-text)]">
+          Por aprobar · {items.length} solicitud(es)
+        </p>
+      ) : (
+        <div className="rounded-lg border border-[var(--color-border)] p-3 text-sm bg-[var(--color-surface-muted)]">
+          <strong>Cola operativa de aprobaciones</strong>
+          <p className="text-[var(--color-text-muted)]">Revisa y resuelve solicitudes sensibles de sucursal.</p>
+          <p className="text-xs text-[var(--color-text-soft)]">Actualización automática cada ~25 segundos.</p>
+        </div>
+      )}
 
       <div className="space-y-2">
         {items.map((item) => {
           const isOwnRequest = currentUserId != null && item.requestedBy.id === currentUserId;
+          const requester = item.requestedBy.fullName || item.requestedBy.username;
           return (
             <article key={item.id} className="rounded-lg border border-[var(--color-border)] p-3 space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                <span className="rounded-lg bg-[var(--color-surface-alt)] px-2 py-1">{item.type}</span>
-                <span className="rounded-lg bg-[var(--color-warning-100)] px-2 py-1">{item.status}</span>
-                <span>Sucursal: {item.branchId}</span>
-                <span>{new Date(item.createdAt).toLocaleString()}</span>
+                <span className="rounded-lg bg-[var(--color-surface-alt)] px-2 py-1 font-semibold text-[var(--color-text)]">{REFERENCE_LABEL[item.referenceType] ?? item.type}</span>
+                <span>{item.branch?.name ?? item.branchId}</span>
+                <span>{new Date(item.createdAt).toLocaleString("es-NI")}</span>
+                <span>· pidió {requester}</span>
               </div>
               <p className="text-sm"><strong>Motivo:</strong> {item.reason}</p>
-              <p className="text-xs text-[var(--color-text-muted)]">
-                Referencia: {item.referenceType} / {item.referenceId} · Solicitado por {item.requestedBy.fullName ? `${item.requestedBy.fullName} (usuario: ${item.requestedBy.username})` : item.requestedBy.username}
-              </p>
+              {!compact && (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Referencia: {item.referenceType} / {item.referenceId} · Solicitado por {item.requestedBy.fullName ? `${item.requestedBy.fullName} (usuario: ${item.requestedBy.username})` : item.requestedBy.username}
+                </p>
+              )}
+
+              {item.referenceType === "EMPLOYEE_LOAN" && item.payloadJson && (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-[var(--color-surface-alt)] p-3 text-xs sm:grid-cols-4">
+                  <span>Empleado: <strong className="text-[var(--color-text)]">{item.payloadJson.employeeName ?? "—"}</strong></span>
+                  <span>Monto: <strong className="text-[var(--color-text)]">{money(item.payloadJson.amount)}</strong></span>
+                  <span>
+                    Cuota: <strong className="text-[var(--color-text)]">{item.payloadJson.installmentAmount ? money(item.payloadJson.installmentAmount) : "todo junto"}</strong>
+                    {item.payloadJson.installmentAmount ? (item.payloadJson.installmentFrequency === "BIWEEKLY" ? " por quincena" : " al mes") : ""}
+                  </span>
+                  <span>Ya debe: <strong className="text-[var(--color-text)]">{money(item.payloadJson.activeLoanBalance ?? 0)}</strong></span>
+                </div>
+              )}
 
               {/* §4.4 — producto, sucursal, precio pedido, margen resultante, mínimo de la categoría, costo efectivo */}
               {item.type === "PRICE_OVERRIDE" && item.payloadJson && (
@@ -144,7 +188,7 @@ export function ApprovalsQueue({ branchId }: { branchId?: string }) {
         })}
       </div>
 
-      {!items.length ? <p className="text-sm text-[var(--color-text-muted)]">No hay solicitudes pendientes.</p> : null}
+      {!items.length && !compact ? <p className="text-sm text-[var(--color-text-muted)]">No hay solicitudes pendientes.</p> : null}
       {message ? <p className="text-sm text-[var(--color-text-secondary)]">{message}</p> : null}
     </section>
   );

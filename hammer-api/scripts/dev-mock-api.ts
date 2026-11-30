@@ -680,6 +680,23 @@ const server = http.createServer(async (req, res) => {
     return ok(res, [{ id: `cb-${branchId}`, code: "CAJA-01", description: branchId === "br-central" ? "Caja principal Central" : "Caja principal" }]);
   }
   // Tipo de cambio (Configuración y Tesorería): arranca vacío, como producción; guardar agrega al histórico.
+  if (path === "/api/approvals" && method === "GET") {
+    // Una solicitud de préstamo de muestra para la cola del Centro de mando.
+    return ok(res, [{
+      id: "apr-loan-1", type: "OPERATION_OVERRIDE", status: "REQUESTED", branchId: "br-central",
+      reason: "Emergencia médica de su mamá", referenceType: "EMPLOYEE_LOAN", referenceId: "e2",
+      createdAt: new Date().toISOString(),
+      requestedBy: { id: "sup-1", username: "supervisor", fullName: "Supervisor Central" },
+      branch: { id: "br-central", code: "CEN", name: "Central" },
+      payloadJson: { employeeId: "e2", employeeName: "Empleado B", amount: 3000, installmentAmount: 500, installmentFrequency: "BIWEEKLY", activeLoanBalance: 0 },
+    }]);
+  }
+  if (path === "/api/payroll/loan-requests" && method === "GET") {
+    return ok(res, {
+      employees: [{ id: "e1", fullName: "Empleado A", position: "Cajero" }, { id: "e2", fullName: "Empleado B", position: "Bodeguero" }],
+      requests: [{ id: "apr-loan-1", status: "REQUESTED", reason: "Emergencia médica", createdAt: new Date().toISOString(), resolutionNotes: null, payloadJson: { employeeName: "Empleado B", amount: 3000 } }],
+    });
+  }
   if (path === "/api/payroll/suggested") {
     // Muestra fija de la tarjeta "Planilla sugerida" del Centro de operaciones.
     const half = (amount: number, paid: boolean) => ({ amount, paid });

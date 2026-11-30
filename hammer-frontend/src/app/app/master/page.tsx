@@ -37,6 +37,7 @@ import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { fmtDateNumeric } from "@/lib/format";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-card";
+import { ApprovalsQueue } from "@/components/approvals/approvals-queue";
 
 const MANAGEMENT_LINKS: { href: string; label: string; description: string; icon: LucideIcon }[] = [
   { href: "/app/master/cash-closure-reports", label: "Cierres de Caja", description: "Revisar y aprobar cierres", icon: Wallet },
@@ -1564,12 +1565,56 @@ export default function MasterCommandCenterPage() {
         </button>
       </div>
 
+      {/* ══ 1. Por decidir — lo que espera a Master va primero ══ */}
+      <SectionTitle title="Por decidir" />
       {/* ── Requiere atención — señales accionables de todo el sistema ── */}
       <AttentionStrip items={attentionItems} />
+
+      {/* ── Solicitudes de las sucursales (préstamos, precios, ajustes…): aprobar o rechazar aquí ── */}
+      <ApprovalsQueue compact />
 
       {/* ── Planilla sugerida del mes + próximo pago (15 y 30): aprobar aquí, corregir en Planilla ── */}
       <PayrollSuggestedCard />
 
+        {/* Cierres de caja */}
+        <div
+          className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] overflow-hidden"
+          style={{ boxShadow: "var(--shadow-card)" }}
+        >
+          <PanelHeader icon={Wallet} title="Cierres de Caja">
+            <SegmentedTabs options={CLOSURE_TABS} value={tab} onChange={setTab} />
+          </PanelHeader>
+          <ClosuresTable
+            rows={closureRows}
+            showDifference={tab !== "pending"}
+            onConfirmOk={tab === "pending" ? confirmOk : undefined}
+            onRegisterDifference={tab === "pending" ? openDifferenceModal : undefined}
+            reviewingId={reviewingId}
+          />
+        </div>
+
+      {/* ══ 2. Hoy en las sucursales — datos del día ══ */}
+      {/* ── Sucursales — fila horizontal con scroll, escala a N sin romper el layout ── */}
+      <div>
+        <SectionTitle title="Sucursales" count={`${byBranch.length} registradas`} />
+        <div className="flex gap-3 overflow-x-auto pb-1 stagger-children">
+          {byBranch.map((b) => (
+            <BranchCard key={b.branchId} branch={b} pct={Math.round((b.salesToday / maxSales) * 100)} />
+          ))}
+          <Link
+            href={"/app/master/branches" as Route}
+            className="flex-none w-[160px] flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--color-border-strong)] px-3 py-3.5 text-center text-[11px] text-[var(--color-text-soft)] transition-colors hover:border-[var(--color-master-500)] hover:text-[var(--color-text-secondary)]"
+          >
+            <span className="text-[16px] leading-none">+</span>
+            <span>
+              Conectá más sucursales desde{" "}
+              <span className="font-semibold text-[var(--color-master-700)]">Sucursales →</span>
+            </span>
+          </Link>
+        </div>
+      </div>
+
+      <SectionTitle title="Números de hoy" />
       {/* ── KPI grid ── */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <KpiV7
@@ -1609,6 +1654,7 @@ export default function MasterCommandCenterPage() {
       {/* ── Cobros del día por método (datos globales ya calculados) ── */}
       <PaymentMethodsStrip totals={totals} />
 
+      {/* ══ 3. Administración ══ */}
       {/* ── Gestión rápida — fila de accesos compactos, no tarjetas idénticas ── */}
       <div>
         <SectionTitle title="Gestión rápida" />
@@ -1630,45 +1676,12 @@ export default function MasterCommandCenterPage() {
         </div>
       </div>
 
-      {/* ── Sucursales — fila horizontal con scroll, escala a N sin romper el layout ── */}
-      <div>
-        <SectionTitle title="Sucursales" count={`${byBranch.length} registradas`} />
-        <div className="flex gap-3 overflow-x-auto pb-1 stagger-children">
-          {byBranch.map((b) => (
-            <BranchCard key={b.branchId} branch={b} pct={Math.round((b.salesToday / maxSales) * 100)} />
-          ))}
-          <Link
-            href={"/app/master/branches" as Route}
-            className="flex-none w-[160px] flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--color-border-strong)] px-3 py-3.5 text-center text-[11px] text-[var(--color-text-soft)] transition-colors hover:border-[var(--color-master-500)] hover:text-[var(--color-text-secondary)]"
-          >
-            <span className="text-[16px] leading-none">+</span>
-            <span>
-              Conectá más sucursales desde{" "}
-              <span className="font-semibold text-[var(--color-master-700)]">Sucursales →</span>
-            </span>
-          </Link>
-        </div>
-      </div>
-
-      {/* ── Cierres + Usuarios (2-col) ── */}
-      <div className="grid gap-3 lg:grid-cols-2">
-
-        {/* Cierres de caja */}
-        <div
-          className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] overflow-hidden"
-          style={{ boxShadow: "var(--shadow-card)" }}
-        >
-          <PanelHeader icon={Wallet} title="Cierres de Caja">
-            <SegmentedTabs options={CLOSURE_TABS} value={tab} onChange={setTab} />
-          </PanelHeader>
-          <ClosuresTable
-            rows={closureRows}
-            showDifference={tab !== "pending"}
-            onConfirmOk={tab === "pending" ? confirmOk : undefined}
-            onRegisterDifference={tab === "pending" ? openDifferenceModal : undefined}
-            reviewingId={reviewingId}
-          />
-        </div>
+      {/* ── Gestión de facturas ── */}
+      <InvoicesManagementCard
+        onChanged={() => load(true)}
+        refreshKey={data.generatedAt}
+        branches={data.byBranch.map((b) => ({ branchId: b.branchId, branchCode: b.branchCode, branchName: b.branchName }))}
+      />
 
         {/* Usuarios conectados */}
         <div
@@ -1718,14 +1731,6 @@ export default function MasterCommandCenterPage() {
             </TBody>
           </Table>
         </div>
-      </div>
-
-      {/* ── Gestión de facturas ── */}
-      <InvoicesManagementCard
-        onChanged={() => load(true)}
-        refreshKey={data.generatedAt}
-        branches={data.byBranch.map((b) => ({ branchId: b.branchId, branchCode: b.branchCode, branchName: b.branchName }))}
-      />
 
       {/* ── Difference modal ── */}
       {differenceTarget && (

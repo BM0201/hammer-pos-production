@@ -18,6 +18,7 @@ import { markOrderDispatched } from "@/modules/dispatch/service";
 import { createInventoryMovement, listInventoryBalances, resolveStockAdjustmentMovement } from "@/modules/inventory/service";
 import { executeApprovedRetainedCashExpense } from "@/modules/treasury/service";
 import { applyApprovedPriceOverride } from "@/modules/pricing/branch-band-service";
+import { EMPLOYEE_LOAN_REFERENCE, executeApprovedEmployeeLoan } from "@/modules/payroll/employee-loan-requests-service";
 
 // Auditoría 2026-07-22, hallazgos C2+C3: la cola genérica solo actualizaba
 // ApprovalRequest.status — nunca ejecutaba la acción real (ajuste de
@@ -206,6 +207,34 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
             metadataJson: {
               reason: executionError instanceof Error ? executionError.message : "UNKNOWN",
             },
+          });
+          throw executionError;
+        }
+      }
+    } else if (approval.referenceType === EMPLOYEE_LOAN_REFERENCE) {
+      // Préstamos: solo Master decide (el admin de sucursal los pide, no los aprueba).
+      if (!isMaster(session)) {
+        return fail("FORBIDDEN", "Los préstamos los aprueba o rechaza solo Master.", 403);
+      }
+      const resolved = await approvalService.resolveRequest({
+        requestId: id,
+        actorUserId: session.userId,
+        decision: parsed.data.decision,
+        resolutionNotes: parsed.data.resolutionNotes,
+      });
+      data = resolved;
+      if (parsed.data.decision === "APPROVE") {
+        try {
+          await executeApprovedEmployeeLoan({ payloadJson: approval.payloadJson, requestId: id, reason: approval.reason, actorUserId: session.userId });
+        } catch (executionError) {
+          await logAuditEvent({
+            actorUserId: session.userId,
+            branchId: approval.branchId,
+            module: "approvals",
+            action: "EMPLOYEE_LOAN_EXECUTION_FAILED",
+            entityType: "ApprovalRequest",
+            entityId: approval.id,
+            metadataJson: { employeeId: approval.referenceId, reason: executionError instanceof Error ? executionError.message : "UNKNOWN" },
           });
           throw executionError;
         }

@@ -122,6 +122,8 @@ export const CAPABILITIES = {
   DISPATCH_MARK: "dispatch.mark",
   APPROVAL_REQUEST_CREATE: "approval.request.create",
   APPROVAL_REQUEST_REVIEW: "approval.request.review",
+  /** Pedir un préstamo para un empleado de su sucursal; lo aprueba o rechaza solo Master. */
+  EMPLOYEE_LOAN_REQUEST: "employee_loan.request",
   AUDIT_VIEW: "audit.view",
   REPORTS_EXPORT: "reports.export",
 
@@ -252,6 +254,7 @@ const ROLE_CAPABILITIES: Record<RoleCode, Capability[]> = {
     // ── Governance & reporting ──
     CAPABILITIES.APPROVAL_REQUEST_CREATE,
     CAPABILITIES.APPROVAL_REQUEST_REVIEW,
+    CAPABILITIES.EMPLOYEE_LOAN_REQUEST,
     CAPABILITIES.AUDIT_VIEW,
     CAPABILITIES.REPORTS_EXPORT,
     // ── Documentos e Impresión (FASE 3) ──
