@@ -1396,7 +1396,7 @@ const server = http.createServer(async (req, res) => {
         usdSales: { count: 3, usd: 120, nio: 4380 },
       },
       attention: {
-        pendingApprovals: 0, criticalBrainDecisions: 0, openSecurityAlerts: 0,
+        pendingApprovals: 1, criticalBrainDecisions: 0, openSecurityAlerts: 0,
         daysPendingApproval: 0, staleOpenDays: 0, productsMissingPrice: 0, pendingDispatchTotal: 0,
       },
       users: { summary: { online: 1, idle: 0, offline: 0, openCashSessions: 0 }, list: [] },

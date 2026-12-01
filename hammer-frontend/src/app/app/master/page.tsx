@@ -29,7 +29,6 @@ import {
   CreditCard,
   Receipt,
   Printer,
-  ShoppingCart,
   ChevronDown,
   type LucideIcon,
 } from "lucide-react";
@@ -477,24 +476,98 @@ const ATTENTION_TONE_STYLES: Record<AttentionTone, { bg: string; border: string;
 };
 
 
+/**
+ * Arriba de todo, las dos preguntas del dueño: ¿cuánto vendimos hoy? (un
+ * solo número grande) y ¿hay algo esperando mi decisión? (lleva a "Por decidir").
+ */
+function TodayHero({
+  totals,
+  branches,
+  decisions,
+  generatedAt,
+  refreshing,
+  onRefresh,
+}: {
+  totals: CommandCenter["totals"];
+  branches: BranchBlock[];
+  decisions: number;
+  generatedAt?: string;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const profits = branches.map((b) => b.estimatedGrossProfit).filter((p): p is number => p !== null);
+  const profit = profits.length ? profits.reduce((a, b) => a + b, 0) : null;
+  const tone = decisions > 0 ? "var(--color-warning-700)" : "var(--color-success-700)";
+  return (
+    <div
+      className="grid gap-4 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 sm:p-5 md:grid-cols-[1fr_auto] md:items-center"
+      style={{ boxShadow: "var(--shadow-card)" }}
+    >
+      <div className="min-w-0">
+        <p className="text-[12px] font-semibold text-[var(--color-text-muted)]">Ventas de hoy · {branches.length} sucursales</p>
+        <p className="text-[34px] font-bold leading-tight tabular-nums text-[var(--color-text)]" style={{ fontFamily: "'DM Mono', monospace", letterSpacing: "-0.02em" }}>
+          {money(totals.salesToday)}
+        </p>
+        <p className="text-[12.5px] text-[var(--color-text-secondary)]">
+          {totals.paidSalesCount} venta(s) cobrada(s)
+          {profit !== null ? <> · utilidad estimada <strong className="tabular-nums">{money(profit)}</strong></> : null}
+          {totals.pendingPaymentCount > 0 ? <> · {totals.pendingPaymentCount} por cobrar</> : null}
+        </p>
+      </div>
+      <div className="flex flex-col items-start gap-2 md:items-end">
+        <a
+          href="#por-decidir"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] font-semibold"
+          style={{ color: tone, borderColor: `color-mix(in srgb, ${tone} 35%, transparent)`, background: `color-mix(in srgb, ${tone} 8%, transparent)` }}
+        >
+          {decisions > 0 ? <AlertTriangle className="h-4 w-4" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
+          {decisions > 0 ? `${decisions} cosa(s) esperan tu decisión` : "Sin alertas pendientes"}
+        </a>
+        <div className="flex items-center gap-2 text-[11px] text-[var(--color-text-soft)]">
+          <span className="relative flex h-[7px] w-[7px]" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none" style={{ background: "var(--color-success-600)" }} />
+            <span className="relative inline-flex h-[7px] w-[7px] rounded-full" style={{ background: "var(--color-success-600)" }} />
+          </span>
+          <span>En vivo{generatedAt ? ` · ${localDateTime(generatedAt)}` : ""}</span>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--color-border)] px-2.5 text-[11.5px] font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
+            Actualizar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Bloque plegado: lo secundario no compite con lo que espera decisión; se monta solo al abrir. */
+function Fold({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-left hover:bg-[var(--color-surface-alt)]"
+      >
+        <span>
+          <span className="text-[13px] font-semibold text-[var(--color-text)]">{title}</span>
+          {hint ? <span className="ml-2 text-[11.5px] text-[var(--color-text-muted)]">{hint}</span> : null}
+        </span>
+        <ChevronDown className={`h-4 w-4 text-[var(--color-text-muted)] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open ? <div className="mt-2">{children}</div> : null}
+    </div>
+  );
+}
+
 function AttentionStrip({ items }: { items: AttentionItem[] }) {
   const visible = items.filter((item) => item.count > 0);
-  if (visible.length === 0) {
-    return (
-      <div
-        className="flex items-center gap-2 rounded-lg border px-3.5 py-2.5"
-        style={{
-          background: "color-mix(in srgb, var(--v7-success) 7%, transparent)",
-          borderColor: "color-mix(in srgb, var(--v7-success) 25%, transparent)",
-        }}
-      >
-        <CheckCircle2 className="h-4 w-4 flex-shrink-0" style={{ color: "var(--v7-success)" }} />
-        <span className="text-[12px] font-medium" style={{ color: "var(--v7-success)" }}>
-          Sin pendientes que requieran tu decisión — todo al día.
-        </span>
-      </div>
-    );
-  }
+  if (visible.length === 0) return null;
   return (
     <div
       className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3"
@@ -1294,7 +1367,7 @@ function BranchCard({ branch: b, pct }: { branch: BranchBlock; pct: number }) {
 
   return (
     <div
-      className="flex-none w-[280px] rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3.5"
+      className="min-w-0 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3.5"
       style={{ boxShadow: "var(--shadow-card)" }}
     >
       {/* Header row */}
@@ -1518,6 +1591,7 @@ export default function MasterCommandCenterPage() {
   // los días ACTIVE realmente atascados de fecha pasada (staleActiveDays,
   // transitorio — el barrido los saca en minutos) son un genuino bloqueante.
   const attentionItems: AttentionItem[] = [
+    { key: "closures", count: totals.pendingReviewSessions, label: "cierre(s) de caja por revisar", href: "#cierres", tone: "danger" },
     { key: "stale", count: attention?.staleActiveDays ?? 0, label: "día(s) anterior(es) aún en curso (atascados)", href: "/app/master/operations", tone: "danger" },
     { key: "security", count: attention?.openSecurityAlerts ?? 0, label: "alerta(s) de seguridad abiertas", href: "/app/master/security", tone: "danger" },
     { key: "brain", count: attention?.criticalBrainDecisions ?? 0, label: "decisión(es) críticas en Brain", href: "/app/master/brain", tone: "danger" },
@@ -1527,6 +1601,8 @@ export default function MasterCommandCenterPage() {
     { key: "noPrice", count: attention?.productsMissingPrice ?? 0, label: "producto(s) sin precio de venta", href: "/app/master/catalog-inventory?tab=products&filter=NO_PRICE", tone: "warning" },
     { key: "dispatch", count: attention?.pendingDispatchTotal ?? 0, label: "despacho(s) pendientes", href: "/app/master/sales/orders", tone: "info" },
   ];
+  // Lo que espera a Master; los despachos (info) son de la sucursal, no suyos.
+  const decisionCount = attentionItems.filter((i) => i.tone !== "info").reduce((s, i) => s + i.count, 0);
   const closureRows =
     tab === "pending" ? cashClosures.pending :
     tab === "completedToday" ? cashClosures.completedToday :
@@ -1542,88 +1618,44 @@ export default function MasterCommandCenterPage() {
   return (
     <section className="space-y-6 animate-fade-in-up">
 
-      {/* ── Indicador en vivo — compacto, no título (el título vive en el chrome "Centro Master") ── */}
-      <div className="flex items-center gap-3">
-        <span className="relative flex h-[7px] w-[7px] flex-shrink-0">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ background: "var(--color-success-600)" }} />
-          <span className="relative inline-flex rounded-full h-[7px] w-[7px]" style={{ background: "var(--color-success-600)" }} />
-        </span>
-        <span className="text-[11.5px] font-bold" style={{ color: "var(--color-success-700)" }}>En vivo</span>
-        {data.generatedAt && (
-          <span className="font-mono text-[11px] text-[var(--color-text-soft)]">
-            · actualizado {localDateTime(data.generatedAt)}
-          </span>
-        )}
-        <div className="flex-1" />
-        <button
-          onClick={() => load(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors"
-          style={{ borderRadius: 6 }}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          Actualizar
-        </button>
-      </div>
+      {/* ══ Hoy: cuánto vendimos y si hay algo esperando decisión ══ */}
+      <TodayHero
+        totals={totals}
+        branches={byBranch}
+        decisions={decisionCount}
+        generatedAt={data.generatedAt}
+        refreshing={refreshing}
+        onRefresh={() => load(true)}
+      />
 
       {/* ══ 1. Por decidir — lo que espera a Master va primero ══ */}
-      <SectionTitle title="Por decidir" />
+      <div id="por-decidir" className="scroll-mt-4 space-y-3">
+        <SectionTitle title="Por decidir" count={decisionCount > 0 ? `${decisionCount} pendiente(s)` : "sin alertas"} />
       {/* ── Requiere atención — señales accionables de todo el sistema ── */}
-      <AttentionStrip items={attentionItems} />
-
+      {/* Las solicitudes ya se ven abajo con Aprobar/Rechazar; no repetirlas aquí. */}
+      <AttentionStrip items={attentionItems.filter((i) => i.key !== "approvals")} />
       {/* ── Solicitudes de las sucursales (préstamos, precios, ajustes…): aprobar o rechazar aquí ── */}
       <ApprovalsQueue compact />
-
       {/* ── Planilla sugerida del mes + próximo pago (15 y 30): aprobar aquí, corregir en Planilla ── */}
       <PayrollSuggestedCard />
-
-        {/* Cierres de caja */}
-        <div
-          className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] overflow-hidden"
-          style={{ boxShadow: "var(--shadow-card)" }}
-        >
-          <PanelHeader icon={Wallet} title="Cierres de Caja">
-            <SegmentedTabs options={CLOSURE_TABS} value={tab} onChange={setTab} />
-          </PanelHeader>
-          <ClosuresTable
-            rows={closureRows}
-            showDifference={tab !== "pending"}
-            onConfirmOk={tab === "pending" ? confirmOk : undefined}
-            onRegisterDifference={tab === "pending" ? openDifferenceModal : undefined}
-            reviewingId={reviewingId}
-          />
-        </div>
+      </div>
 
       {/* ══ 2. Hoy en las sucursales — datos del día ══ */}
       {/* ── Sucursales — fila horizontal con scroll, escala a N sin romper el layout ── */}
       <div>
-        <SectionTitle title="Sucursales" count={`${byBranch.length} registradas`} />
-        <div className="flex gap-3 overflow-x-auto pb-1 stagger-children">
+        <SectionTitle title="Sucursales" count={`${byBranch.length} registradas`} action={<Link href={"/app/master/branches" as Route} className="text-[12px] font-semibold text-[var(--color-master-700)] hover:underline">Administrar sucursales →</Link>} />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 stagger-children">
           {byBranch.map((b) => (
             <BranchCard key={b.branchId} branch={b} pct={Math.round((b.salesToday / maxSales) * 100)} />
           ))}
-          <Link
-            href={"/app/master/branches" as Route}
-            className="flex-none w-[160px] flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--color-border-strong)] px-3 py-3.5 text-center text-[11px] text-[var(--color-text-soft)] transition-colors hover:border-[var(--color-master-500)] hover:text-[var(--color-text-secondary)]"
-          >
-            <span className="text-[16px] leading-none">+</span>
-            <span>
-              Conectá más sucursales desde{" "}
-              <span className="font-semibold text-[var(--color-master-700)]">Sucursales →</span>
-            </span>
-          </Link>
         </div>
       </div>
 
-      <SectionTitle title="Números de hoy" />
+      <div>
+        <SectionTitle title="Números de hoy" />
+        <div className="space-y-3">
       {/* ── KPI grid ── */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        <KpiV7
-          label="Ventas globales (hoy)"
-          value={money(totals.salesToday)}
-          helper={`${totals.paidSalesCount} venta(s) cobrada(s)`}
-          tone="ok"
-          icon={ShoppingCart}
-        />
+      <div className="grid gap-3 sm:grid-cols-3">
         <KpiV7
           label="Cajas abiertas"
           value={`${totals.openSessions}/${totals.boxesActive}`}
@@ -1650,11 +1682,32 @@ export default function MasterCommandCenterPage() {
           icon={Users}
         />
       </div>
-
       {/* ── Cobros del día por método (datos globales ya calculados) ── */}
       <PaymentMethodsStrip totals={totals} />
+        </div>
+      </div>
 
-      {/* ══ 3. Administración ══ */}
+      <div id="cierres" className="scroll-mt-4">
+        {/* Cierres de caja */}
+        <div
+          className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] overflow-hidden"
+          style={{ boxShadow: "var(--shadow-card)" }}
+        >
+          <PanelHeader icon={Wallet} title="Cierres de Caja">
+            <SegmentedTabs options={CLOSURE_TABS} value={tab} onChange={setTab} />
+          </PanelHeader>
+          <ClosuresTable
+            rows={closureRows}
+            showDifference={tab !== "pending"}
+            onConfirmOk={tab === "pending" ? confirmOk : undefined}
+            onRegisterDifference={tab === "pending" ? openDifferenceModal : undefined}
+            reviewingId={reviewingId}
+          />
+        </div>
+      </div>
+
+      {/* ══ 3. Administración — plegado: se abre cuando se necesita ══ */}
+      <div className="space-y-2">
       {/* ── Gestión rápida — fila de accesos compactos, no tarjetas idénticas ── */}
       <div>
         <SectionTitle title="Gestión rápida" />
@@ -1675,14 +1728,15 @@ export default function MasterCommandCenterPage() {
           })}
         </div>
       </div>
-
+        <Fold title="Gestión de facturas" hint="buscar, anular o registrar factura manual">
       {/* ── Gestión de facturas ── */}
       <InvoicesManagementCard
         onChanged={() => load(true)}
         refreshKey={data.generatedAt}
         branches={data.byBranch.map((b) => ({ branchId: b.branchId, branchCode: b.branchCode, branchName: b.branchName }))}
       />
-
+        </Fold>
+        <Fold title="Usuarios conectados" hint={`${users.summary.online} en línea`}>
         {/* Usuarios conectados */}
         <div
           className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] overflow-hidden"
@@ -1731,6 +1785,8 @@ export default function MasterCommandCenterPage() {
             </TBody>
           </Table>
         </div>
+        </Fold>
+      </div>
 
       {/* ── Difference modal ── */}
       {differenceTarget && (
