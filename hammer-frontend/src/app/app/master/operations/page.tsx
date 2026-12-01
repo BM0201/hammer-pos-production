@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  AlertTriangle, Building2, CheckCircle2, RefreshCw, Wrench, Clock3,
+  AlertTriangle, Building2, CheckCircle2, ChevronDown, RefreshCw, Wrench, Clock3,
 } from "lucide-react";
 import { OperationalDayScanner } from "@/components/operations/operational-day-scanner";
-import { OperationalDayChecklist, type DayChecklist } from "@/components/operations/operational-day-checklist";
-import { ConfirmDayDialog } from "@/components/operations/confirm-day-dialog";
+import type { DayChecklist } from "@/components/operations/operational-day-checklist";
+import { DayReview, cashDiffTone, type DaySummary } from "@/components/operations/day-review";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { showToast } from "@/components/ui/toast";
@@ -18,12 +18,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 
 /**
- * Día Operativo 360 — Master. Tres accesos por palabra (Operación · Historial
- * · Ajustes). El día deja de ser una compuerta y pasa a ser una bitácora: la
- * cola de "En espera de tu confirmación" es única (ya no hay dos bandejas
- * separadas de "pendiente de cierre" y "pendiente de aprobación" — en el
- * modelo nuevo son el mismo estado) y nunca es una alarma: un día puede
- * esperar ahí indefinidamente sin que nadie tenga que actuar con urgencia.
+ * Día Operativo 360 — Master. Centro de confirmación: cada día espera la
+ * firma de Master en una cola única (del más viejo al más nuevo) que nunca
+ * bloquea la operación de hoy. Cada fila ya dice cuánto se vendió y si la
+ * caja cuadró; al abrirla se revisa el día completo ahí mismo y, al
+ * confirmar, se abre el siguiente.
  */
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -62,6 +61,7 @@ type MasterDay = {
 type PendingReviewDayRow = {
   id: string; branchId: string; branchCode: string; branchName: string;
   businessDate: string; daysWaiting: number; salesTotal: number; expectedCashTotal: number;
+  paidSalesCount?: number; countedCashTotal?: number; cashDifferenceTotal?: number;
   attention: { autoClosedPendingReviewCount: number; openOrReconcilingCashSessionsCount: number };
 };
 
@@ -71,8 +71,9 @@ type TodayCardData = {
 };
 
 type DailyReport = {
+  day?: { reviewNote?: string | null; reviewedAt?: string | null } | null;
   orders: Array<{ id: string }>;
-  summary?: { salesTotal?: number; expectedCashTotal?: number; cashDifferenceTotal?: number };
+  summary?: DaySummary | null;
   lateActivity?: { count: number };
 };
 
@@ -82,6 +83,8 @@ type ScheduleReference = {
   weekdayOpenTime: string | null; saturdayOpenTime: string | null; sundayOpenTime: string | null;
   weekdayCloseTime: string | null; saturdayCloseTime: string | null; sundayCloseTime: string | null;
 };
+
+type Preview = { dayId: string; summary: DaySummary; checklist: DayChecklist };
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -95,20 +98,26 @@ function timeAgo(date: Date | null) {
 }
 
 const dayLabel = (businessDate: string) => fmtDayMonthUTC(businessDate);
+/** "sáb 21 nov" — el día de la semana ayuda a ubicar el día sin calendario. */
+const weekdayLabel = (businessDate: string) =>
+  new Date(businessDate).toLocaleDateString("es-NI", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 
 const waitingLabel = (daysWaiting: number) =>
-  daysWaiting <= 0 ? "hoy" : daysWaiting === 1 ? "hace 1 día" : `hace ${daysWaiting} días`;
+  daysWaiting <= 0 ? "de hoy" : daysWaiting === 1 ? "espera hace 1 día" : `espera hace ${daysWaiting} días`;
 
-function SectionHeading({ title, subtitle }: { title: string; subtitle: string }) {
+function SectionHeading({ title, subtitle, count }: { title: string; subtitle: string; count?: ReactNode }) {
   return (
     <div>
-      <h2 className="text-[0.9375rem] font-bold text-[var(--color-text)]">{title}</h2>
+      <h2 className="flex items-baseline gap-2 text-[0.9375rem] font-bold text-[var(--color-text)]">
+        {title}
+        {count != null && <span className="text-xs font-semibold text-[var(--color-text-muted)]">{count}</span>}
+      </h2>
       <p className="text-xs text-[var(--color-text-muted)]">{subtitle}</p>
     </div>
   );
 }
 
-const NAV_ITEMS = [["operacion", "Operación"], ["historial", "Historial"], ["ajustes", "Ajustes"]] as const;
+const NAV_ITEMS = [["operacion", "Por confirmar"], ["historial", "Historial"], ["ajustes", "Ajustes"]] as const;
 type TabKey = (typeof NAV_ITEMS)[number][0];
 
 // ── Main page ──────────────────────────────────────────────────────────────────
@@ -130,14 +139,10 @@ export default function MasterOperationsPage() {
 
   // Cola única de confirmación pendiente
   const [pendingRows, setPendingRows] = useState<PendingReviewDayRow[]>([]);
-  const [reopeningId, setReopeningId] = useState<string | null>(null);
-  const [reopenTarget, setReopenTarget] = useState<{ dayId: string; branchCode: string } | null>(null);
-  const [reopenNote, setReopenNote] = useState("");
 
-  // Confirmación — compartida entre la cola y "Cerrar jornada" de Hoy
-  const [confirmDayId, setConfirmDayId] = useState<string | null>(null);
-  const [confirmSummary, setConfirmSummary] = useState<Record<string, unknown> | null>(null);
-  const [confirmChecklist, setConfirmChecklist] = useState<DayChecklist | null>(null);
+  // El día que se está revisando (de la cola o de Hoy) y su cálculo en vivo.
+  const [openDayId, setOpenDayId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
 
   // Historial
   const today = new Date().toISOString().split("T")[0];
@@ -150,9 +155,6 @@ export default function MasterOperationsPage() {
   const [selectedHistoryDayId, setSelectedHistoryDayId] = useState<string | null>(null);
   const [historyReport, setHistoryReport] = useState<DailyReport | null>(null);
   const [historyReportLoading, setHistoryReportLoading] = useState(false);
-  const [revertTarget, setRevertTarget] = useState<{ dayId: string; label: string } | null>(null);
-  const [revertNote, setRevertNote] = useState("");
-  const [reverting, setReverting] = useState(false);
 
   // Ajustes — tolerancia de caja + horario de referencia + herramientas de fuerza
   const [tolerance, setTolerance] = useState<CashToleranceConfig | null>(null);
@@ -161,6 +163,12 @@ export default function MasterOperationsPage() {
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [forceOpen, setForceOpen] = useState(false);
   const [forceBranchId, setForceBranchId] = useState("");
+
+  /** Tolerancia de ESA sucursal (la misma que usa el servidor para el checklist). */
+  const tolFor = useCallback(
+    (branchId: string) => tolerance?.byBranch[branchId] ?? tolerance?.defaultToleranceAmount ?? 100,
+    [tolerance],
+  );
 
   // ── Load branches once ──
   useEffect(() => {
@@ -257,21 +265,16 @@ export default function MasterOperationsPage() {
     if (!historyDays.some((d) => d.id === selectedHistoryDayId)) void selectHistoryDay(historyDays[0].id);
   }, [activeTab, historyDays, selectedHistoryDayId, selectHistoryDay]);
 
-  async function confirmRevert() {
-    if (!revertTarget) return;
-    if (!revertNote.trim()) { showToast("warning", "La nota es requerida."); return; }
-    setReverting(true);
+  async function revertDay(dayId: string, note: string): Promise<boolean> {
     try {
-      const resp = await apiFetch(`/api/master/operations/${revertTarget.dayId}/revert`, {
-        method: "POST", body: JSON.stringify({ note: revertNote.trim() }),
-      });
+      const resp = await apiFetch(`/api/master/operations/${dayId}/revert`, { method: "POST", body: JSON.stringify({ note }) });
       const raw = await resp.json();
-      if (!resp.ok) { showToast("error", raw?.error?.message ?? "No se pudo revertir la confirmación."); return; }
-      showToast("success", "Confirmación revertida — el día vuelve a la cola de pendientes.");
-      setRevertTarget(null);
+      if (!resp.ok) { showToast("error", raw?.error?.message ?? "No se pudo revertir la confirmación."); return false; }
+      showToast("success", "Confirmación revertida — el día vuelve a Por confirmar.");
+      setSelectedHistoryDayId(null);
       await Promise.all([loadHistory(), loadPending(), loadLive()]);
-    } catch { showToast("error", "Error de red al revertir."); }
-    finally { setReverting(false); }
+      return true;
+    } catch { showToast("error", "Error de red al revertir."); return false; }
   }
 
   // ── Ajustes: tolerancia de caja ──
@@ -327,143 +330,118 @@ export default function MasterOperationsPage() {
   }
 
   // ── Acción: reabrir (solo el día de HOY, AWAITING_REVIEW → ACTIVE) ──
-  async function confirmReopenDay() {
-    if (!reopenTarget) return;
-    if (!reopenNote.trim()) { showToast("warning", "La nota es requerida."); return; }
-    setReopeningId(reopenTarget.dayId);
+  async function reopenDay(dayId: string, branchCode: string, note: string): Promise<boolean> {
     try {
-      const resp = await apiFetch(`/api/master/operations/${reopenTarget.dayId}/reopen`, {
-        method: "POST", body: JSON.stringify({ note: reopenNote.trim() }),
-      });
+      const resp = await apiFetch(`/api/master/operations/${dayId}/reopen`, { method: "POST", body: JSON.stringify({ note }) });
       const raw = await resp.json();
-      if (!resp.ok) { showToast("error", `${reopenTarget.branchCode}: ${raw?.error?.message ?? "No se pudo reabrir."}`); return; }
-      showToast("success", `Día de ${reopenTarget.branchCode} reabierto.`);
-      setReopenTarget(null);
-      await Promise.all([loadPending(), loadHistory(), loadLive()]);
-    } catch { showToast("error", "Error de red al reabrir."); }
-    finally { setReopeningId(null); }
+      if (!resp.ok) { showToast("error", `${branchCode}: ${raw?.error?.message ?? "No se pudo reabrir."}`); return false; }
+      showToast("success", `Día de ${branchCode} reabierto.`);
+      setOpenDayId(null);
+      await Promise.all([loadPending(), loadLive()]);
+      return true;
+    } catch { showToast("error", "Error de red al reabrir."); return false; }
   }
 
-  // ── Confirmación (cola de pendientes o "Cerrar jornada" de Hoy) ──
-  function openConfirm(dayId: string) {
-    setConfirmDayId(dayId);
-    setConfirmSummary(null);
-    setConfirmChecklist(null);
-  }
-
-  async function previewConfirm() {
-    if (!confirmDayId) return;
+  // ── Revisión: abrir un día calcula su resumen y checklist en vivo, sin otro clic ──
+  const openReview = useCallback(async (dayId: string | null) => {
+    setOpenDayId(dayId);
+    setPreview(null);
+    if (!dayId) return;
     try {
-      const resp = await apiFetch(`/api/branch/operations/${confirmDayId}/close-preview`);
+      const resp = await apiFetch(`/api/branch/operations/${dayId}/close-preview`);
       const raw = await resp.json();
-      if (!resp.ok) { showToast("error", raw?.error?.message ?? "No se pudo calcular el checklist."); return; }
-      const data = unwrapApiData(raw) as { summary: Record<string, unknown>; checklist: DayChecklist };
-      setConfirmSummary(data.summary);
-      setConfirmChecklist(data.checklist);
-    } catch { showToast("error", "Error de red al calcular el checklist."); }
-  }
+      if (!resp.ok) { showToast("error", raw?.error?.message ?? "No se pudo calcular el día."); return; }
+      const data = unwrapApiData(raw) as { summary: DaySummary; checklist: DayChecklist };
+      setPreview({ dayId, summary: data.summary, checklist: data.checklist });
+    } catch { showToast("error", "Error de red al calcular el día."); }
+  }, []);
 
-  async function confirmNow(note: string) {
-    if (!confirmDayId) return;
+  async function confirmDay(dayId: string, note: string) {
     try {
-      const resp = await apiFetch(`/api/master/operations/${confirmDayId}/confirm`, {
+      const resp = await apiFetch(`/api/master/operations/${dayId}/confirm`, {
         method: "POST", body: JSON.stringify({ note: note || null }),
       });
       const raw = await resp.json();
       if (!resp.ok) { showToast("error", raw?.error?.message ?? "No se pudo confirmar el día."); return; }
-      showToast("success", "Día confirmado.");
-      setConfirmDayId(null);
-      setConfirmSummary(null);
-      setConfirmChecklist(null);
+      // Al firmar uno, se abre el siguiente de la cola: se revisa de corrido.
+      const idx = pendingRows.findIndex((r) => r.id === dayId);
+      const next = idx >= 0 ? (pendingRows[idx + 1] ?? pendingRows.find((r) => r.id !== dayId)) : undefined;
+      showToast("success", next ? `Día confirmado. Sigue ${next.branchCode} ${dayLabel(next.businessDate)}.` : "Día confirmado. No quedan días por confirmar.");
       await Promise.all([loadLive(), loadPending()]);
+      void openReview(next?.id ?? null);
     } catch { showToast("error", "Error de red al confirmar."); }
   }
 
-  const confirmLabel = useMemo(() => {
-    if (!confirmDayId) return null;
-    const fromQueue = pendingRows.find((r) => r.id === confirmDayId);
-    if (fromQueue) return `${fromQueue.branchCode} — ${dayLabel(fromQueue.businessDate)}`;
-    const fromToday = todayCards.find((t) => t.dayId === confirmDayId);
-    return fromToday ? `${fromToday.branchCode} — hoy` : null;
-  }, [confirmDayId, pendingRows, todayCards]);
+  const reviewFor = (dayId: string, branchId: string) => (
+    <DayReview
+      summary={preview?.dayId === dayId ? preview.summary : null}
+      checklist={preview?.dayId === dayId ? preview.checklist : null}
+      tolerance={tolFor(branchId)}
+      onConfirm={(note) => confirmDay(dayId, note)}
+    />
+  );
 
+  const todayOpen = useMemo(() => todayCards.find((t) => t.dayId === openDayId) ?? null, [todayCards, openDayId]);
   const selectedHistoryDay = historyDays.find((d) => d.id === selectedHistoryDayId) ?? null;
   const forceBranch = branches.find((b) => b.id === forceBranchId) ?? null;
   const activeTodayCount = liveData?.branches.filter((b) => b.derivedState === "ACTIVE_TODAY").length ?? 0;
   const totalBlockers = liveData?.total ?? 0;
   const pendingReviewCount = liveData?.pendingReviewDaysCount ?? pendingRows.length;
+  const outOfTolerance = pendingRows.filter((r) => r.cashDifferenceTotal != null && Math.abs(r.cashDifferenceTotal) > tolFor(r.branchId)).length;
 
   // ── Render ──
   return (
     <div className="space-y-5">
       <PageHeader
         title="Día operativo"
-        description="Bitácora, no compuerta: qué espera tu firma, historial confirmado y ajustes."
+        description="Confirma cada día de cada sucursal: cuánto se vendió, si la caja cuadró y quién la cerró."
       />
 
-      {reopenTarget && (
-        <Card className="border-[var(--color-warning-200)] p-4">
-          <p className="text-sm font-bold text-[var(--color-text)]">Reabrir día de {reopenTarget.branchCode}</p>
-          <p className="mt-1 text-xs text-[var(--color-text-muted)]">Escribe una nota de justificación (requerida). Solo funciona para el día de hoy.</p>
-          <textarea
-            autoFocus rows={2} value={reopenNote} onChange={(e) => setReopenNote(e.target.value)}
-            placeholder="Motivo de la reapertura…" className="hm-input mt-2 w-full text-sm"
-          />
-          <div className="mt-3 flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setReopenTarget(null)}>Cancelar</Button>
-            <Button variant="primary" size="sm" loading={reopeningId === reopenTarget.dayId} onClick={confirmReopenDay}>
-              Confirmar reapertura
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      {revertTarget && (
-        <Card className="border-[var(--color-warning-200)] p-4">
-          <p className="text-sm font-bold text-[var(--color-text)]">Revertir confirmación — {revertTarget.label}</p>
-          <p className="mt-1 text-xs text-[var(--color-text-muted)]">El día vuelve a la cola de pendientes (PENDING). Nota requerida, queda auditado.</p>
-          <textarea
-            autoFocus rows={2} value={revertNote} onChange={(e) => setRevertNote(e.target.value)}
-            placeholder="Motivo de la reversión…" className="hm-input mt-2 w-full text-sm"
-          />
-          <div className="mt-3 flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setRevertTarget(null)}>Cancelar</Button>
-            <Button variant="primary" size="sm" loading={reverting} onClick={confirmRevert}>Confirmar reversión</Button>
-          </div>
-        </Card>
-      )}
-
-      <nav role="tablist" className="flex items-center gap-0.5 border-b border-[var(--color-border)] pb-3">
+      <nav role="tablist" className="flex items-center gap-0.5 overflow-x-auto border-b border-[var(--color-border)] pb-3">
         {NAV_ITEMS.map(([key, label]) => (
           <button
             key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => setActiveTab(key)}
-            className="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors"
+            className="min-h-[40px] whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors"
             style={activeTab === key
               ? { color: "var(--color-text)", background: "var(--color-surface)", boxShadow: "var(--shadow-card)" }
               : { color: "var(--color-text-soft)" }}
           >
             {label}
+            {key === "operacion" && pendingReviewCount > 0 && (
+              <span className="ml-1.5 rounded-full bg-[var(--color-warning-100)] px-1.5 text-[11px] font-bold text-[var(--color-warning-700)]">{pendingReviewCount}</span>
+            )}
           </button>
         ))}
       </nav>
 
-      {/* ═══ OPERACIÓN ═══════════════════════════════════════════════════════ */}
+      {/* ═══ POR CONFIRMAR ═══════════════════════════════════════════════════ */}
       {activeTab === "operacion" && (
         <div className="space-y-8">
-          <div className="flex flex-wrap items-baseline gap-5 border-b border-[var(--color-border)] pb-4 text-sm text-[var(--color-text-secondary)]">
-            <span className="flex items-baseline gap-1.5"><b className="hm-num text-lg font-bold text-[var(--color-text)]">{activeTodayCount}</b> sucursales en curso</span>
-            <span className="flex items-baseline gap-1.5"><b className={`hm-num text-lg font-bold ${totalBlockers > 0 ? "text-[var(--color-danger-700)]" : "text-[var(--color-text)]"}`}>{totalBlockers}</b> atascos genuinos</span>
-            <span className="flex items-baseline gap-1.5"><b className="hm-num text-lg font-bold text-[var(--color-text)]">{pendingReviewCount}</b> esperando confirmación</span>
-            <button type="button" onClick={() => setShowLifecycleInfo((v) => !v)} className="text-xs font-semibold text-[var(--color-master-600)] hover:underline">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { label: "por confirmar", value: pendingReviewCount, color: pendingReviewCount > 0 ? "var(--color-warning-700)" : "var(--color-text)" },
+              { label: "con caja fuera de tolerancia", value: outOfTolerance, color: outOfTolerance > 0 ? "var(--color-danger-700)" : "var(--color-text)" },
+              { label: "sucursales vendiendo hoy", value: activeTodayCount, color: "var(--color-text)" },
+              { label: "atascos (días o cajas viejas abiertas)", value: totalBlockers, color: totalBlockers > 0 ? "var(--color-danger-700)" : "var(--color-text)" },
+            ].map((k) => (
+              <div key={k.label} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5">
+                <b className="hm-num block text-left text-xl font-bold tabular-nums" style={{ color: k.color }}>{k.value}</b>
+                <span className="text-xs text-[var(--color-text-muted)]">{k.label}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="-mt-5 flex flex-wrap items-center gap-4 text-xs">
+            <button type="button" onClick={() => setShowLifecycleInfo((v) => !v)} aria-expanded={showLifecycleInfo} className="font-semibold text-[var(--color-master-600)] hover:underline">
               ¿Cómo funciona?
             </button>
             <button
               type="button"
               onClick={() => { void loadLive(); void loadPending(); }}
-              className="ml-auto flex items-center gap-1.5 text-xs text-[var(--color-text-soft)] hover:text-[var(--color-text)]"
+              className="ml-auto flex min-h-[32px] items-center gap-1.5 text-[var(--color-text-soft)] hover:text-[var(--color-text)]"
             >
-              <RefreshCw style={{ width: "0.75rem", height: "0.75rem" }} />
-              {timeAgo(liveUpdatedAt)}
+              <RefreshCw className="h-3 w-3" aria-hidden />
+              Actualizado {timeAgo(liveUpdatedAt)}
             </button>
           </div>
 
@@ -471,80 +449,93 @@ export default function MasterOperationsPage() {
             <Card className="space-y-2 p-4 text-sm leading-relaxed text-[var(--color-text-secondary)]">
               <p>
                 Un día que no se confirma <b className="text-[var(--color-text)]">nunca bloquea hoy ni se pierde</b> — cuando pasa su fecha sale de curso
-                y espera en la cola <Badge variant="warning">Esperando confirmación</Badge> hasta que Master lo firme, con calma, sin caducidad.
+                y espera aquí <Badge variant="warning">Por confirmar</Badge> hasta que Master lo firme, sin caducidad.
               </p>
-              <p>Sus cajas huérfanas pasan a revisión; nada se fuerza en silencio. Un ítem &ldquo;en atención&rdquo; no bloquea confirmar — solo pide una nota.</p>
+              <p>Sus cajas sin cerrar pasan a revisión; nada se fuerza en silencio. Lo que está &ldquo;en atención&rdquo; no impide confirmar — solo pide una nota.</p>
             </Card>
           )}
 
           <div className="space-y-3">
-            <SectionHeading title="En espera de tu confirmación" subtitle="Ordenado del más viejo al más nuevo. Esto no es una alarma — puede esperar el tiempo que haga falta." />
+            <SectionHeading
+              title="Por confirmar"
+              count={pendingRows.length > 0 ? `${pendingRows.length} día(s)` : null}
+              subtitle="Del más viejo al más nuevo. Toca un día para revisarlo; al confirmarlo se abre el siguiente."
+            />
             {pendingRows.length === 0 ? (
               <Card className="border-dashed p-8 text-center">
-                <CheckCircle2 className="mx-auto mb-2 text-[var(--color-success-600)]" style={{ width: "1.5rem", height: "1.5rem" }} />
-                <p className="text-sm text-[var(--color-text-muted)]">Sin días esperando confirmación.</p>
+                <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[var(--color-success-600)]" aria-hidden />
+                <p className="text-sm text-[var(--color-text-muted)]">Todos los días están confirmados.</p>
               </Card>
             ) : (
-              <div className="stagger-children space-y-2">
+              <div className="space-y-2">
                 {pendingRows.map((row) => (
                   <PendingRow
-                    key={row.id} row={row}
-                    onConfirm={openConfirm}
-                    onReopen={row.daysWaiting <= 0 ? (dayId, branchCode) => { setReopenTarget({ dayId, branchCode }); setReopenNote(""); } : undefined}
-                  />
+                    key={row.id} row={row} tolerance={tolFor(row.branchId)}
+                    open={openDayId === row.id}
+                    onToggle={() => void openReview(openDayId === row.id ? null : row.id)}
+                  >
+                    {reviewFor(row.id, row.branchId)}
+                    {row.daysWaiting <= 0 && (
+                      <div className="mt-3">
+                        <NoteAction
+                          label="Reabrir el día de hoy"
+                          title={`Reabrir el día de ${row.branchCode}`}
+                          help="Vuelve a quedar en curso para seguir vendiendo. Solo funciona para el día de hoy. Escribe el motivo."
+                          confirmLabel="Reabrir"
+                          onSubmit={(note) => reopenDay(row.id, row.branchCode, note)}
+                        />
+                      </div>
+                    )}
+                  </PendingRow>
                 ))}
               </div>
             )}
           </div>
 
           <div className="space-y-3">
-            <SectionHeading title="Hoy" subtitle="Días en curso · ventana 06:00 – 06:00" />
+            <SectionHeading title="Hoy" subtitle="Días en curso · ventana 06:00 – 06:00. Se confirman cuando termine el día, o antes si ya cerraron." />
             {todayCards.length === 0 ? (
-              <Card className="border-dashed p-6 text-center text-sm text-[var(--color-text-muted)]">Sin sucursales en curso hoy.</Card>
+              <Card className="border-dashed p-6 text-center text-sm text-[var(--color-text-muted)]">Ninguna sucursal está vendiendo ahora.</Card>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {todayCards.map((data) => <TodayCard key={data.branchId} data={data} onCloseDay={openConfirm} />)}
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {todayCards.map((data) => (
+                  <TodayCard key={data.branchId} data={data} open={openDayId === data.dayId} onToggle={() => void openReview(openDayId === data.dayId ? null : data.dayId)} />
+                ))}
               </div>
             )}
+            {todayOpen && (
+              <Card className="space-y-3 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[var(--color-text)]">Revisar y cerrar hoy — {todayOpen.branchCode} {todayOpen.branchName}</h3>
+                  <Button variant="ghost" size="sm" onClick={() => void openReview(null)}>Cerrar</Button>
+                </div>
+                {reviewFor(todayOpen.dayId, todayOpen.branchId)}
+              </Card>
+            )}
           </div>
-
-          {confirmDayId && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-[var(--color-text)]">Revisar y confirmar{confirmLabel ? ` — ${confirmLabel}` : ""}</h2>
-                <Button variant="ghost" size="sm" onClick={() => { setConfirmDayId(null); setConfirmSummary(null); setConfirmChecklist(null); }}>Cancelar</Button>
-              </div>
-              <OperationalDayChecklist checklist={confirmChecklist} onPreview={previewConfirm} />
-              <ConfirmDayDialog
-                summary={confirmSummary as never}
-                checklist={confirmChecklist}
-                cashDifferenceTolerance={tolerance?.defaultToleranceAmount ?? 100}
-                onPreview={previewConfirm}
-                onConfirm={confirmNow}
-              />
-            </div>
-          )}
         </div>
       )}
 
       {/* ═══ HISTORIAL ═══════════════════════════════════════════════════════ */}
       {activeTab === "historial" && (
         <div className="space-y-3">
-          <SectionHeading title="Historial" subtitle="Días confirmados. Cada uno abre su reporte — el snapshot inmutable con que se firmó." />
+          <SectionHeading title="Historial" subtitle="Días confirmados, con los números exactos con que se firmaron." />
 
-          <section className="grid gap-4 lg:grid-cols-[280px_1fr]">
+          <section className="grid gap-4 lg:grid-cols-[300px_1fr]">
             <div className="space-y-3">
               <Card className="space-y-2 p-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="grid gap-1 text-xs">
+                    <span className="font-semibold text-[var(--color-text-muted)]">Desde</span>
+                    <input type="date" className="hm-input text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                  </label>
+                  <label className="grid gap-1 text-xs">
+                    <span className="font-semibold text-[var(--color-text-muted)]">Hasta</span>
+                    <input type="date" className="hm-input text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                  </label>
+                </div>
                 <label className="grid gap-1 text-xs">
-                  <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Desde</span>
-                  <input type="date" className="hm-input text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-                </label>
-                <label className="grid gap-1 text-xs">
-                  <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Hasta</span>
-                  <input type="date" className="hm-input text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-                </label>
-                <label className="grid gap-1 text-xs">
-                  <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Sucursal</span>
+                  <span className="font-semibold text-[var(--color-text-muted)]">Sucursal</span>
                   <select className="hm-input text-sm" value={historyBranch} onChange={(e) => setHistoryBranch(e.target.value)}>
                     <option value="">Todas</option>
                     {branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {b.name}</option>)}
@@ -555,20 +546,28 @@ export default function MasterOperationsPage() {
                 </Button>
               </Card>
 
-              <div className="flex flex-col gap-1">
-                {historyDays.map((d) => (
-                  <button
-                    key={d.id} type="button" onClick={() => selectHistoryDay(d.id)} className="rounded-lg px-3 py-2.5 text-left text-sm"
-                    style={selectedHistoryDayId === d.id
-                      ? { background: "var(--color-surface)", border: "1px solid var(--color-border)", boxShadow: "var(--shadow-card)" }
-                      : { border: "1px solid transparent" }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--color-text)]">{dayLabel(d.businessDate)} · {d.branch.code}</span>
-                      <span className="hm-num text-xs text-[var(--color-text-muted)]">{money(d.summaryJson?.paidSalesTotal ?? d.salesTotal)}</span>
-                    </div>
-                  </button>
-                ))}
+              <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+                {historyDays.map((d) => {
+                  const diff = Number(d.cashDifferenceTotal ?? 0);
+                  const t = cashDiffTone(diff, tolFor(d.branch.id));
+                  return (
+                    <button
+                      key={d.id} type="button" onClick={() => selectHistoryDay(d.id)} aria-current={selectedHistoryDayId === d.id}
+                      className="min-h-[44px] rounded-lg px-3 py-2 text-left text-sm"
+                      style={selectedHistoryDayId === d.id
+                        ? { background: "var(--color-surface)", border: "1px solid var(--color-border-strong)", boxShadow: "var(--shadow-card)" }
+                        : { border: "1px solid transparent" }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold capitalize text-[var(--color-text)]">{weekdayLabel(d.businessDate)} · {d.branch.code}</span>
+                        <span className="hm-num text-xs tabular-nums text-[var(--color-text-secondary)]">{money(d.summaryJson?.paidSalesTotal ?? d.salesTotal)}</span>
+                      </div>
+                      <span className="text-xs font-semibold" style={{ color: t.color }}>
+                        Caja: {Math.abs(diff) < 0.005 ? "cuadró" : `${t.label.toLowerCase()} ${money(Math.abs(diff))}`}
+                      </span>
+                    </button>
+                  );
+                })}
                 {historyDays.length === 0 && (
                   <p className="px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">Sin días confirmados en este rango.</p>
                 )}
@@ -577,57 +576,44 @@ export default function MasterOperationsPage() {
 
             <div>
               {historyReportLoading ? (
-                <p className="p-8 text-center text-sm text-[var(--color-text-muted)]">Cargando reporte…</p>
+                <p className="p-8 text-center text-sm text-[var(--color-text-muted)]" role="status">Cargando el día…</p>
               ) : historyReport && selectedHistoryDay ? (
-                <Card className="space-y-4 p-5">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div>
-                      <p className="text-[0.9375rem] font-bold text-[var(--color-text)]">
-                        {dayLabel(selectedHistoryDay.businessDate)} · {selectedHistoryDay.branch.code} {selectedHistoryDay.branch.name}
+                <Card className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[0.9375rem] font-bold capitalize text-[var(--color-text)]">
+                        {weekdayLabel(selectedHistoryDay.businessDate)} · {selectedHistoryDay.branch.code} {selectedHistoryDay.branch.name}
                       </p>
                       <p className="text-xs text-[var(--color-text-soft)]">
-                        {selectedHistoryDay.reviewedBy ? `Confirmado por ${selectedHistoryDay.reviewedBy.fullName ?? selectedHistoryDay.reviewedBy.username}` : "Confirmado"}
+                        <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-[var(--color-success-600)]" aria-hidden />
+                        Confirmado{selectedHistoryDay.reviewedBy ? ` por ${selectedHistoryDay.reviewedBy.fullName ?? selectedHistoryDay.reviewedBy.username}` : ""}
+                        {historyReport.day?.reviewedAt ? ` · ${new Date(historyReport.day.reviewedAt).toLocaleString("es-NI", { dateStyle: "short", timeStyle: "short" })}` : ""}
                       </p>
+                      {historyReport.day?.reviewNote && (
+                        <p className="mt-1 text-xs italic text-[var(--color-text-secondary)]">“{historyReport.day.reviewNote}”</p>
+                      )}
                     </div>
-                    <span className="hm-chip hm-chip-info text-xs">📸 snapshot</span>
-                    <Button
-                      variant="ghost" size="sm" className="ml-auto text-[var(--color-warning-700)]"
-                      onClick={() => { setRevertTarget({ dayId: selectedHistoryDay.id, label: `${selectedHistoryDay.branch.code} — ${dayLabel(selectedHistoryDay.businessDate)}` }); setRevertNote(""); }}
-                    >
-                      Revertir confirmación
-                    </Button>
+                    <NoteAction
+                      key={selectedHistoryDay.id}
+                      label="Revertir confirmación"
+                      title={`Revertir ${selectedHistoryDay.branch.code} — ${dayLabel(selectedHistoryDay.businessDate)}`}
+                      help="El día vuelve a Por confirmar. Queda en la bitácora con tu nota."
+                      confirmLabel="Revertir"
+                      onSubmit={(note) => revertDay(selectedHistoryDay.id, note)}
+                    />
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <p className="text-xs text-[var(--color-text-muted)]">Ventas pagadas</p>
-                      <p className="hm-num text-lg font-bold text-[var(--color-text)]">{money(historyReport.summary?.salesTotal)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-[var(--color-text-muted)]">Efectivo esperado</p>
-                      <p className="hm-num text-lg font-bold text-[var(--color-text)]">{money(historyReport.summary?.expectedCashTotal)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-[var(--color-text-muted)]">Diferencia de caja</p>
-                      <p className="hm-num text-lg font-bold" style={{ color: Number(historyReport.summary?.cashDifferenceTotal ?? 0) !== 0 ? "var(--color-warning-700)" : "var(--color-success-700)" }}>
-                        {money(historyReport.summary?.cashDifferenceTotal)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-[var(--color-text-muted)]">Órdenes pagadas</p>
-                      <p className="hm-num text-lg font-bold text-[var(--color-text)]">{historyReport.orders.length}</p>
-                    </div>
-                  </div>
+                  <DayReview summary={historyReport.summary ?? {}} tolerance={tolFor(selectedHistoryDay.branch.id)} />
 
                   {(historyReport.lateActivity?.count ?? 0) > 0 && (
                     <div className="hm-alert hm-alert-warning">
-                      <AlertTriangle style={{ width: "0.875rem", height: "0.875rem" }} />
-                      <div>{historyReport.lateActivity!.count} venta(s) offline sincronizó después de confirmar — se muestra aparte, no altera el número firmado.</div>
+                      <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+                      <div>{historyReport.lateActivity!.count} venta(s) sin internet se subieron después de confirmar — van aparte, no cambian el número firmado.</div>
                     </div>
                   )}
                 </Card>
               ) : (
-                <EmptyState title="Selecciona un día" description="Elige un día confirmado de la lista para ver su reporte firmado." tone="info" />
+                <EmptyState title="Selecciona un día" description="Elige un día confirmado de la lista para ver cómo se firmó." tone="info" />
               )}
             </div>
           </section>
@@ -782,47 +768,113 @@ export default function MasterOperationsPage() {
 // ── Cola de confirmación pendiente — fila ───────────────────────────────────
 
 function PendingRow({
-  row, onConfirm, onReopen,
+  row, tolerance, open, onToggle, children,
 }: {
   row: PendingReviewDayRow;
-  onConfirm: (id: string) => void;
-  onReopen?: (id: string, branchCode: string) => void;
+  tolerance: number;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
 }) {
   const detail = row.attention.openOrReconcilingCashSessionsCount > 0
-    ? `${row.attention.openOrReconcilingCashSessionsCount} caja(s) abierta(s)`
+    ? `⚠ ${row.attention.openOrReconcilingCashSessionsCount} caja(s) siguen abiertas`
     : row.attention.autoClosedPendingReviewCount > 0
-      ? `${row.attention.autoClosedPendingReviewCount} caja(s) sin revisar`
-      : "Sin pendientes — solo falta tu firma";
+      ? `⚠ ${row.attention.autoClosedPendingReviewCount} caja(s) se cerraron solas sin contar`
+      : null;
+  const diff = row.cashDifferenceTotal;
+  const t = diff == null ? null : cashDiffTone(diff, tolerance);
 
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-      <div className="min-w-[5rem]">
-        <div className="text-sm font-bold capitalize text-[var(--color-text)]">{dayLabel(row.businessDate)}</div>
-        <div className="text-xs text-[var(--color-text-soft)]">{waitingLabel(row.daysWaiting)}</div>
-      </div>
+    <div
+      className="overflow-hidden rounded-xl border bg-[var(--color-surface)]"
+      style={{ borderColor: open ? "var(--color-border-strong)" : "var(--color-border)", boxShadow: open ? "var(--shadow-card)" : undefined }}
+    >
+      <button
+        type="button" onClick={onToggle} aria-expanded={open}
+        className="grid w-full grid-cols-[1fr_auto] gap-x-4 gap-y-2 p-4 text-left hover:bg-[var(--color-surface-alt)] sm:grid-cols-[8.5rem_1fr_auto_auto_auto] sm:items-center"
+      >
+        <div>
+          <div className="text-sm font-bold capitalize text-[var(--color-text)]">{weekdayLabel(row.businessDate)}</div>
+          <div className="text-xs text-[var(--color-text-soft)]">{waitingLabel(row.daysWaiting)}</div>
+        </div>
 
-      <div className="min-w-0 flex-1">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-warning-700)]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-warning-600)]" />
-          Esperando confirmación
+        <div className="min-w-0 sm:order-none">
+          <div className="truncate text-sm font-semibold text-[var(--color-text)]">{row.branchName}</div>
+          {detail && <div className="text-xs font-semibold text-[var(--color-warning-700)]">{detail}</div>}
+        </div>
+
+        <div className="text-right sm:min-w-[7.5rem]">
+          <div className="hm-num text-sm font-bold tabular-nums text-[var(--color-text)]">{money(row.salesTotal)}</div>
+          <div className="text-[11px] text-[var(--color-text-soft)]">{row.paidSalesCount != null ? `${row.paidSalesCount} venta(s)` : "ventas"}</div>
+        </div>
+
+        <div className="sm:min-w-[8.5rem] sm:text-right">
+          {t ? (
+            <>
+              <div className="hm-num text-sm font-bold tabular-nums" style={{ color: t.color }}>
+                {Math.abs(diff!) < 0.005 ? "Cuadró" : `${t.label} ${money(Math.abs(diff!))}`}
+              </div>
+              <div className="text-[11px] text-[var(--color-text-soft)]">
+                {Math.abs(diff!) > tolerance ? "fuera de tolerancia" : "caja"}
+              </div>
+            </>
+          ) : (
+            <div className="hm-num text-xs text-[var(--color-text-muted)]">esperado {money(row.expectedCashTotal)}</div>
+          )}
+        </div>
+
+        <span className="col-span-2 inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-[var(--color-border-strong)] px-3 text-xs font-semibold text-[var(--color-text)] sm:col-span-1">
+          {open ? "Cerrar" : "Revisar"}
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
         </span>
-        <p className="mt-0.5 truncate text-xs text-[var(--color-text-muted)]">
-          {row.branchCode} {row.branchName} · {detail}
-        </p>
-      </div>
+      </button>
 
-      <div className="text-right">
-        <div className="hm-num text-sm font-bold text-[var(--color-text)]">{money(row.expectedCashTotal)}</div>
-        <div className="text-[0.625rem] text-[var(--color-text-soft)]">efectivo esperado</div>
-      </div>
+      {open && <div className="border-t border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3 sm:p-4">{children}</div>}
+    </div>
+  );
+}
 
-      <div className="flex items-center gap-1.5">
-        <Button variant="primary" size="sm" onClick={() => onConfirm(row.id)}>Revisar y confirmar</Button>
-        {onReopen && (
-          <Button variant="ghost" size="sm" onClick={() => onReopen(row.id, row.branchCode)} className="text-[var(--color-warning-700)]">
-            Reabrir
-          </Button>
-        )}
+// ── Acción con nota obligatoria (reabrir / revertir), en el mismo lugar ─────
+
+function NoteAction({
+  label, title, help, confirmLabel, onSubmit,
+}: {
+  label: string;
+  title: string;
+  help: string;
+  confirmLabel: string;
+  onSubmit: (note: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!open) {
+    return (
+      <Button variant="ghost" size="sm" className="text-[var(--color-warning-700)]" onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+    );
+  }
+  return (
+    <div className="w-full space-y-2 rounded-lg border border-[var(--color-warning-200)] bg-[var(--color-surface)] p-3">
+      <p className="text-sm font-bold text-[var(--color-text)]">{title}</p>
+      <p className="text-xs text-[var(--color-text-muted)]">{help}</p>
+      <textarea
+        autoFocus rows={2} value={note} onChange={(e) => setNote(e.target.value)}
+        placeholder="Motivo…" className="hm-input w-full text-sm" aria-label="Motivo"
+      />
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setNote(""); }}>Cancelar</Button>
+        <Button
+          variant="primary" size="sm" loading={busy} disabled={!note.trim()}
+          onClick={async () => {
+            setBusy(true);
+            try { if (await onSubmit(note.trim())) { setOpen(false); setNote(""); } } finally { setBusy(false); }
+          }}
+        >
+          {confirmLabel}
+        </Button>
       </div>
     </div>
   );
@@ -830,23 +882,23 @@ function PendingRow({
 
 // ── Hoy — tarjeta compacta por sucursal en curso ────────────────────────────
 
-function TodayCard({ data, onCloseDay }: { data: TodayCardData; onCloseDay: (dayId: string) => void }) {
+function TodayCard({ data, open, onToggle }: { data: TodayCardData; open: boolean; onToggle: () => void }) {
   return (
-    <Card className="p-4">
+    <Card className="p-4" style={open ? { borderColor: "var(--color-border-strong)" } : undefined}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-[var(--color-text)]">
-          <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--color-success-600)] animate-pulse-soft" />
-          {data.branchCode} {data.branchName}
+          <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--color-success-600)] animate-pulse-soft motion-reduce:animate-none" aria-hidden />
+          {data.branchName}
         </div>
         <span className="text-xs text-[var(--color-text-soft)]">desde {fmtTimeShort(data.openedAt)}</span>
       </div>
       <div className="space-y-1 text-sm">
-        <div className="flex justify-between"><span className="text-[var(--color-text-muted)]">Ventas pagadas</span><b className="hm-num">{money(data.paidOrdersTotal)}</b></div>
-        <div className="flex justify-between"><span className="text-[var(--color-text-muted)]">Efectivo en caja (esperado)</span><b className="hm-num">{money(data.expectedCashTotal)}</b></div>
+        <div className="flex justify-between"><span className="text-[var(--color-text-muted)]">Ventas pagadas</span><b className="hm-num tabular-nums">{money(data.paidOrdersTotal)}</b></div>
+        <div className="flex justify-between"><span className="text-[var(--color-text-muted)]">Efectivo que debe haber</span><b className="hm-num tabular-nums">{money(data.expectedCashTotal)}</b></div>
       </div>
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
         <span className="text-xs text-[var(--color-text-soft)]">{data.openCashSessionsCount} caja{data.openCashSessionsCount !== 1 ? "s" : ""} abierta{data.openCashSessionsCount !== 1 ? "s" : ""}</span>
-        <Button variant="secondary" size="sm" onClick={() => onCloseDay(data.dayId)}>Confirmar día</Button>
+        <Button variant="secondary" size="sm" onClick={onToggle} aria-expanded={open}>{open ? "Cerrar revisión" : "Revisar y cerrar"}</Button>
       </div>
     </Card>
   );

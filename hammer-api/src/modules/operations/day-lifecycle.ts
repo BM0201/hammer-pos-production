@@ -474,7 +474,11 @@ export type PendingReviewDayRow = {
   businessDate: string;
   daysWaiting: number;
   salesTotal: number;
+  paidSalesCount: number;
   expectedCashTotal: number;
+  countedCashTotal: number;
+  /** Solo de cajas ya contadas (las que se cerraron solas sin contar no entran). */
+  cashDifferenceTotal: number;
   attention: {
     autoClosedPendingReviewCount: number;
     openOrReconcilingCashSessionsCount: number;
@@ -516,7 +520,10 @@ export async function listPendingReviewDays(): Promise<PendingReviewDayRow[]> {
       businessDate: day.businessDate.toISOString(),
       daysWaiting,
       salesTotal: summary.salesTotal,
+      paidSalesCount: summary.paidSalesCount,
       expectedCashTotal: summary.expectedCashTotal,
+      countedCashTotal: summary.countedCashTotal,
+      cashDifferenceTotal: summary.cashDifferenceTotal,
       attention: { autoClosedPendingReviewCount, openOrReconcilingCashSessionsCount },
     });
   }

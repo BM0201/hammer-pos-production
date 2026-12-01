@@ -740,9 +740,9 @@ const server = http.createServer(async (req, res) => {
   if (path === "/api/master/finance/summary") return ok(res, mockFinanceSummary());
   // Día operativo: Masaya del 21-nov tal como quedó en la base (sobrante C$2,165, sencillo 40 → 10).
   if (path === "/api/master/operations/pending-review") return ok(res, [
-    { id: "day-msy-21", branchId: "br-central", branchCode: "MSY", branchName: "Masaya", businessDate: "2026-11-21", daysWaiting: 2, salesTotal: 19505, expectedCashTotal: 19545, attention: { autoClosedPendingReviewCount: 0, openOrReconcilingCashSessionsCount: 0 } },
-    { id: "day-riv-21", branchId: "br-demo", branchCode: "RIV", branchName: "Rivas", businessDate: "2026-11-21", daysWaiting: 2, salesTotal: 34880.5, expectedCashTotal: 16615.5, attention: { autoClosedPendingReviewCount: 0, openOrReconcilingCashSessionsCount: 0 } },
-    { id: "day-gasto-22", branchId: "br-demo", branchCode: "RIV", branchName: "Rivas", businessDate: "2026-11-22", daysWaiting: 1, salesTotal: 12000, expectedCashTotal: 12000, attention: { autoClosedPendingReviewCount: 0, openOrReconcilingCashSessionsCount: 0 } },
+    { id: "day-msy-21", branchId: "br-central", branchCode: "MSY", branchName: "Masaya", businessDate: "2026-11-21", daysWaiting: 2, salesTotal: 19505, paidSalesCount: 41, expectedCashTotal: 19545, countedCashTotal: 21710, cashDifferenceTotal: 2165, attention: { autoClosedPendingReviewCount: 0, openOrReconcilingCashSessionsCount: 0 } },
+    { id: "day-riv-21", branchId: "br-demo", branchCode: "RIV", branchName: "Rivas", businessDate: "2026-11-21", daysWaiting: 2, salesTotal: 34880.5, paidSalesCount: 63, expectedCashTotal: 16615.5, countedCashTotal: 15164, cashDifferenceTotal: -1451.5, attention: { autoClosedPendingReviewCount: 0, openOrReconcilingCashSessionsCount: 0 } },
+    { id: "day-gasto-22", branchId: "br-demo", branchCode: "RIV", branchName: "Rivas", businessDate: "2026-11-22", daysWaiting: 1, salesTotal: 12000, paidSalesCount: 18, expectedCashTotal: 12000, countedCashTotal: 11000, cashDifferenceTotal: -1000, attention: { autoClosedPendingReviewCount: 0, openOrReconcilingCashSessionsCount: 0 } },
   ]);
   // Rivas 21-nov tal como está en la base: US$40 contados sin tasa (no había tasa en Tesorería).
   if (path === "/api/branch/operations/day-riv-21/close-preview") {
@@ -776,8 +776,11 @@ const server = http.createServer(async (req, res) => {
       { key: "cash_difference", label: "Diferencia de caja", status: "ATTENTION", message: cashDifferenceMessage(2165, 100) },
     ];
     return ok(res, {
-      summary: { salesTotal: 19505, expectedCashTotal: 19545, countedCashTotal: 21710, cashDifferenceTotal: 2165,
-        cashSessions: [{ id: "cs-msy-21", status: "CLOSED", openingAmount: 40, expectedCashAmount: 19545, countedCashAmount: 21710, differenceAmount: 2165, cashFundClosedAmount: 10, expectedUsdAmount: 0, countedUsdAmount: null }] },
+      summary: { salesTotal: 19505, paidSalesCount: 41, expectedCashTotal: 19545, countedCashTotal: 21710, cashDifferenceTotal: 2165,
+        cashTenderNetTotal: 16205, cardTenderTotal: 2400, transferTenderTotal: 900, otherTenderTotal: 0,
+        pendingPaymentCount: 1, pendingPaymentTotal: 480, cancelledSalesCount: 1, cancelledSalesTotal: 220,
+        cashMovements: { inflows: 0, outflows: 150, expenses: 150 },
+        cashSessions: [{ id: "cs-msy-21", status: "CLOSED", openedAt: "2026-11-21T13:58:00Z", closedAt: "2026-11-21T23:12:00Z", openingAmount: 40, expectedCashAmount: 19545, countedCashAmount: 21710, differenceAmount: 2165, cashFundClosedAmount: 10, expectedUsdAmount: 0, countedUsdAmount: null, physicalCashBox: { code: "MSY-C1", description: "Caja principal" }, openedBy: { username: "cajera.msy", fullName: "Cajera Masaya" }, closedBy: { username: "cajera.msy", fullName: "Cajera Masaya" } }] },
       checklist: { items, attention: items.filter((i) => i.status === "ATTENTION"), ok: items.filter((i) => i.status === "OK") },
     });
   }
