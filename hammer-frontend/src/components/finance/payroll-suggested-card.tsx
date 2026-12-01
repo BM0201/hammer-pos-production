@@ -68,6 +68,8 @@ export function PayrollSuggestedCard() {
   if (!data || (data.pending.length === 0 && data.posted.length === 0)) return null;
 
   const payday = buildPaydayInfo(data.nextPayday);
+  // Sale el día antes de pagar (14 y 29, o el que toque si el pago se adelanta) y el día del pago.
+  if (payday.daysUntil > 1) return null;
   const monthKey = `${data.year}-${String(data.month).padStart(2, "0")}`;
   const monthName = new Date(Date.UTC(data.year, data.month - 1, 15)).toLocaleDateString("es-NI", { month: "long", timeZone: "UTC" });
   const whenLabel = payday.daysUntil <= 0 ? "HOY" : payday.daysUntil === 1 ? "MAÑANA" : `en ${payday.daysUntil} días`;

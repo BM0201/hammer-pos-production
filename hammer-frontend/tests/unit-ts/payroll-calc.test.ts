@@ -100,3 +100,25 @@ describe("buildPaydayInfo formatea la respuesta de /api/payroll/next-payday sin 
     assert.match(info.adjustedNote ?? "", /no tiene 30/);
   });
 });
+
+describe("Planilla sugerida del Centro: sale el día antes del pago (daysUntil <= 1)", () => {
+  const raw: NextPaydayApiResult = {
+    date: "2026-12-15T18:00:00.000Z", // mediodía de Managua del 15
+    nominalDay: 15,
+    adjusted: false,
+    adjustedReason: null,
+    half: 1,
+    year: 2026,
+    month: 12,
+  };
+  it("13 a las 11 p. m. de Managua -> todavía no (2 días)", () => {
+    assert.equal(buildPaydayInfo(raw, new Date("2026-12-14T05:00:00.000Z")).daysUntil, 2);
+  });
+  it("14 apenas empieza y 14 en la noche -> MAÑANA (1)", () => {
+    assert.equal(buildPaydayInfo(raw, new Date("2026-12-14T06:30:00.000Z")).daysUntil, 1);
+    assert.equal(buildPaydayInfo(raw, new Date("2026-12-15T05:30:00.000Z")).daysUntil, 1);
+  });
+  it("el 15 -> HOY (0)", () => {
+    assert.equal(buildPaydayInfo(raw, new Date("2026-12-15T15:00:00.000Z")).daysUntil, 0);
+  });
+});
