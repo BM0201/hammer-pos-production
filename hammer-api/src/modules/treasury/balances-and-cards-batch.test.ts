@@ -68,3 +68,17 @@ test("assembleAccountBalances: sin openingBalanceAt, pendingOpening queda true",
   const balances = assembleAccountBalances(accounts, []);
   assert.equal(balances.get("acc-sin-apertura")?.pendingOpening, true);
 });
+
+test("assembleAccountBalances: custodia y por liquidar nunca quedan 'pendiente de apertura' (las crea el sistema en 0)", () => {
+  const balances = assembleAccountBalances(
+    [
+      { id: "custodia", type: "CUSTODY", openingBalance: 0, openingBalanceAt: null },
+      { id: "liquidar", type: "SETTLEMENT", openingBalance: 0, openingBalanceAt: null },
+      { id: "banco", type: "BANK", openingBalance: 0, openingBalanceAt: null },
+    ],
+    [],
+  );
+  assert.equal(balances.get("custodia")?.pendingOpening, false);
+  assert.equal(balances.get("liquidar")?.pendingOpening, false);
+  assert.equal(balances.get("banco")?.pendingOpening, true);
+});

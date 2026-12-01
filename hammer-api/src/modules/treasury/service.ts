@@ -391,6 +391,11 @@ export type TreasuryAccountBalance = {
  * probarla con una secuencia armada a mano (§7 prueba 11) sin base de
  * datos. No se materializa en ningún lado: quien la necesita, la llama.
  */
+/** Custodia y "por liquidar" las crea el sistema en 0: no tienen saldo de apertura que declarar. */
+export function isPendingOpening(account: { type?: TreasuryAccountType; openingBalanceAt: Date | null }): boolean {
+  return account.openingBalanceAt === null && account.type !== "CUSTODY" && account.type !== "SETTLEMENT";
+}
+
 export function computeAccountBalance(openingBalance: number, totalIn: number, totalOut: number): number {
   return round2(openingBalance + totalIn - totalOut);
 }
@@ -402,7 +407,7 @@ export function computeAccountBalance(openingBalance: number, totalIn: number, t
  * transacción que va a gastarlo permite doble depósito concurrente).
  */
 export async function getTreasuryAccountBalanceTx(tx: Prisma.TransactionClient, accountId: string): Promise<TreasuryAccountBalance> {
-  const account = await tx.treasuryAccount.findUniqueOrThrow({ where: { id: accountId }, select: { openingBalance: true, openingBalanceAt: true } });
+  const account = await tx.treasuryAccount.findUniqueOrThrow({ where: { id: accountId }, select: { type: true, openingBalance: true, openingBalanceAt: true } });
   const [inAgg, outAgg] = await Promise.all([
     tx.treasuryEntry.aggregate({ where: { accountId, direction: "IN" }, _sum: { amount: true } }),
     tx.treasuryEntry.aggregate({ where: { accountId, direction: "OUT" }, _sum: { amount: true } }),
@@ -416,7 +421,7 @@ export async function getTreasuryAccountBalanceTx(tx: Prisma.TransactionClient, 
     totalIn,
     totalOut,
     balance: computeAccountBalance(openingBalance, totalIn, totalOut),
-    pendingOpening: account.openingBalanceAt === null,
+    pendingOpening: isPendingOpening(account),
   };
 }
 
@@ -2272,7 +2277,7 @@ type EntrySumRow = { accountId: string; direction: "IN" | "OUT"; _sum: { amount:
  * Aislada como función pura para poder probarla sin base de datos.
  */
 export function assembleAccountBalances(
-  accounts: Array<{ id: string; openingBalance: Prisma.Decimal | number; openingBalanceAt: Date | null }>,
+  accounts: Array<{ id: string; type?: TreasuryAccountType; openingBalance: Prisma.Decimal | number; openingBalanceAt: Date | null }>,
   sumRows: EntrySumRow[],
 ): Map<string, TreasuryAccountBalance> {
   const sums = new Map<string, { in: number; out: number }>();
@@ -2294,7 +2299,7 @@ export function assembleAccountBalances(
       totalIn,
       totalOut,
       balance: computeAccountBalance(openingBalance, totalIn, totalOut),
-      pendingOpening: account.openingBalanceAt === null,
+      pendingOpening: isPendingOpening(account),
     });
   }
   return result;
