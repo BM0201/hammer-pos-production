@@ -93,6 +93,25 @@ export function computeStockSummary(
   return { totalStock, totalValue, branchesWithStock };
 }
 
+/**
+ * Estado de existencia de una fila, en categorías que no se pisan: "sin stock" (total 0) y
+ * "crítico" (algo hay pero alguna sucursal está en su punto de reorden o debajo). Un derivado
+ * de fusión no tiene existencia propia (vive en el canónico, que ya se cuenta): nunca suma.
+ */
+export function computeStockFlags(input: {
+  isDerivedMember: boolean;
+  totalStock: number;
+  branchRows: Array<{ quantity: number; reorderPoint: number }>;
+}): { hasZeroStock: boolean; isCriticalStock: boolean; hasNegativeStock: boolean } {
+  if (input.isDerivedMember) return { hasZeroStock: false, isCriticalStock: false, hasNegativeStock: false };
+  const hasZeroStock = input.totalStock === 0;
+  return {
+    hasZeroStock,
+    isCriticalStock: !hasZeroStock && input.branchRows.some((row) => row.quantity <= row.reorderPoint),
+    hasNegativeStock: input.branchRows.some((row) => row.quantity < 0),
+  };
+}
+
 type CatalogStockConversion = {
   stockGroupId: string;
   stockGroupCode: string;
@@ -169,11 +188,21 @@ export async function getCatalogInventoryCenter(params: Partial<CatalogInventory
     // caía a branches[0] y volvía 0 cuando ni siquiera había pricing — el
     // mismo bug de fondo en dos formas distintas (un costo que no es el
     // que el usuario cree que ve).
-    const { effectiveCost, hasNoCost } = computeEffectiveCostFields(costBranchId, pricing?.effectiveCost);
-    const critical = productBalances.some((row: any) => {
-      const policy = policyMap.get(`${product.id}:${row.branchId}`);
-      const rp = policy ? decimalToNumber(policy.reorderPoint) : CRITICAL_STOCK_FALLBACK;
-      return decimalToNumber(row.quantityOnHand) <= rp;
+    const { effectiveCost, hasNoCost: hasNoBranchCost } = computeEffectiveCostFields(costBranchId, pricing?.effectiveCost);
+    // En Toda la red sí se consultaron todas las sucursales: "sin costo" = ninguna tiene costo.
+    const hasNoCost = costBranchId
+      ? hasNoBranchCost
+      : branches.every((branch) => !(decimalToNumber(branchPricingByKey.get(`${branch.id}:${product.id}`)?.effectiveCost) > 0));
+    const { hasZeroStock, isCriticalStock, hasNegativeStock } = computeStockFlags({
+      isDerivedMember: derivedMemberIds.has(product.id),
+      totalStock,
+      branchRows: productBalances.map((row: any) => {
+        const policy = policyMap.get(`${product.id}:${row.branchId}`);
+        return {
+          quantity: decimalToNumber(row.quantityOnHand),
+          reorderPoint: policy ? decimalToNumber(policy.reorderPoint) : CRITICAL_STOCK_FALLBACK,
+        };
+      }),
     });
     const branchSettings: any[] = product.branchProductSettings;
     // prompt-codigos-y-duplicados.md Fase 2 — productInclude trae `barcodes`
@@ -193,9 +222,9 @@ export async function getCatalogInventoryCenter(params: Partial<CatalogInventory
       // convivan dos nombres para la misma idea en la misma respuesta.
       effectiveCost,
       basePrice: decimalToNumber(product.standardSalePrice),
-      isCriticalStock: critical,
-      hasZeroStock: totalStock === 0,
-      hasNegativeStock: productBalances.some((row: any) => decimalToNumber(row.quantityOnHand) < 0),
+      isCriticalStock,
+      hasZeroStock,
+      hasNegativeStock,
       hasNoCost,
       // prompt-codigos-y-duplicados.md Fase 2 — Product.barcode es el
       // espejo del código PRINCIPAL (product-barcode-service.ts); null
@@ -332,7 +361,14 @@ export async function getCatalogInventoryCenter(params: Partial<CatalogInventory
   const { costBranchId, costScope, costBranchName } = resolveCostScope(params.branchId, branches);
   const allMetricProductIds = allMetricProducts.map((product) => product.id);
   const branchPricingItems = allMetricProductIds.flatMap((productId) => branches.map((branch) => ({ branchId: branch.id, productId })));
-  const branchPricingByKey = await getEffectiveProductPricingBatch(prisma, branchPricingItems);
+  const [branchPricingByKey, derivedMembers] = await Promise.all([
+    getEffectiveProductPricingBatch(prisma, branchPricingItems),
+    prisma.productStockGroupMember.findMany({
+      where: { isActive: true, isCanonical: false, stockGroup: { isActive: true } },
+      select: { productId: true },
+    }),
+  ]);
+  const derivedMemberIds = new Set(derivedMembers.map((member) => member.productId));
 
   const allMetricRows = allMetricProducts.map((product) => enrichProduct(product, policyByProductBranch));
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
-import { computeHasNoPrice, resolveCostScope, computeEffectiveCostFields, computeStockSummary } from "@/modules/catalog-inventory/service";
+import { computeHasNoPrice, resolveCostScope, computeEffectiveCostFields, computeStockSummary, computeStockFlags } from "@/modules/catalog-inventory/service";
 
 /**
  * Parte A (prompt-precios-vigentes-catalogo.md) — ESTE ES EL TEST QUE
@@ -140,4 +140,12 @@ test("forma de respuesta: effectiveCost de la fila y branchEffectivePricing[].ef
   const branchEntryEffectiveCost = rawPricingEffectiveCost != null ? Number(rawPricingEffectiveCost) : null;
 
   assert.equal(rowEffectiveCost, branchEntryEffectiveCost, "misma fuente cruda, mismo número — nunca dos costos distintos en una fila");
+});
+
+test("computeStockFlags: en 0 es 'sin stock' y NO crítico; poco pero algo es crítico; el derivado de fusión no suma", () => {
+  const rows = (...q: number[]) => q.map((quantity) => ({ quantity, reorderPoint: 1 }));
+  assert.deepEqual(computeStockFlags({ isDerivedMember: false, totalStock: 0, branchRows: rows(0, 0) }), { hasZeroStock: true, isCriticalStock: false, hasNegativeStock: false });
+  assert.deepEqual(computeStockFlags({ isDerivedMember: false, totalStock: 50, branchRows: rows(0, 50) }), { hasZeroStock: false, isCriticalStock: true, hasNegativeStock: false });
+  assert.deepEqual(computeStockFlags({ isDerivedMember: false, totalStock: 50, branchRows: rows(20, 30) }), { hasZeroStock: false, isCriticalStock: false, hasNegativeStock: false });
+  assert.deepEqual(computeStockFlags({ isDerivedMember: true, totalStock: 0, branchRows: rows(0) }), { hasZeroStock: false, isCriticalStock: false, hasNegativeStock: false });
 });
