@@ -986,8 +986,8 @@ export async function submitDirectSale(input: {
       updatedOrder = await tx.saleOrder.update({ where: { id: order.id }, data: { cardPriceAmount: cardPrice.extra, grandTotal: chargedAmount } });
     }
 
-    // Fuente de verdad operacional: el pago hereda el día de la orden (o de la sesión).
-    const directSaleOperationalDayId = order.operationalDayId ?? session.operationalDayId ?? null;
+    // El cobro es del día de la caja que recibe el dinero (ver postSaleOrderPayment).
+    const directSaleOperationalDayId = session.operationalDayId ?? order.operationalDayId ?? null;
 
     // Create payment
     const payment = await tx.payment.create({

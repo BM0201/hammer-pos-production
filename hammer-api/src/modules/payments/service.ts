@@ -446,11 +446,11 @@ export async function postSaleOrderPayment(input: {
 
       const now = new Date();
 
-      // Fuente de verdad operacional: el pago hereda el día operativo de la orden
-      // (asignado al crear la venta dentro de un día OPEN); si la orden es legacy
-      // sin día, cae al día de la sesión de caja. PaymentTender lo propaga para los
-      // reportes por método.
-      const paymentOperationalDayId = order.operationalDayId ?? session.operationalDayId ?? null;
+      // El cobro es del día en que entra el dinero: el de la caja que lo recibe
+      // (igual que paidAt y el esperado de esa caja). Una venta de ayer cobrada
+      // hoy es efectivo de HOY; con el día de la orden, el desglose por método
+      // de cada día quedaba corrido. PaymentTender lo propaga para los reportes.
+      const paymentOperationalDayId = session.operationalDayId ?? order.operationalDayId ?? null;
 
       let payment: Awaited<ReturnType<typeof tx.payment.create>>;
       try {
