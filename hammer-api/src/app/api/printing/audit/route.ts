@@ -16,7 +16,7 @@ const schema = z.object({
   documentType: z.string().min(1),
   isReprint: z.boolean().optional(),
   reason: z.string().optional(),
-  metadataJson: z.record(z.unknown()).optional(),
+  metadataJson: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(request: Request) {

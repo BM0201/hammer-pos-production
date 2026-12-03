@@ -52,7 +52,7 @@ export const createDocumentTemplateSchema = z.object({
   name: z.string().min(1).max(100),
   documentType: z.enum(["DELIVERY_ORDER", "PURCHASE_TICKET", "PAYMENT_RECEIPT", "PRODUCTION_ORDER"]),
   description: z.string().optional(),
-  templateContent: z.record(z.unknown()),
+  templateContent: z.record(z.string(), z.unknown()),
   isDefault: z.boolean().optional(),
 });
 

@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = changePasswordSchema.safeParse(body);
     if (!parsed.success) {
-      return fail("VALIDATION_ERROR", parsed.error.errors[0]?.message ?? "Datos inválidos", 400);
+      return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Datos inválidos", 400);
     }
 
     const passwordPolicyError = validatePasswordPolicy(parsed.data.newPassword);

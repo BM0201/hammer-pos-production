@@ -34,7 +34,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 const updateTemplateSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   description: z.string().optional(),
-  templateContent: z.record(z.unknown()).optional(),
+  templateContent: z.record(z.string(), z.unknown()).optional(),
   isDefault: z.boolean().optional(),
   isActive: z.boolean().optional(),
 });

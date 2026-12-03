@@ -73,7 +73,7 @@ export const upsertPricingConfigSchema = z.object({
   targetMarginPercent: z.number().min(0).max(99.9).optional(),
   reviewCostTolerancePercent: z.number().min(0).max(100).optional(),
   abcXyzAdjustmentEnabled: z.boolean().optional(),
-  abcXyzMarginDeltaJson: z.record(z.enum(ABC_XYZ_CLASSES), z.number().min(-50).max(50)).optional().nullable(),
+  abcXyzMarginDeltaJson: z.partialRecord(z.enum(ABC_XYZ_CLASSES), z.number().min(-50).max(50)).optional().nullable(),
 });
 
 /* ── Suggested Price Validators ──────────────────── */

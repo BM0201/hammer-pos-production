@@ -56,6 +56,9 @@
     "npm": ">=10 <12"
   },
   "overrides": {
-    "postcss": "8.5.33"
+    "postcss": "8.5.33",
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    }
   }
 }
