@@ -1,5 +1,5 @@
 import { getCurrentSession } from "@/modules/auth/service";
-import { assertAuthenticated } from "@/modules/auth/access";
+import { assertAuthenticated, assertMaster } from "@/modules/auth/access";
 import { toHttpErrorResponse } from "@/lib/http";
 import { requireCsrf } from "@/modules/security/csrf";
 import { ok } from "@/lib/api/response";
@@ -9,6 +9,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const session = await getCurrentSession();
     assertAuthenticated(session);
+    assertMaster(session);
     await requireCsrf(request, session);
 
     const { id } = await params;

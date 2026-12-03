@@ -10,8 +10,8 @@ export type ComboboxProduct = { id: string; sku: string; name: string; unit: str
  * y filtrar en el navegador topa en 1000 (listProducts) y deja productos sin
  * poder elegirse. Usa la misma búsqueda por palabras, SKU y códigos del resto.
  */
-export function useProductSearch(term: string, options: { branchId?: string; excludeTimber?: boolean; limit?: number } = {}) {
-  const { branchId, excludeTimber, limit = 20 } = options;
+export function useProductSearch(term: string, options: { branchId?: string; excludeTimber?: boolean; inStockOnly?: boolean; limit?: number } = {}) {
+  const { branchId, excludeTimber, inStockOnly, limit = 20 } = options;
   const [results, setResults] = useState<ComboboxProduct[]>([]);
   useEffect(() => {
     // Se vacía antes de buscar: Enter o un clic no deben elegir un resultado del texto anterior.
@@ -23,6 +23,7 @@ export function useProductSearch(term: string, options: { branchId?: string; exc
       const params = new URLSearchParams({ isActive: "true", limit: String(limit), q });
       if (branchId) params.set("branchId", branchId);
       if (excludeTimber) params.set("excludeTimber", "true");
+      if (inStockOnly) params.set("inStockOnly", "true");
       apiFetch(`/api/catalog/products?${params}`, { signal: controller.signal })
         .then((res) => res.json())
         .then((raw) => {
@@ -32,7 +33,7 @@ export function useProductSearch(term: string, options: { branchId?: string; exc
         .catch(() => {});
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [term, branchId, excludeTimber, limit]);
+  }, [term, branchId, excludeTimber, inStockOnly, limit]);
   return results;
 }
 
@@ -44,6 +45,8 @@ export function ProductCombobox({
   placeholder = "Buscar por SKU o nombre...",
   excludeId,
   branchId,
+  excludeTimber,
+  limit,
 }: {
   value: ComboboxProduct | null;
   onSelect: (product: ComboboxProduct) => void;
@@ -52,6 +55,8 @@ export function ProductCombobox({
   excludeId?: string;
   /** Búsqueda en servidor: solo productos visibles en esta sucursal. */
   branchId?: string;
+  excludeTimber?: boolean;
+  limit?: number;
 }) {
   const valueLabel = value ? `${value.sku} — ${value.name}` : "";
   const [query, setQuery] = useState(valueLabel);
@@ -60,7 +65,7 @@ export function ProductCombobox({
   const blurTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // El texto del producto ya elegido no es una búsqueda.
-  const results = useProductSearch(value && query === valueLabel ? "" : query, { branchId });
+  const results = useProductSearch(value && query === valueLabel ? "" : query, { branchId, excludeTimber, limit });
 
   useEffect(() => {
     setQuery(valueLabel);

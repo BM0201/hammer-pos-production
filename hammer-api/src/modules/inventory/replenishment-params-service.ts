@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { resolveReceptionForOrders } from "@/modules/purchase-orders/service";
+import { excludeDerivedStockGroupMembers } from "@/modules/catalog/service";
 import { logAuditEvent } from "@/modules/audit/service";
 
 /* ════════════════════════════════════════════════════════════════
@@ -15,7 +16,7 @@ import { logAuditEvent } from "@/modules/audit/service";
  * Para modo AUTO esta función NO calcula el punto/objetivo dinámico (eso vive
  * en replenishment-service.ts porque depende de demanda real + clase ABC/XYZ,
  * ya cargadas ahí) — solo informa que no hay override ni exclusión. El caller
- * (getReplenishmentSignals) es quien decide qué número usar según el modo.
+ * (getReplenishmentNetwork) es quien decide qué número usar según el modo.
  * ════════════════════════════════════════════════════════════════ */
 
 export type ReplenishmentMode = "AUTO" | "MANUAL_OVERRIDE" | "EXCLUDED";
@@ -126,7 +127,8 @@ async function getInboundPurchaseQuantities(branchId: string, productIds: string
   if (productIds.length === 0) return byProduct;
 
   const orders = await prisma.purchaseOrder.findMany({
-    where: { branchId, status: "APPROVED", lines: { some: { productId: { in: productIds } } } },
+    // El borrador también cuenta: si no, la pantalla volvería a pedir lo mismo.
+    where: { branchId, status: { in: ["DRAFT", "APPROVED"] }, lines: { some: { productId: { in: productIds } } } },
     select: {
       id: true,
       orderNumber: true,
@@ -171,7 +173,7 @@ async function getInboundTransferQuantities(branchId: string, productIds: string
   const transfers = await prisma.transfer.findMany({
     where: {
       toBranchId: branchId,
-      status: { in: ["APPROVED", "IN_TRANSIT", "PARTIALLY_RECEIVED"] },
+      status: { in: ["DRAFT", "APPROVED", "IN_TRANSIT", "PARTIALLY_RECEIVED"] },
       lines: { some: { productId: { in: productIds } } },
     },
     select: {
@@ -187,7 +189,7 @@ async function getInboundTransferQuantities(branchId: string, productIds: string
 
   for (const transfer of transfers) {
     for (const line of transfer.lines) {
-      const pending = transfer.status === "APPROVED"
+      const pending = transfer.status === "DRAFT" || transfer.status === "APPROVED"
         ? Number(line.quantityRequested)
         : Number(line.quantityDispatched) - Number(line.quantityReceived);
       if (pending <= 0) continue;
@@ -348,12 +350,11 @@ export async function getInboundDocuments(branchId: string): Promise<InboundDocu
 export type ReplenishmentParamRow = ReplenishmentParams & { productId: string; sku: string; name: string };
 
 /** Lista todos los productos activos con sus parámetros efectivos resueltos, para la vista Parámetros. */
-export async function listReplenishmentParams(branchId: string, limit = 500): Promise<ReplenishmentParamRow[]> {
+export async function listReplenishmentParams(branchId: string): Promise<ReplenishmentParamRow[]> {
   const products = await prisma.product.findMany({
-    where: { isActive: true, isTimber: false },
+    where: { isActive: true, isTimber: false, ...excludeDerivedStockGroupMembers() },
     select: { id: true, sku: true, name: true },
     orderBy: { name: "asc" },
-    take: limit,
   });
   const paramsByProductId = await resolveReplenishmentParamsBatch(branchId, products.map((p) => p.id));
   return products.map((p) => ({ productId: p.id, sku: p.sku, name: p.name, ...(paramsByProductId.get(p.id) ?? AUTO_PARAMS) }));

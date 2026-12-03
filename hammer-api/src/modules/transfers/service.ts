@@ -1,7 +1,6 @@
 import { Prisma, TransferStatus } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { logAuditEvent } from "@/modules/audit/service";
 import { createInventoryMovementTx } from "@/modules/inventory/service";
 import {
   convertBaseUnitCostToSaleUnitCost,
@@ -9,6 +8,9 @@ import {
   getSharedInventoryBalance,
 } from "@/modules/inventory/unit-conversion";
 import { resolveGlobalCostWriteTarget } from "@/modules/catalog/service";
+
+/** Un envío de muchos productos pasa de los 5 s que Prisma da por defecto. */
+const MOVEMENT_TX_OPTIONS = { timeout: 30_000 };
 
 function generateTransferNumber(): string {
   const ts = Date.now().toString(36).toUpperCase();
@@ -116,22 +118,34 @@ export async function createTransfer(input: CreateTransferInput, db: Prisma.Tran
     },
   });
 
-  await logAuditEvent({
-    actorUserId: input.userId,
-    branchId: input.fromBranchId,
-    module: "transfers",
-    action: "TRANSFER_CREATED",
-    entityType: "Transfer",
-    entityId: transfer.id,
-    metadataJson: {
-      transferNumber: transfer.transferNumber,
-      fromBranch: input.fromBranchId,
-      toBranch: input.toBranchId,
-      linesCount: transfer.lines.length,
+  // Con db y no logAuditEvent: si la transacción se deshace, la bitácora también.
+  await db.auditLog.create({
+    data: {
+      actorUserId: input.userId,
+      branchId: input.fromBranchId,
+      module: "transfers",
+      action: "TRANSFER_CREATED",
+      entityType: "Transfer",
+      entityId: transfer.id,
+      metadataJson: {
+        transferNumber: transfer.transferNumber,
+        fromBranch: input.fromBranchId,
+        toBranch: input.toBranchId,
+        linesCount: transfer.lines.length,
+      },
     },
   });
 
   return transfer;
+}
+
+/** Crea, aprueba y despacha en una sola transacción: si algún producto no alcanza, no queda nada a medias. */
+export async function sendTransferNow(input: CreateTransferInput, options: { allowAutoOpen?: boolean } = {}) {
+  return prisma.$transaction(async (tx) => {
+    const transfer = await createTransfer(input, tx);
+    await approveTransferTx(tx, transfer.id, input.userId);
+    return dispatchTransferTx(tx, transfer.id, input.userId, options);
+  }, MOVEMENT_TX_OPTIONS);
 }
 
 /**
@@ -204,7 +218,7 @@ export async function dispatchTransferTx(
 
   const transfer = await tx.transfer.findUnique({
     where: { id },
-    include: { lines: { include: { product: true } }, fromBranch: true, toBranch: true },
+    include: { lines: { include: { product: true }, orderBy: { productId: "asc" } }, fromBranch: true, toBranch: true },
   });
   if (!transfer) throw new Error("NOT_FOUND");
   if (transfer.status !== "APPROVED") throw new Error("ALREADY_PROCESSED");
@@ -220,9 +234,6 @@ export async function dispatchTransferTx(
         : new Prisma.Decimal(pendingDispatch);
       if (available.lt(required)) {
         throw new Error(`INVALID_INPUT: Stock insuficiente para ${line.product.name}. Disponible: ${available.toString()} ${shared.conversion?.baseUnit ?? ""}, Solicitado: ${required.toString()} ${shared.conversion?.baseUnit ?? ""}`);
-      }
-      if (Number(line.unitCostSnapshot) <= 0) {
-        throw new Error(`INVALID_INPUT: ${line.product.name} no tiene costo de origen para traslado`);
       }
     }
 
@@ -280,7 +291,7 @@ export async function dispatchTransferTx(
 }
 
 export async function dispatchTransfer(id: string, userId: string, options: { allowAutoOpen?: boolean } = {}) {
-  return prisma.$transaction((tx) => dispatchTransferTx(tx, id, userId, options));
+  return prisma.$transaction((tx) => dispatchTransferTx(tx, id, userId, options), MOVEMENT_TX_OPTIONS);
 }
 
 /**
@@ -345,7 +356,8 @@ export async function receiveTransferTx(
           : previousBalance.weightedAverageCost)
         : null;
       const finalUnitCost = Math.round((Number(line.unitCostSnapshot) + (item.allocatedTransferFreightPerUnit ?? freightPerUnit)) * 10000) / 10000;
-      if (finalUnitCost <= 0) throw new Error(`INVALID_INPUT: ${line.product.name} no tiene costo final valido para recepcion`);
+      // Sin costo en el origen: entra la cantidad sin tocar el WAC del destino.
+      const keepWac = Number(line.unitCostSnapshot) <= 0;
 
       // Fusión de Inventario v2, Fase 1.4: sin composition explícita, se
       // infiere del MISMO line.productId que usó el despacho — PACKAGES si es
@@ -361,6 +373,9 @@ export async function receiveTransferTx(
         unitCost: finalUnitCost,
         referenceType: "Transfer",
         referenceId: transfer.id,
+        keepWac,
+        // El costo ya existía en el origen: no es un costo tecleado a mano que haya que confirmar.
+        allowHighUnitCost: true,
         notes: item.notes ?? input.notes ?? `Recepcion ${transfer.transferNumber} <- ${transfer.fromBranch.code}`,
       });
 
@@ -438,7 +453,7 @@ export async function receiveTransferTx(
 }
 
 export async function receiveTransfer(id: string, userId: string, input: ReceiveTransferInput = {}) {
-  return prisma.$transaction((tx) => receiveTransferTx(tx, id, userId, input));
+  return prisma.$transaction((tx) => receiveTransferTx(tx, id, userId, input), MOVEMENT_TX_OPTIONS);
 }
 
 /**

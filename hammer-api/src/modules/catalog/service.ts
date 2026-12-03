@@ -496,11 +496,12 @@ export async function listProducts(params: { q?: string; ids?: string[]; isActiv
   // tocar la lógica de búsqueda existente.
   if (params.ids && params.ids.length > 0) andClauses.push({ id: { in: params.ids } });
 
-  // Sin sucursal (insumos de recetas): stock en cualquier sucursal. Un
+  // Antes de recortar: si no, los primeros por nombre sin stock tapan a los que sí tienen. Sin
+  // sucursal (insumos de recetas) vale el stock de cualquiera. Un
   // derivado de fusión casi nunca tiene balance propio — su stock vive en el
   // canónico del grupo, así que también cuenta el del canónico.
-  if (params.inStockOnly && !params.branchId) {
-    const hasStock: Prisma.InventoryBalanceListRelationFilter = { some: { quantityOnHand: { gt: 0 } } };
+  if (params.inStockOnly) {
+    const hasStock: Prisma.InventoryBalanceListRelationFilter = { some: { quantityOnHand: { gt: 0 }, ...(params.branchId ? { branchId: params.branchId } : {}) } };
     andClauses.push({
       OR: [
         { inventoryBalances: hasStock },

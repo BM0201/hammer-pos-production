@@ -122,11 +122,11 @@ test("los buscadores de productos buscan en el servidor — cargar la lista topa
   assert.ok(calculator.includes("<ProductCombobox"));
   const barcodes = read("components/catalog-inventory/product-barcodes-tab.tsx");
   assert.ok(!barcodes.includes("limit=1000"), "mover un código tampoco carga la lista completa");
-  for (const page of ["app/app/master/purchase-orders/page.tsx", "app/app/master/replenishment/page.tsx"]) {
+  for (const page of ["app/app/master/purchase-orders/page.tsx", "components/replenishment/new-shipment-dialog.tsx", "components/replenishment/purchase-list-tab.tsx"]) {
     assert.ok(!read(page).includes('fetch("/api/catalog/products")'), `${page} no debe cargar la lista completa`);
   }
-  const replenishment = read("app/app/master/replenishment/page.tsx");
-  assert.equal(replenishment.match(/excludeTimber: true/g)?.length, 2, "Plan y Traslados siguen sin ofrecer madera");
+  assert.ok(read("components/replenishment/new-shipment-dialog.tsx").includes("inStockOnly: true, limit: 100"), "Nuevo envío ofrece todo lo que tiene existencia en el origen, madera incluida");
+  assert.ok(read("components/replenishment/purchase-list-tab.tsx").includes("excludeTimber"), "Compras sigue sin ofrecer madera");
 });
 
 test("el perfil permite cambiar precios: el general y el propio de cada sucursal, incluso si ya tiene uno", () => {

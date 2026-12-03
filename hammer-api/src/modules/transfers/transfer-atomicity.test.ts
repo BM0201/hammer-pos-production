@@ -174,6 +174,16 @@ test("LA QUE IMPORTA — doble dispatchTransfer (doble click/reintento): el segu
   assert.equal(movements.filter((m) => m.movementType === "TRANSFER_OUT").length, 1, "el segundo intento no despacha de nuevo");
 });
 
+test("producto sin costo en el origen: se puede despachar y recibir sin tocar el WAC del destino", async () => {
+  const { tx, lines, movements, balances } = createTransferFakeStore({ status: "APPROVED", quantityRequested: 50, originWac: 0 });
+  lines[0].unitCostSnapshot = new Prisma.Decimal(0);
+  await dispatchTransferTx(tx, TRANSFER_ID, "user-1");
+  const result = await receiveTransferTx(tx, TRANSFER_ID, "user-1");
+  assert.equal(result.statusAfter, "RECEIVED");
+  assert.equal(movements.filter((m) => m.movementType === "TRANSFER_IN").length, 1);
+  assert.equal([...balances.values()].reduce((sum, b) => sum + Number(b.quantityOnHand), 0), 1000);
+});
+
 test("LA QUE IMPORTA — doble receiveTransfer con recepcion total (doble click/reintento): el segundo no encuentra pendiente y no duplica el movimiento de entrada", async () => {
   const { tx, movements } = createTransferFakeStore({
     status: "IN_TRANSIT",

@@ -48,6 +48,8 @@ export type BranchMatrixProps = {
   showCost?: boolean;
   /** TRANSFER: stock real del origen por producto, para avisar faltantes ANTES de enviar. */
   originStockByProductId?: Record<string, number>;
+  /** TRANSFER: la búsqueda ofrece lo que tiene existencia en esta sucursal. */
+  originBranchId?: string;
 };
 
 function getErr(error: unknown, fallback: string): string {
@@ -64,6 +66,7 @@ export function BranchMatrix({
   onLinesChange,
   showCost = kind !== "TRANSFER",
   originStockByProductId,
+  originBranchId,
 }: BranchMatrixProps) {
   const cameraAvailable = useCameraAvailable();
   const [showCamera, setShowCamera] = useState(false);
@@ -107,7 +110,7 @@ export function BranchMatrix({
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const res = await apiFetch(`/api/catalog/products?q=${encodeURIComponent(q)}&isActive=true&limit=8`);
+        const res = await apiFetch(`/api/catalog/products?q=${encodeURIComponent(q)}&isActive=true${originBranchId ? `&limit=100&inStockOnly=true&branchId=${originBranchId}` : "&limit=8"}`);
         const json = (await res.json()) as ApiResponse<SearchProduct[]>;
         if (!cancelled) setCandidates(Array.isArray(unwrapApiData(json)) ? unwrapApiData(json) : []);
       } catch {
@@ -117,7 +120,7 @@ export function BranchMatrix({
       }
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [search]);
+  }, [search, originBranchId]);
 
   function addProduct(product: SearchProduct) {
     onLinesChange(addOrIncrementProduct(lines, { id: product.id, sku: product.sku, name: product.name, cost: product.cost ?? null }));

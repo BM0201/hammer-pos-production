@@ -17,7 +17,7 @@ type DbClient = PrismaClient | Prisma.TransactionClient;
 
 const DEFAULT_REORDER_POINT = 0;
 const DEFAULT_TARGET_STOCK = 0;
-/** prompt-produccion-materiales.md Fase 4 — ventana de venta diaria: ~4 semanas, mismo criterio que getSalesMaps (replenishment-service.ts) usa para su ventana de 30 días. */
+/** prompt-produccion-materiales.md Fase 4 — ventana de venta diaria: ~4 semanas, mismo criterio que getSalesByProduct (replenishment-service.ts) usa para su ventana de 30 días. */
 const SALES_VELOCITY_WINDOW_DAYS = 30;
 
 function number(value: Prisma.Decimal | number | string | null | undefined) {
@@ -145,7 +145,7 @@ export async function getProductionRecommendationsForBranch(input: { branchId: s
         saleOrder: { branchId: input.branchId, status: { in: ["PAID", "DISPATCH_PENDING", "DISPATCHED"] }, createdAt: { gte: new Date(Date.now() - SALES_VELOCITY_WINDOW_DAYS * 86_400_000) } },
       },
       _sum: { quantity: true },
-    }), // 5 — mismo criterio que getSalesMaps (replenishment-service.ts): SaleOrderLine, mismos 3 estados, ventana de días.
+    }), // 5 — mismo criterio que getSalesByProduct (replenishment-service.ts): SaleOrderLine, mismos 3 estados, ventana de días.
     getProductStockConversionsBatch(db, allProductIds), // 6
     isWacDrivesCostChainEnabled(db), // 7
   ]);

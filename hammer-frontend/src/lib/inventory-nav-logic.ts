@@ -64,7 +64,7 @@ export const INVENTORY_GROUPS: InventoryGroup[] = [
       { key: "counts", label: "Conteos", path: "/app/master/catalog-inventory", tab: "counts" },
       // Reposición y Traslados (abajo) son la MISMA pantalla
       // (/app/master/replenishment) — Reposición es su pestaña por
-      // defecto (sin tab = "signals" dentro de esa pantalla).
+      // defecto (sin tab = "Qué falta" dentro de esa pantalla).
       { key: "replenishment", label: "Reposición", path: "/app/master/replenishment" },
     ],
   },

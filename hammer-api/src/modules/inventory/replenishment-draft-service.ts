@@ -1,6 +1,6 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ReplenishmentDraftStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getReplenishmentRecommendations, type ReplenishmentSignal } from "./replenishment-service";
+import type { ReplenishmentSignal } from "./replenishment-service";
 import { createTransfer } from "@/modules/transfers/service";
 import { createPurchaseOrder, getLastPurchaseUnitCostBeforeTax } from "@/modules/purchase-orders/service";
 import { logAuditEvent } from "@/modules/audit/service";
@@ -14,15 +14,6 @@ const SIGNAL_SEVERITY_TO_CRITICALITY: Record<string, string> = {
   CRITICAL: "CRITICAL",
   LOW: "LOW",
   COVERED: "OBSERVE",
-  NO_DEMAND: "NORMAL",
-};
-
-type CreateDraftInput = {
-  branchId: string;
-  includePreventive: boolean;
-  categoryId?: string;
-  notes?: string;
-  actorUserId: string;
 };
 
 type UpdateItemInput = {
@@ -172,125 +163,6 @@ export async function getReplenishmentDraft(draftId: string) {
   };
 }
 
-/* ─── Create draft from recommendations ─── */
-
-export async function createReplenishmentDraft(input: CreateDraftInput) {
-  const branch = await prisma.branch.findUniqueOrThrow({
-    where: { id: input.branchId },
-    select: { id: true, name: true, code: true },
-  });
-
-  // Get live recommendations (snapshot at creation time)
-  const { recommendations } = await getReplenishmentRecommendations({
-    branchId: input.branchId,
-    categoryId: input.categoryId,
-    includeTransferOpportunities: true,
-  });
-
-  // Filter which recommendations enter the draft
-  // NOTE: timber products (isTimber=true) are excluded from recommendations before reaching here
-  const eligible = recommendations.filter((rec) => {
-    const { criticality } = rec;
-
-    // Never include DO_NOT_RECOMMEND or products with no history and no stock
-    if (criticality === "DO_NOT_RECOMMEND") return false;
-    if (rec.stockOnHand === 0 && rec.unitsSoldLast90Days === 0) return false;
-
-    // Always include CRITICAL and LOW
-    if (criticality === "CRITICAL" || criticality === "LOW") return true;
-
-    // Optionally include PREVENTIVE
-    if (criticality === "PREVENTIVE" && input.includePreventive) return true;
-
-    return false;
-  });
-
-  if (eligible.length === 0) {
-    throw new Error("No hay productos elegibles para el borrador con los criterios seleccionados.");
-  }
-
-  const SOURCE_MAP: Record<string, string> = {
-    CENTRAL: "CENTRAL",
-    OTHER_BRANCH: "OTHER_BRANCH",
-    SUPPLIER: "SUPPLIER",
-    PRODUCTION: "PRODUCTION",
-    DO_NOT_REPLENISH: "DO_NOT_REPLENISH",
-    MANUAL_REVIEW: "MANUAL_REVIEW",
-  };
-
-  const CRITICALITY_MAP: Record<string, string> = {
-    CRITICAL: "CRITICAL",
-    LOW: "LOW",
-    PREVENTIVE: "PREVENTIVE",
-    OBSERVE: "OBSERVE",
-    NORMAL: "NORMAL",
-    DO_NOT_RECOMMEND: "DO_NOT_RECOMMEND",
-    MANUAL_REVIEW: "MANUAL_REVIEW",
-  };
-
-  const draft = await prisma.replenishmentDraft.create({
-    data: {
-      branchId: input.branchId,
-      createdByUserId: input.actorUserId,
-      status: "DRAFT",
-      includePreventive: input.includePreventive,
-      includeSensitive: false,
-      categoryId: input.categoryId ?? null,
-      notes: input.notes ?? null,
-      items: {
-        create: eligible.map((rec) => {
-          const srcOption = rec.sourceOptions.find(
-            (o) => o.type === "OTHER_BRANCH" || o.type === "CENTRAL"
-          );
-          const src = SOURCE_MAP[rec.recommendedSource] ?? "SUPPLIER";
-          const requiresManualReview = rec.recommendedSource === "MANUAL_REVIEW";
-
-          return {
-            productId: rec.productId,
-            branchId: input.branchId,
-            categoryId: rec.categoryId ?? null,
-            categoryName: rec.categoryName ?? null,
-            productName: rec.name,
-            sku: rec.sku,
-            currentStock: rec.stockOnHand,
-            salesLast30Days: rec.unitsSoldLast30Days,
-            salesLast60Days: rec.unitsSoldLast60Days,
-            salesLast90Days: rec.unitsSoldLast90Days,
-            lastSoldAt: rec.lastSoldAt ? new Date(rec.lastSoldAt) : null,
-            criticality: (CRITICALITY_MAP[rec.criticality] ?? "NORMAL") as any,
-            recommendedSource: src as any,
-            sourceBranchId: srcOption?.branchId ?? null,
-            suggestedQuantity: rec.suggestedOrderQty,
-            finalQuantity: requiresManualReview ? null : rec.suggestedOrderQty,
-            reason: rec.message,
-            warnings: rec.warnings as any,
-            isSensitive: false,
-            requiresManualReview,
-            status: requiresManualReview ? "MANUAL_REVIEW_REQUIRED" : "PENDING_REVIEW",
-          };
-        }),
-      },
-    },
-    include: INCLUDE_DRAFT,
-  });
-
-  await logAuditEvent({
-    actorUserId: input.actorUserId,
-    branchId: input.branchId,
-    module: "inventory",
-    action: "REPLENISHMENT_DRAFT_CREATED",
-    entityType: "ReplenishmentDraft",
-    entityId: draft.id,
-    metadataJson: {
-      branchName: branch.name,
-      itemCount: eligible.length,
-      includePreventive: input.includePreventive,
-    },
-  });
-
-  return getReplenishmentDraft(draft.id);
-}
-
 /* ─── Update draft item ─── */
 
 export async function updateReplenishmentDraftItem(
@@ -358,67 +230,9 @@ export async function updateReplenishmentDraftItem(
   return updated;
 }
 
-/* ─── Approve draft ─── */
-
-export async function approveReplenishmentDraft(draftId: string, actorUserId: string) {
-  const draft = await prisma.replenishmentDraft.findUniqueOrThrow({
-    where: { id: draftId },
-    include: { items: true },
-  });
-
-  if (draft.status !== "DRAFT" && draft.status !== "REVIEWED") {
-    throw new Error(`No se puede aprobar un borrador con estado ${draft.status}.`);
-  }
-
-  // Validate: no items with PENDING_REVIEW and null finalQuantity
-  const invalidItems = draft.items.filter(
-    (i) =>
-      i.status === "PENDING_REVIEW" &&
-      i.finalQuantity === null &&
-      !i.requiresManualReview
-  );
-  if (invalidItems.length > 0) {
-    throw new Error(
-      `Hay ${invalidItems.length} producto(s) sin cantidad final. Edítalos o ignóralos antes de aprobar.`
-    );
-  }
-
-  // Items with finalQuantity <= 0 and not ignored must be flagged
-  const zeroItems = draft.items.filter(
-    (i) =>
-      i.status !== "IGNORED" &&
-      i.finalQuantity !== null &&
-      Number(i.finalQuantity) <= 0
-  );
-  if (zeroItems.length > 0) {
-    throw new Error(
-      `Hay ${zeroItems.length} producto(s) con cantidad final 0 o negativa. Ignóralos o corrígelos.`
-    );
-  }
-
-  const approved = await prisma.replenishmentDraft.update({
-    where: { id: draftId },
-    data: {
-      status: "APPROVED",
-      approvedByUserId: actorUserId,
-      approvedAt: new Date(),
-    },
-  });
-
-  await logAuditEvent({
-    actorUserId,
-    branchId: draft.branchId,
-    module: "inventory",
-    action: "REPLENISHMENT_DRAFT_APPROVED",
-    entityType: "ReplenishmentDraft",
-    entityId: draftId,
-    metadataJson: { approvedItems: draft.items.filter((i) => i.status !== "IGNORED").length },
-  });
-
-  return approved;
-}
-
 /* ─── Convert draft to actions ─── */
+
+const CONVERTIBLE_STATUSES: ReplenishmentDraftStatus[] = ["DRAFT", "REVIEWED", "APPROVED"];
 
 export async function convertReplenishmentDraft(
   draftId: string,
@@ -429,12 +243,15 @@ export async function convertReplenishmentDraft(
     include: { items: true },
   });
 
-  if (draft.status !== "APPROVED") {
-    throw new Error("Solo se pueden convertir borradores con estado APPROVED.");
+  if (!CONVERTIBLE_STATUSES.includes(draft.status)) {
+    throw new Error("INVALID_INPUT: Esta lista ya fue convertida o cancelada.");
   }
-  if (draft.convertedAt) {
-    throw new Error("Este borrador ya fue convertido. No se puede convertir dos veces.");
-  }
+  // Se toma la lista antes de crear nada: un doble clic no hace dos pedidos.
+  const claim = await prisma.replenishmentDraft.updateMany({
+    where: { id: draftId, status: { in: CONVERTIBLE_STATUSES }, convertedAt: null },
+    data: { status: "PARTIALLY_APPROVED", convertedAt: new Date() },
+  });
+  if (claim.count === 0) throw new Error("ALREADY_PROCESSED");
 
   const result: ConvertResult = {
     transfersCreated: [],
@@ -569,23 +386,20 @@ export async function convertReplenishmentDraft(
   }
 
   // Determine final draft status
-  const allConverted =
-    result.skipped.length === 0 &&
-    draft.items.filter((i) => i.status !== "IGNORED" && !i.requiresManualReview).length ===
-      result.transfersCreated.length + result.purchaseOrdersCreated.length + result.productionOrdersRequested.length;
-
-  const newStatus = allConverted
-    ? result.transfersCreated.length > 0
+  const createdAnything = result.transfersCreated.length + result.purchaseOrdersCreated.length + result.productionOrdersRequested.length > 0;
+  if (!createdAnything) {
+    // Nada salió: la lista vuelve a quedar como estaba para corregirla.
+    await prisma.replenishmentDraft.update({ where: { id: draftId }, data: { status: draft.status, convertedAt: null } });
+    throw new Error(`INVALID_INPUT: ${result.warnings[0] ?? "La lista no tiene productos con cantidad."}`);
+  }
+  const newStatus: ReplenishmentDraftStatus = result.skipped.length > 0 || manualItems.length > 0
+    ? "PARTIALLY_APPROVED"
+    : result.transfersCreated.length > 0
       ? "CONVERTED_TO_TRANSFER"
       : result.purchaseOrdersCreated.length > 0
-      ? "CONVERTED_TO_PURCHASE_REQUEST"
-      : "APPROVED"
-    : "PARTIALLY_APPROVED";
-
-  await prisma.replenishmentDraft.update({
-    where: { id: draftId },
-    data: { status: newStatus as any, convertedAt: new Date() },
-  });
+        ? "CONVERTED_TO_PURCHASE_REQUEST"
+        : "CONVERTED_TO_PRODUCTION_ORDER";
+  await prisma.replenishmentDraft.update({ where: { id: draftId }, data: { status: newStatus } });
 
   await logAuditEvent({
     actorUserId,
@@ -621,7 +435,7 @@ async function getOrCreateActiveDraft(branchId: string, actorUserId: string) {
   });
 }
 
-/** Agrega una o más señales (de getReplenishmentSignals) al plan activo de la sucursal — lo crea si no existe. */
+/** Agrega una o más señales (de getReplenishmentNetwork) al plan activo de la sucursal — lo crea si no existe. */
 export async function addSignalsToPlan(branchId: string, signals: ReplenishmentSignal[], actorUserId: string) {
   if (signals.length === 0) throw new Error("No hay señales para agregar.");
   const draft = await getOrCreateActiveDraft(branchId, actorUserId);
@@ -703,29 +517,36 @@ export async function addManualItemToPlan(input: {
     ? (await getLastPurchaseUnitCostBeforeTax(prisma, input.productId)).unitCostBeforeTax
     : null;
 
-  const item = await prisma.replenishmentDraftItem.create({
-    data: {
-      draftId: draft.id,
-      productId: product.id,
-      branchId: input.branchId,
-      categoryId: product.categoryId,
-      categoryName: product.category.name,
-      productName: product.name,
-      sku: product.sku,
-      currentStock: new Prisma.Decimal(0),
-      criticality: "NORMAL",
-      recommendedSource: SIGNAL_SOURCE_TO_DRAFT_SOURCE[input.source] as any,
-      sourceBranchId: input.source === "TRANSFER" ? input.sourceBranchId ?? null : null,
-      supplierId: input.source === "PURCHASE" ? input.supplierId ?? null : null,
-      estimatedUnitCost: estimatedUnitCost === null ? null : new Prisma.Decimal(estimatedUnitCost),
-      suggestedQuantity: new Prisma.Decimal(input.quantity),
-      finalQuantity: new Prisma.Decimal(input.quantity),
-      reason: "Agregado manualmente al plan.",
-      warnings: [],
-      addedManually: true,
-      status: "QUANTITY_EDITED",
-    },
-  });
+  // El mismo producto dos veces suma en su línea: dos líneas iguales harían fallar el pedido de compra.
+  const existing = await prisma.replenishmentDraftItem.findFirst({ where: { draftId: draft.id, productId: product.id }, select: { id: true } });
+  const item = existing
+    ? await prisma.replenishmentDraftItem.update({
+        where: { id: existing.id },
+        data: { finalQuantity: { increment: input.quantity }, status: "QUANTITY_EDITED" },
+      })
+    : await prisma.replenishmentDraftItem.create({
+        data: {
+          draftId: draft.id,
+          productId: product.id,
+          branchId: input.branchId,
+          categoryId: product.categoryId,
+          categoryName: product.category.name,
+          productName: product.name,
+          sku: product.sku,
+          currentStock: new Prisma.Decimal(0),
+          criticality: "NORMAL",
+          recommendedSource: SIGNAL_SOURCE_TO_DRAFT_SOURCE[input.source] as any,
+          sourceBranchId: input.source === "TRANSFER" ? input.sourceBranchId ?? null : null,
+          supplierId: input.source === "PURCHASE" ? input.supplierId ?? null : null,
+          estimatedUnitCost: estimatedUnitCost === null ? null : new Prisma.Decimal(estimatedUnitCost),
+          suggestedQuantity: new Prisma.Decimal(input.quantity),
+          finalQuantity: new Prisma.Decimal(input.quantity),
+          reason: "Agregado manualmente al plan.",
+          warnings: [],
+          addedManually: true,
+          status: "QUANTITY_EDITED",
+        },
+      });
 
   await logAuditEvent({
     actorUserId: input.actorUserId,

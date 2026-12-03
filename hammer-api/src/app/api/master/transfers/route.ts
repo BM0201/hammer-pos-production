@@ -1,6 +1,6 @@
 import { getCurrentSession } from "@/modules/auth/service";
 import { assertAuthenticated, assertMaster } from "@/modules/auth/access";
-import { listTransfers, createTransfer } from "@/modules/transfers/service";
+import { listTransfers, createTransfer, sendTransferNow } from "@/modules/transfers/service";
 import { toHttpErrorResponse } from "@/lib/http";
 import { requireCsrf } from "@/modules/security/csrf";
 import { ok, created, fail } from "@/lib/api/response";
@@ -37,13 +37,17 @@ export async function POST(request: Request) {
       return fail("VALIDATION_ERROR", "Debe agregar al menos una línea", 400);
     }
 
-    const transfer = await createTransfer({
+    const input = {
       userId: session.userId,
       fromBranchId: body.fromBranchId,
       toBranchId: body.toBranchId,
       notes: body.notes,
       lines: body.lines,
-    });
+    };
+    // sendNow: "Mandar ahora" crea, aprueba y despacha de una vez; sin él queda guardado sin mover nada.
+    const transfer = body.sendNow === true
+      ? await sendTransferNow(input, { allowAutoOpen: body.allowAutoOpen === true })
+      : await createTransfer(input);
 
     return created(transfer);
   } catch (error) {

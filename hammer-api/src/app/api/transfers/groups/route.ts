@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getCurrentSession } from "@/modules/auth/service";
-import { assertAuthenticated } from "@/modules/auth/access";
+import { assertAuthenticated, assertMaster } from "@/modules/auth/access";
 import { canInBranch, CAPABILITIES } from "@/modules/rbac/policies";
 import { toHttpErrorResponse } from "@/lib/http";
 import { requireCsrf } from "@/modules/security/csrf";
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
   try {
     const session = await getCurrentSession();
     assertAuthenticated(session);
+    assertMaster(session);
 
     const url = new URL(request.url);
     const limit = parseListLimit(url.searchParams.get("limit"), { default: 25 });

@@ -9,7 +9,7 @@ import toast from "react-hot-toast";
 import {
   AlertTriangle, BarChart3, Boxes, Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Power,
   CheckCircle2, Copy, DollarSign, FileUp, History, Info, Loader2, Merge, Package, Pencil,
-  Plus, RefreshCcw, Save, ScanLine, Search, Settings2, Shuffle, Sparkles, Tags, Trash2,
+  Plus, RefreshCcw, Save, ScanLine, Search, Sparkles, Tags, Trash2,
   TrendingUp, X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -41,8 +41,6 @@ const FusionPricingPanel = dynamic(
 const CategoriesPanel = dynamic(() => import("@/components/catalog-inventory/categories-panel").then((m) => m.CategoriesPanel), { ssr: false });
 const UnifiedImportPanel = dynamic(() => import("@/components/catalog-inventory/unified-import-panel").then((m) => m.UnifiedImportPanel), { ssr: false });
 const MovementsPanel = dynamic(() => import("@/components/catalog-inventory/movements-panel").then((m) => m.MovementsPanel), { ssr: false });
-const TransfersPanel = dynamic(() => import("@/components/catalog-inventory/transfers-panel").then((m) => m.TransfersPanel), { ssr: false });
-const ReplenishmentPanel = dynamic(() => import("@/components/catalog-inventory/replenishment-panel").then((m) => m.ReplenishmentPanel), { ssr: false });
 const AuditPanel = dynamic(() => import("@/components/catalog-inventory/audit-panel").then((m) => m.AuditPanel), { ssr: false });
 const DuplicatesPanel = dynamic(() => import("@/components/catalog-inventory/duplicates-panel").then((m) => m.DuplicatesPanel), { ssr: false });
 
@@ -208,7 +206,7 @@ export type CenterData = {
   pagination?: Pagination;
 };
 
-type Tab = "summary" | "products" | "categories" | "import" | "stock" | "kardex" | "intakes" | "counts" | "fusion" | "transfers" | "reorder" | "duplicates" | "audit";
+type Tab = "summary" | "products" | "categories" | "import" | "stock" | "kardex" | "intakes" | "counts" | "fusion" | "duplicates" | "audit";
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof BarChart3 }> = [
   { id: "summary", label: "Resumen", icon: BarChart3 },
@@ -234,8 +232,6 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof BarChart3 }> = [
   // el costo global de cada presentación (FusionPricingPanel), sin WAC de
   // por medio, para que corregir ese número no exija saltar de pantalla.
   { id: "fusion", label: "Fusiones", icon: Merge },
-  { id: "transfers", label: "Transferencias", icon: Shuffle },
-  { id: "reorder", label: "Reposicion", icon: Settings2 },
   // prompt-codigos-y-duplicados.md Fase 4 — distinta de Fusiones (arriba):
   // esto sugiere que DOS PRODUCTOS DISTINTOS son el mismo (error de alta),
   // Fusiones es UN producto con varias presentaciones (factor real).
@@ -1363,8 +1359,6 @@ export function CatalogInventoryAdmin() {
           editar su estructura sigue en Fusión de Inventario, enlazada
           desde el propio panel — no se movió acá. */}
       {tab === "fusion" ? <FusionPricingPanel /> : null}
-      {data && tab === "transfers" ? <TransfersPanel branches={data.branches} /> : null}
-      {data && tab === "reorder" ? <ReplenishmentPanel branches={data.branches} selectedBranchId={branchId} /> : null}
       {data && tab === "duplicates" ? <DuplicatesPanel onMerged={() => void load()} /> : null}
       {data && tab === "audit" ? <AuditPanel logs={data.auditLogs} /> : null}
 
@@ -1380,18 +1374,6 @@ export function CatalogInventoryAdmin() {
         ) : null;
       })()}
     </section>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════
-   KPI card
-   ═══════════════════════════════════════════════════════════ */
-export function Kpi({ label, value }: { label: string; value: string | number }) {
-  return (
-    <Card className="min-h-[104px] p-4 hover:shadow-lg transition-shadow">
-      <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">{label}</p>
-      <p className="mt-2.5 break-words text-2xl font-bold leading-tight text-[var(--color-text)]">{value}</p>
-    </Card>
   );
 }
 

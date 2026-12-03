@@ -27,6 +27,7 @@ import { resolveUsdTenders } from "../src/modules/payments/usd-tender";
 import { applyCardPrice } from "../src/modules/payments/card-price";
 import { cashDifferenceMessage } from "../src/modules/operations/day-summary";
 import { randomUUID } from "node:crypto";
+import { handleReplenishmentMock, MockError, mockWarehouse } from "./dev-mock-replenishment";
 import {
   DEFAULT_PAYROLL_RATES,
   IR_TABLE_ANNUAL,
@@ -669,6 +670,17 @@ const server = http.createServer(async (req, res) => {
     return ok(res, { authenticated: true, user: sessionUser });
   }
 
+  // Reposición y envíos (dev-mock-replenishment.ts). El cuerpo solo se lee en sus rutas.
+  if (/^\/api\/(inventory\/replenishment|master\/replenishment|master\/transfers|transfers\/groups)(\/|$)/.test(path) || (path === "/api/catalog/products" && method === "GET")) {
+    try {
+      const data = handleReplenishmentMock(path, method, url.searchParams, method === "GET" ? {} : await readJson(req));
+      if (data !== undefined) return ok(res, data);
+    } catch (error) {
+      if (!(error instanceof MockError)) throw error;
+      return send(res, 400, { ok: false, error: { code: "VALIDATION_ERROR", message: error.message } });
+    }
+  }
+
   if (path === "/api/branches") {
     return ok(res, branches);
   }
@@ -950,7 +962,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // ── Catálogo e Inventario (lo mínimo para previsualizar la Lista y su panel de edición) ──
-  if (path === "/api/master/branches") return ok(res, branches.map((b) => ({ ...b, isActive: true })));
+  if (path === "/api/master/branches") return ok(res, [...branches, mockWarehouse].map((b) => ({ ...b, isActive: true })));
   if (path === "/api/master/inventory/config/primary-branch") return ok(res, { branchId: branches[0]?.id ?? null });
   if (path === "/api/master/inventory/nav-counts") return ok(res, { activeProducts: mockProducts.length, negativeStock: 0, lowStock: 0, staleTransfers: 0, pendingQuality: 0 });
   if (path === "/api/master/catalog-inventory" && method === "GET") {

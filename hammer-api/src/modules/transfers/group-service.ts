@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createTransfer, approveTransferTx, cancelTransferTx } from "@/modules/transfers/service";
 import { computeInventoryLockProductIds } from "@/modules/sales/service";
 import { logAuditEvent } from "@/modules/audit/service";
+import { convertSaleQtyToBaseQty, resolveInventoryProductForMovement } from "@/modules/inventory/unit-conversion";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -82,11 +83,15 @@ export async function createTransferGroup(input: CreateTransferGroupInput, db: P
     const result = await db.$transaction(async (tx) => {
       // Suma por producto de TODOS los destinos — el total real que el
       // origen necesita cubrir, no línea por línea sucursal por sucursal.
+      // En unidad base del producto que guarda el stock: las presentaciones fusionadas comparten existencias.
       const requiredByProduct = new Map<string, number>();
       for (const line of input.lines) {
         let total = 0;
         for (const branchId of input.toBranchIds) total += quantityForDestination(line, branchId);
-        if (total > 0) requiredByProduct.set(line.productId, total);
+        if (total <= 0) continue;
+        const resolved = await resolveInventoryProductForMovement(tx, line.productId);
+        const base = resolved.conversion ? Number(convertSaleQtyToBaseQty({ quantity: total, conversionFactor: resolved.conversion.conversionFactor })) : total;
+        requiredByProduct.set(resolved.inventoryProductId, (requiredByProduct.get(resolved.inventoryProductId) ?? 0) + base);
       }
       if (requiredByProduct.size === 0) throw new Error("VALIDATION_ERROR: Ningún destino quedó con productos — revisa las cantidades.");
 

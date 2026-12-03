@@ -159,7 +159,7 @@ export function buildAttentionItems(counts: InventoryAttentionCountsInput): Atte
       context: sample ? `${sample.fromBranchCode} → ${sample.toBranchCode} · ${sample.transferNumber}` : "Traslados despachados hace más de 2 días",
       count: counts.staleTransfers,
       actionLabel: "Ver →",
-      actionHref: "/app/master/transfers",
+      actionHref: "/app/master/replenishment?tab=transit",
       dotTone: "warning",
     });
   }
