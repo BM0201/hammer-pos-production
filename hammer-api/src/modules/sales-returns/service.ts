@@ -21,6 +21,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { syncCashSessionSnapshotTx } from "@/modules/cash-session/service";
 import { createInventoryMovementTx } from "@/modules/inventory/service";
+import { convertBaseUnitCostToSaleUnitCost } from "@/modules/inventory/unit-conversion";
 import { refreshOperationalDaySummaryTx, businessDateFromNow, sweepDayToAwaitingReviewTx } from "@/modules/operations/service";
 import { cancelSaleOrderTx, isSaleOrderReturnable } from "@/modules/sales/service";
 import type { CashRefundHandling } from "@/modules/sales/cancellation-cash-policy";
@@ -190,19 +191,39 @@ export function calculateRefundableAmount(input: {
   return base.mul(input.grandTotal).div(input.grandTotal.sub(input.cardPriceAmount)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
 
-function effectiveReturnCost(input: {
+/**
+ * Costo por unidad de VENTA con que reingresa lo devuelto: el mismo con que
+ * salió esa venta, para que Finanzas (cogsReturned) reste lo que sumó. Sin
+ * salida registrada (venta offline sin stock), el costo conocido del producto.
+ * Nunca el precio de venta; 0 = sin costo.
+ */
+export function effectiveReturnCost(input: {
+  productId: string;
+  saleOutMovements: Array<{
+    productId: string;
+    inputProductId: string | null;
+    unitCost: Prisma.Decimal;
+    conversionFactorSnapshot: Prisma.Decimal | null;
+  }>;
   lineCostSnapshot?: Prisma.Decimal | null;
   productAverageCost?: Prisma.Decimal | null;
   productGlobalCost?: Prisma.Decimal | null;
   productLastPurchaseCost?: Prisma.Decimal | null;
-  fallbackUnitPrice: Prisma.Decimal;
 }): Prisma.Decimal {
+  // La orden no repite producto (@@unique saleOrderId+productId): hay una sola salida por línea.
+  const saleOut = input.saleOutMovements.find((mv) => (mv.inputProductId ?? mv.productId) === input.productId);
+  if (saleOut) {
+    // unitCost está por unidad base; la devolución se registra en la unidad vendida.
+    return convertBaseUnitCostToSaleUnitCost({
+      baseUnitCost: saleOut.unitCost,
+      conversionFactor: saleOut.conversionFactorSnapshot ?? 1,
+    });
+  }
   const candidates = [
     input.lineCostSnapshot,
     input.productAverageCost,
     input.productGlobalCost,
     input.productLastPurchaseCost,
-    input.fallbackUnitPrice,
   ];
   return candidates.find((value) => value && value.gt(0)) ?? new Prisma.Decimal(0);
 }
@@ -549,14 +570,22 @@ export async function executeSaleReturn(returnId: string, input: ExecuteSaleRetu
     }
 
     const inventoryMovementIds: string[] = [];
+    const saleOutMovements = await tx.inventoryMovement.findMany({
+      where: {
+        referenceId: saleReturn.saleOrderId,
+        movementType: { in: [InventoryMovementType.SALE_OUT, "PACKAGE_SALE_OUT", "LOOSE_UNIT_SALE_OUT"] },
+      },
+      select: { productId: true, inputProductId: true, unitCost: true, conversionFactorSnapshot: true },
+    });
 
     for (const item of saleReturn.items) {
       const cost = effectiveReturnCost({
+        productId: item.productId,
+        saleOutMovements,
         lineCostSnapshot: item.saleOrderLine.costSnapshot,
         productAverageCost: item.saleOrderLine.product.averageCost,
         productGlobalCost: item.saleOrderLine.product.globalCost,
         productLastPurchaseCost: item.saleOrderLine.product.lastPurchaseCost,
-        fallbackUnitPrice: item.unitPricePaid,
       });
       if (item.inventoryDestination === ReturnInventoryDestination.SELLABLE) {
         const result = await createInventoryMovementTx(tx, {
@@ -569,6 +598,8 @@ export async function executeSaleReturn(returnId: string, input: ExecuteSaleRetu
           referenceType: "SALE_RETURN",
           referenceId: saleReturn.id,
           notes: `Devolucion ${saleReturn.returnNumber}`,
+          // shortcut: una venta que salió con costo 0 reingresa al WAC vigente sin moverlo, no a 0; usar EXPLICIT como la anulación si llegan a ser muchas.
+          keepWac: cost.eq(0),
         });
         inventoryMovementIds.push(result.movement.id);
       } else if (item.inventoryDestination === ReturnInventoryDestination.DAMAGED) {

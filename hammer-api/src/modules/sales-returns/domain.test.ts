@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma, ReturnedItemCondition, ReturnInventoryDestination, SaleCancellationStatus } from "@prisma/client";
-import { assertReturnItemDestination, calculateRefundableAmount, isPendingCancellationStatus } from "@/modules/sales-returns/service";
+import { assertReturnItemDestination, calculateRefundableAmount, effectiveReturnCost, isPendingCancellationStatus } from "@/modules/sales-returns/service";
 
 // ── Helpers de dominio puro para stock paquete/suelto ───────────────────────
 // Estas funciones espejan la lógica de inventory/service sin BD para mantener
@@ -268,4 +268,27 @@ test("devolución de venta con tarjeta: devuelve lo que pagó, con su parte del 
     cardPriceAmount: new Prisma.Decimal(264),
   });
   assert.equal(amount.toNumber(), 932.8); // 880 × 1.06
+});
+
+// ── Costo de la devolución = costo con que salió la venta ───────────────────
+const dec = (value: number) => new Prisma.Decimal(value);
+const saleOutMovements = [
+  // Caja de 50 y unidad suelta del mismo grupo de fusión: ambas salidas viven en el canónico.
+  { productId: "unidad", inputProductId: "caja", unitCost: dec(2), conversionFactorSnapshot: dec(50) },
+  { productId: "unidad", inputProductId: "unidad", unitCost: dec(2), conversionFactorSnapshot: dec(1) },
+  { productId: "viejo", inputProductId: null, unitCost: dec(30), conversionFactorSnapshot: null },
+  { productId: "sin-costo", inputProductId: "sin-costo", unitCost: dec(0), conversionFactorSnapshot: null },
+];
+
+test("effectiveReturnCost: usa el costo de la salida, en la unidad vendida", () => {
+  const cost = (productId: string) => effectiveReturnCost({ productId, saleOutMovements, lineCostSnapshot: dec(999) }).toNumber();
+  assert.equal(cost("caja"), 100);
+  assert.equal(cost("unidad"), 2);
+  assert.equal(cost("viejo"), 30);
+  assert.equal(cost("sin-costo"), 0);
+});
+
+test("effectiveReturnCost: sin salida registrada usa el costo conocido, y 0 si no hay ninguno", () => {
+  assert.equal(effectiveReturnCost({ productId: "x", saleOutMovements, lineCostSnapshot: dec(0), productGlobalCost: dec(12) }).toNumber(), 12);
+  assert.equal(effectiveReturnCost({ productId: "x", saleOutMovements }).toNumber(), 0);
 });
