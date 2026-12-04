@@ -8,6 +8,7 @@ import {
   detectSuspectedPackageCostOnFirstEntry,
   referenceSalePricePerBaseUnit,
   isInboundMovement,
+  isSaleReversalOnZeroWac,
   recalculateWeightedAverage,
   WacValidationError,
 } from "@/modules/inventory/wac";
@@ -692,6 +693,7 @@ export async function createInventoryMovementTx(
   if (!balance) {
     throw new Error("INVENTORY_BALANCE_NOT_FOUND");
   }
+  const saleReversalOnZeroWac = inbound && isSaleReversalOnZeroWac(input.referenceType, balance.weightedAverageCost);
 
   // ── Guard anti "costo del paquete ingresado como costo unitario" ──────
   // Bloquea la causa raíz del incidente "Finanzas en negativo": un costo
@@ -716,7 +718,7 @@ export async function createInventoryMovementTx(
   // canónico como referencia en su lugar: nadie compra por unidad más
   // caro de lo que vende. Solo se consulta el precio cuando hace falta
   // (no en cada movimiento) para no sumar una query al camino caliente.
-  if (inbound && !keepWac && !input.allowHighUnitCost && balance.weightedAverageCost.lte(2) && packageFactor.gte(4) && resolved.conversion) {
+  if (inbound && !keepWac && !saleReversalOnZeroWac && !input.allowHighUnitCost && balance.weightedAverageCost.lte(2) && packageFactor.gte(4) && resolved.conversion) {
     const canonicalProductId = resolved.conversion.canonicalProductId;
     const [canonicalProduct, canonicalSetting] = await Promise.all([
       tx.product.findUnique({ where: { id: canonicalProductId }, select: { standardSalePrice: true } }),
@@ -854,7 +856,7 @@ export async function createInventoryMovementTx(
   // salto que no ocurrió.
   const keepWacInbound = keepWac && inbound && !zeroCostExplicitRestore;
   const storedUnitCost = keepWacInbound ? balance.weightedAverageCost : baseMovementUnitCost;
-  const next = zeroCostExplicitRestore || keepWacInbound
+  const next = zeroCostExplicitRestore || keepWacInbound || saleReversalOnZeroWac
     ? {
         newQty: inbound ? balance.quantityOnHand.add(baseMovementQty) : balance.quantityOnHand.sub(baseMovementQty),
         newWac: balance.weightedAverageCost,
@@ -1208,7 +1210,8 @@ export async function consumeSharedStockForSaleTx(
   const referenceId = input.referenceId ?? input.saleOrderId ?? input.paymentId ?? `SALE-${Date.now()}`;
 
   const shared = await getSharedInventoryBalance(tx, { branchId: input.branchId, productId: input.productId });
-  const baseWac = shared.balance?.weightedAverageCost ?? new Prisma.Decimal(0);
+  // Sin WAC (producto que solo entró por conteo), el costo efectivo: con 0 Finanzas vería ganancia de más.
+  const baseUnitCost = await quantityOnlyBaseUnitCostTx(tx, input.branchId, input.productId, shared.balance?.weightedAverageCost, conversion?.conversionFactor);
 
   // Fusión de Inventario v2, Fase 1.1: consumeSharedStockForSaleTx ya no
   // duplica la lógica de apertura automática de paquetes — la absorbe
@@ -1223,9 +1226,9 @@ export async function consumeSharedStockForSaleTx(
     productId: input.productId,
     movementType: InventoryMovementType.SALE_OUT,
     quantity: Number(requestedQty),
-    // baseWac is cost per base unit; createInventoryMovementTx expects sale-unit cost
+    // baseUnitCost is cost per base unit; createInventoryMovementTx expects sale-unit cost
     // and divides internally by conversionFactor, so we multiply back here.
-    unitCost: movementSaleUnitCostFromBaseWac(baseWac, conversion),
+    unitCost: movementSaleUnitCostFromBaseWac(baseUnitCost, conversion),
     referenceType,
     referenceId,
     notes: input.notes ?? null,
@@ -1626,8 +1629,8 @@ export type ManualAdjustmentTxOptions = {
 };
 
 /**
- * Costo por unidad BASE con que se valoriza en el kardex la SALIDA de un
- * conteo o ajuste que solo corrige cantidad: el WAC de la sucursal si hay;
+ * Costo por unidad BASE con que se valoriza en el kardex la SALIDA de una
+ * venta, o de un conteo o ajuste que solo corrige cantidad: el WAC de la sucursal si hay;
  * si no, el costo efectivo (costo manual de sucursal, global, última
  * compra); si no, 0. Nunca bloquea. (Una ENTRADA keepWac se anota al WAC
  * vigente dentro de createInventoryMovementTx, aunque se le pase este costo.)

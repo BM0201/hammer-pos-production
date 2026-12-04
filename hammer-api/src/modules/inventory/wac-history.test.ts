@@ -163,6 +163,16 @@ test("9. Si el balance almacenado difiere del reconstruido, matches es false —
   assert.equal(result.matches, false, "un WAC guardado que no sale de ningún movimiento es exactamente el hallazgo que este endpoint debe exponer");
 });
 
+test("anulación de una venta con WAC 0: se anota con costo pero el WAC reconstruido sigue en 0", () => {
+  const result = reconstructWacHistory([
+    mv({ movementType: "ADJUSTMENT_IN", quantity: 10, unitCost: 0 }),
+    mv({ movementType: "SALE_OUT", quantity: 1, unitCost: 50 }),
+    mv({ movementType: "RETURN_IN", referenceType: "SALE_CANCELLATION", quantity: 1, unitCost: 50 }),
+  ]);
+  assert.equal(result.reconstructedQty, 10);
+  assert.equal(result.reconstructedWac, 0);
+});
+
 test("getWacHistory: cuando el balance SÍ coincide con lo reconstruido, matches es true", async () => {
   const movements = [mv({ movementType: "PURCHASE_IN", quantity: 10, unitCost: 100 })];
   const db = fakeDb({ movements, storedWac: 100 });

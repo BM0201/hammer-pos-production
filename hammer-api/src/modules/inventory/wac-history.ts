@@ -1,5 +1,5 @@
 import { InventoryMovementType, Prisma, PrismaClient } from "@prisma/client";
-import { recalculateWeightedAverage } from "@/modules/inventory/wac";
+import { isSaleReversalOnZeroWac, recalculateWeightedAverage } from "@/modules/inventory/wac";
 import { resolveInventoryProductForMovement } from "@/modules/inventory/unit-conversion";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
@@ -151,11 +151,12 @@ export function reconstructWacHistory(movements: WacHistoryMovementInput[]): Wac
 
     // Reversión EXPLICIT con costo 0 (venta legado sin costo registrado):
     // restaura cantidad SIN tocar el WAC — mismo caso especial que
-    // zeroCostExplicitRestore en createInventoryMovementTx.
-    const zeroCostRestore = isInbound && m.unitCost.eq(0);
+    // zeroCostExplicitRestore en createInventoryMovementTx. Igual la
+    // anulación/devolución de una venta con WAC 0 (isSaleReversalOnZeroWac).
+    const keepsWac = isInbound && (m.unitCost.eq(0) || isSaleReversalOnZeroWac(m.referenceType, currentWac));
 
     let next: { newQty: Prisma.Decimal; newWac: Prisma.Decimal };
-    if (zeroCostRestore) {
+    if (keepsWac) {
       next = { newQty: currentQty.add(m.quantity), newWac: currentWac };
     } else {
       try {

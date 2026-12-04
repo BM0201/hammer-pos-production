@@ -17,6 +17,15 @@ export function isInboundMovement(movementType: string): boolean {
   return INBOUND_TYPES.has(movementType as never);
 }
 
+/**
+ * Anulación o devolución de una venta cuando el WAC es 0 ("no se sabe"): la
+ * entrada se anota a su costo (para que Finanzas cuadre con la venta) pero no
+ * mueve el WAC; promediarla contra existencia a 0 dejaría un costo falso.
+ */
+export function isSaleReversalOnZeroWac(referenceType: string, currentWac: Prisma.Decimal): boolean {
+  return currentWac.eq(0) && (referenceType === "SALE_CANCELLATION" || referenceType === "SALE_RETURN");
+}
+
 /* ────────────────────────────────────────────────────────────────
  * WAC-specific validation errors
  * ──────────────────────────────────────────────────────────────── */

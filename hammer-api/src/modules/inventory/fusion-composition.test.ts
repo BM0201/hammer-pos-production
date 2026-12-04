@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
-import { createInventoryMovementTx } from "@/modules/inventory/service";
+import { consumeSharedStockForSaleTx, createInventoryMovementTx } from "@/modules/inventory/service";
 import { createFusionFakeTx, type FusionWorldConfig } from "@/modules/inventory/fusion-test-support";
 
 /**
@@ -26,6 +26,19 @@ const BASE_CONFIG: FusionWorldConfig = {
   packageConversionFactor: 25,
   initialCanonicalBalance: { quantityOnHand: 0, closedPackageQuantity: 0, looseUnitQuantity: 0, weightedAverageCost: 10 },
 };
+
+/** createFusionFakeTx + lo que lee la cadena de costo: costo general del canónico y precio C$8 por unidad base. */
+function fakeTxWithGlobalCost(config: FusionWorldConfig, globalCost: number | null = 10) {
+  const fake = createFusionFakeTx(config);
+  const db = fake.tx as any;
+  const product = (id: string) => ({ id, standardSalePrice: new Prisma.Decimal(8), globalCost: globalCost === null || id !== config.canonicalProductId ? null : new Prisma.Decimal(globalCost), averageCost: null, lastPurchaseCost: null });
+  db.product = { findUnique: async (args: any) => product(args.where.id), findMany: async (args: any) => args.where.id.in.map(product) };
+  db.branchProductSetting.findMany = async () => [];
+  db.inventoryBalance.findMany = async () => [fake.getBalance()];
+  db.productStockGroupMember.findMany = async (args: any) =>
+    Promise.all((args.where.productId?.in ?? []).map((productId: string) => db.productStockGroupMember.findFirst({ where: { productId } })));
+  return fake;
+}
 
 test("Test 1 — Vender 2 cajas y cancelar: el balance vuelve a EXACTAMENTE la composicion previa (cajas como cajas)", async () => {
   // Reproduce el mecanismo que ahora usa cancelSaleOrderTx (Fase 1.2): la
@@ -313,4 +326,40 @@ test("keepWac — la entrada se anota al WAC (no al costo pasado) y la salida ma
     createInventoryMovementTx(down.tx, { ...base, movementType: "ADJUSTMENT_OUT" as const, quantity: 25, unitCost: 50 }),
     /INSUFFICIENT_STOCK|insufficient|stock/i,
   );
+});
+
+test("venta con WAC 0 — se anota al costo efectivo por unidad base; anular o devolver devuelve el mismo costo sin tocar el WAC", async () => {
+  const world = { ...BASE_CONFIG, initialCanonicalBalance: { quantityOnHand: 100, closedPackageQuantity: 4, looseUnitQuantity: 0, weightedAverageCost: 0 } };
+  const { tx, getBalance, movements } = fakeTxWithGlobalCost(world);
+
+  // 2 cajas de 25 lb; costo general del suelto C$10/lb.
+  const sale = await consumeSharedStockForSaleTx(tx, { branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.packageProductId!, quantity: 2, userId: "user-1", referenceId: "order-wac0" });
+  const out = sale.movements.at(-1)!;
+  assert.equal(Number(out.quantity), 50);
+  assert.equal(Number(out.unitCost), 10, "por libra, no por caja");
+  assert.equal(getBalance().weightedAverageCost.toNumber(), 0);
+
+  // Una anulada (como cancelSaleOrderTx) y otra devuelta (como executeSaleReturn, costo por caja).
+  // El precio por libra es C$8: el guard de primera entrada no debe frenar la reversión.
+  const reversal = { actorUserId: "user-1", branchId: BASE_CONFIG.branchId, movementType: "RETURN_IN" as const, referenceId: "order-wac0" };
+  await createInventoryMovementTx(tx, { ...reversal, productId: BASE_CONFIG.canonicalProductId, quantity: 25, unitCost: Number(out.unitCost), referenceType: "SALE_CANCELLATION", composition: { kind: "EXPLICIT", closedDelta: 1, looseDelta: 0 } });
+  await createInventoryMovementTx(tx, { ...reversal, productId: BASE_CONFIG.packageProductId!, quantity: 1, unitCost: 250, referenceType: "SALE_RETURN" });
+
+  const returned = movements.slice(-2).reduce((sum, m) => sum + Number(m.quantity) * Number(m.unitCost), 0);
+  assert.equal(returned, 500, "Finanzas: el costo devuelto es igual al de la venta");
+  assert.equal(getBalance().quantityOnHand.toNumber(), 100);
+  assert.equal(getBalance().closedPackageQuantity.toNumber(), 4);
+  assert.equal(getBalance().weightedAverageCost.toNumber(), 0, "el WAC sigue sin costo, no queda uno falso");
+});
+
+test("venta con WAC 0 y sin ningún costo no se bloquea; con WAC no consulta la cadena de costo", async () => {
+  const sell = (tx: Prisma.TransactionClient) => consumeSharedStockForSaleTx(tx, { branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.canonicalProductId, quantity: 5, userId: "user-1", referenceId: "order-x" });
+  const stock = { quantityOnHand: 20, closedPackageQuantity: 0, looseUnitQuantity: 20 };
+
+  const noCost = fakeTxWithGlobalCost({ ...BASE_CONFIG, initialCanonicalBalance: { ...stock, weightedAverageCost: 0 } }, null);
+  assert.equal(Number((await sell(noCost.tx)).movements.at(-1)!.unitCost), 0);
+
+  // createFusionFakeTx no tiene product.findMany: si la venta consultara la cadena, reventaría.
+  const withWac = createFusionFakeTx({ ...BASE_CONFIG, initialCanonicalBalance: { ...stock, weightedAverageCost: 7 } });
+  assert.equal(Number((await sell(withWac.tx)).movements.at(-1)!.unitCost), 7);
 });
