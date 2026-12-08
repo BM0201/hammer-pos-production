@@ -1415,7 +1415,15 @@ const server = http.createServer(async (req, res) => {
         daysPendingApproval: 0, staleOpenDays: 0, productsMissingPrice: 0, pendingDispatchTotal: 0,
       },
       users: { summary: { online: 1, idle: 0, offline: 0, openCashSessions: 0 }, list: [] },
-      byBranch: [],
+      // Sucursales en ceros: alimentan las tarjetas de sucursal y la de asistencia de hoy.
+      byBranch: branches.map((b) => ({
+        branchId: b.id, branchCode: b.code, branchName: b.name,
+        boxesTotal: 0, boxesActive: 0, openSessions: 0, reconcilingSessions: 0, pendingReviewSessions: 0,
+        salesToday: 0, paidSalesCount: 0, pendingPaymentTotal: 0, pendingPaymentCount: 0, openingCashTotal: 0,
+        cashTenderNetTotal: 0, cashMovementsNet: 0, cashExpensesTotal: 0, cashOutflowsTotal: 0, expectedCashOnHand: 0,
+        cashNetWithoutOpening: 0, cardTenderTotal: 0, transferTenderTotal: 0, otherTenderTotal: 0,
+        estimatedCostOfGoodsSold: null, estimatedGrossProfit: null, activeCashSessionIds: [], lastSale: null, operationalDay: null,
+      })),
       cashClosures: { pending: [], completedToday: [], history: [] },
     });
   }
@@ -1481,7 +1489,7 @@ const server = http.createServer(async (req, res) => {
       if (markIdx >= 0) attendanceMarks[markIdx] = mark;
       else attendanceMarks.push(mark);
     }
-    return ok(res, { presentCount: present, absentCount: absent });
+    return ok(res, { rollCall: rc, presentCount: present, absentCount: absent });
   }
 
   // Pases pendientes de confirmar por Master (anti "buddy punching").

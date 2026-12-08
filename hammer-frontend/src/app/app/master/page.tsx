@@ -36,6 +36,7 @@ import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { fmtDateNumeric } from "@/lib/format";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-card";
+import { AttendanceTodayCard } from "@/components/payroll/attendance-today-card";
 import { ApprovalsQueue } from "@/components/approvals/approvals-queue";
 
 const MANAGEMENT_LINKS: { href: string; label: string; description: string; icon: LucideIcon }[] = [
@@ -1638,6 +1639,8 @@ export default function MasterCommandCenterPage() {
       <ApprovalsQueue compact />
       {/* ── Planilla sugerida del mes + próximo pago (15 y 30): aprobar aquí, corregir en Planilla ── */}
       <PayrollSuggestedCard />
+      {/* ── Asistencia de hoy: confirmar los pases sin ir a RRHH ── */}
+      <AttendanceTodayCard branches={byBranch.map((b) => ({ id: b.branchId, code: b.branchCode, name: b.branchName }))} />
       </div>
 
       {/* ══ 2. Hoy en las sucursales — datos del día ══ */}
