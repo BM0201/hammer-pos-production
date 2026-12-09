@@ -33,6 +33,7 @@ const roleAllowedMovements: Record<RoleCode, InventoryMovementType[]> = {
   CASHIER: [],
   SALES: [],
   ACCOUNTANT: [],
+  VIEWER: [],
 };
 
 export function canPostMovement(roleCode: RoleCode, movementType: InventoryMovementType): boolean {

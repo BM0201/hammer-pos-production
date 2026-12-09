@@ -159,6 +159,9 @@ const ROLE_CAPABILITIES: Record<RoleCode, Capability[]> = {
   SYSTEM_ADMIN: ALL_CAPABILITIES.filter(c => !c.startsWith("production.")),
   OWNER: ALL_CAPABILITIES.filter(c => c !== CAPABILITIES.SYSTEM_ADMIN_ACCESS && c !== CAPABILITIES.SYSTEM_ADMIN_ROLE_CONFIG && c !== CAPABILITIES.SYSTEM_ADMIN_SETTINGS && !c.startsWith("production.")),
   MASTER: ALL_CAPABILITIES.filter(c => c !== CAPABILITIES.SYSTEM_ADMIN_ACCESS && c !== CAPABILITIES.SYSTEM_ADMIN_ROLE_CONFIG && c !== CAPABILITIES.SYSTEM_ADMIN_SETTINGS),
+  // Consulta: lee como el Master, pero solo lo que deja read-only.ts y nunca escribe
+  // (candado en src/middleware.ts + requireCsrf).
+  VIEWER: ALL_CAPABILITIES.filter(c => c !== CAPABILITIES.SYSTEM_ADMIN_ACCESS && c !== CAPABILITIES.SYSTEM_ADMIN_ROLE_CONFIG && c !== CAPABILITIES.SYSTEM_ADMIN_SETTINGS),
   BRANCH_ADMIN: [
     CAPABILITIES.POS_VIEW,
     CAPABILITIES.POS_SELL,
@@ -384,6 +387,7 @@ export function canInBranch(session: CapabilitySession, branchId: string, capabi
   // Contador: rol global sin membresías de sucursal. Sus capacidades (solo
   // finanzas) aplican transversalmente a todas las sucursales.
   if (session.globalRoles.includes("ACCOUNTANT")) return can("ACCOUNTANT", capability);
+  if (session.globalRoles.includes("VIEWER")) return can("VIEWER", capability);
 
   return session.branchMemberships
     .filter((membership) => membership.branchId === branchId)
@@ -397,6 +401,7 @@ export function canInAnyAssignedBranch(session: CapabilitySession, capability: C
   if (session.globalRoles.includes("MASTER")) return can("MASTER", capability);
   // Contador: rol global de finanzas (sin membresías de sucursal).
   if (session.globalRoles.includes("ACCOUNTANT")) return can("ACCOUNTANT", capability);
+  if (session.globalRoles.includes("VIEWER")) return can("VIEWER", capability);
 
   return session.branchMemberships.some((membership) => can(membership.roleCode, capability));
 }

@@ -184,11 +184,12 @@ export function CreateUserModal({
                   <option value="">Sin rol global</option>
                   <option value="MASTER">MASTER</option>
                   <option value="ACCOUNTANT">CONTADOR</option>
+                  <option value="VIEWER">CONSULTA (solo ver)</option>
                 </select>
               </label>
             </div>
 
-            {form.globalRole !== "MASTER" && form.globalRole !== "ACCOUNTANT" ? (
+            {form.globalRole !== "MASTER" && form.globalRole !== "ACCOUNTANT" && form.globalRole !== "VIEWER" ? (
               <div className="space-y-2">
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="grid gap-1">
@@ -226,7 +227,9 @@ export function CreateUserModal({
               </div>
             ) : (
               <div className="rounded-lg border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] p-3 text-sm text-[var(--color-warning-700)]">
-                {form.globalRole === "ACCOUNTANT"
+                {form.globalRole === "VIEWER"
+                  ? "CONSULTA es un rol global de solo ver: verá el Centro de Comando, ventas, finanzas, tesorería y quién está presente en todas las sucursales, pero no podrá cambiar nada. No requiere sucursal."
+                  : form.globalRole === "ACCOUNTANT"
                   ? "CONTADOR es un rol global de solo contabilidad: podrá ver únicamente el área de Finanzas & Contabilidad (todas las sucursales), sin acceso al resto del sistema. No requiere sucursal."
                   : "MASTER es un rol global. Si también necesita operar en una sucursal concreta, podrás agregarle membresías desde el panel de edición."}
               </div>
@@ -259,7 +262,7 @@ export function CreateUserModal({
                   type="submit"
                   loading={creating}
                   disabled={
-                    form.globalRole !== "MASTER" && form.globalRole !== "ACCOUNTANT" &&
+                    form.globalRole !== "MASTER" && form.globalRole !== "ACCOUNTANT" && form.globalRole !== "VIEWER" &&
                     (branches.length === 0 || !arePresetRolesAvailable(selectedBranch, selectedPreset))
                   }
                   icon={<UserPlus className="h-4 w-4" />}

@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { SessionPayload } from "@/types/auth";
+import { isReadOnlySession, readOnlyBlocks } from "@/modules/auth/read-only";
 
 const CSRF_TOKEN_TTL_HOURS = 12;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -72,6 +73,11 @@ export async function requireCsrf(request: Request, session: SessionPayload | nu
 
   if (!session?.userId) {
     throw new CsrfError("Missing session for CSRF validation");
+  }
+
+  // Segundo candado del perfil Consulta: toda escritura pasa por aquí aunque el middleware no corra.
+  if (isReadOnlySession(session) && readOnlyBlocks(request.method, new URL(request.url).pathname)) {
+    throw new Error("FORBIDDEN_READ_ONLY");
   }
 
   const csrfToken = request.headers.get("x-csrf-token");

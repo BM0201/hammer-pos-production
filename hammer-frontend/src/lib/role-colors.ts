@@ -95,6 +95,15 @@ const ROLE_COLORS: Record<string, RoleColorConfig> = {
     badgeClass: "hm-badge-accountant",
     sectionIconClass: "hm-section-icon-accountant",
   },
+  // Consulta usa la paleta del Contador (los dos son globales sin sucursal).
+  VIEWER: {
+    key: "accountant",
+    label: "Consulta",
+    cssPrefix: "accountant",
+    hex600: "#B45309",
+    badgeClass: "hm-badge-accountant",
+    sectionIconClass: "hm-section-icon-accountant",
+  },
 };
 
 /** Default fallback for unknown roles */

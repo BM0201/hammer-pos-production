@@ -27,6 +27,11 @@ export function isAccountantRole(roleCode: string, globalRoles?: readonly string
   return roleCode === "ACCOUNTANT" || Boolean(globalRoles?.includes("ACCOUNTANT"));
 }
 
+/** Consulta — rol global de solo ver (dinero, ventas, asistencia). NO es master: los botones de master quedan ocultos. */
+export function isViewerRole(roleCode: string, globalRoles?: readonly string[]) {
+  return roleCode === "VIEWER" || Boolean(globalRoles?.includes("VIEWER"));
+}
+
 /** OWNER has at least MASTER-level access */
 export function isMasterOrAbove(roleCode: string, globalRoles?: readonly string[]) {
   return isMasterRole(roleCode, globalRoles) || isOwnerRole(roleCode, globalRoles) || isSystemAdminRole(roleCode, globalRoles);
@@ -38,6 +43,7 @@ export function resolveRoleHome(roleCode: AppRoleCode, globalRoles: readonly str
   if (isMasterRole(roleCode, globalRoles)) return "/app/master";
   // Contador: aterriza directamente en Finanzas & Contabilidad (única área que ve).
   if (isAccountantRole(roleCode, globalRoles)) return "/app/master/finance";
+  if (isViewerRole(roleCode, globalRoles)) return "/app/master";
   if (roleCode === "BRANCH_ADMIN" || roleCode === "SALES") return "/app/branch/sales/orders";
   if (roleCode === "CASHIER") return "/app/branch/cashier/payments";
   if (roleCode === "WAREHOUSE") return "/app/branch/warehouse/dispatch";

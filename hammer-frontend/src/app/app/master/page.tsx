@@ -33,6 +33,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
+import { useSession } from "@/lib/client/session";
+import { isViewerRole } from "@/modules/rbac/role-routing";
 import { fmtDateNumeric } from "@/lib/format";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-card";
@@ -1506,6 +1508,9 @@ function BranchCard({ branch: b, pct }: { branch: BranchBlock; pct: number }) {
 type ClosureTab = "pending" | "completedToday" | "history";
 
 export default function MasterCommandCenterPage() {
+  // Perfil Consulta: solo ver. Se ocultan decisiones, acciones y administración.
+  const { session } = useSession();
+  const readOnly = Boolean(session && isViewerRole(session.roleCode, session.globalRoles));
   const [data, setData] = useState<CommandCenter | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -1623,13 +1628,18 @@ export default function MasterCommandCenterPage() {
       <TodayHero
         totals={totals}
         branches={byBranch}
-        decisions={decisionCount}
+        decisions={readOnly ? 0 : decisionCount}
         generatedAt={data.generatedAt}
         refreshing={refreshing}
         onRefresh={() => load(true)}
       />
 
+      {readOnly && (
+        <AttendanceTodayCard readOnly branches={byBranch.map((b) => ({ id: b.branchId, code: b.branchCode, name: b.branchName }))} />
+      )}
+
       {/* ══ 1. Por decidir — lo que espera a Master va primero ══ */}
+      {!readOnly && (
       <div id="por-decidir" className="scroll-mt-4 space-y-3">
         <SectionTitle title="Por decidir" count={decisionCount > 0 ? `${decisionCount} pendiente(s)` : "sin alertas"} />
       {/* ── Requiere atención — señales accionables de todo el sistema ── */}
@@ -1642,11 +1652,12 @@ export default function MasterCommandCenterPage() {
       {/* ── Asistencia de hoy: confirmar los pases sin ir a RRHH ── */}
       <AttendanceTodayCard branches={byBranch.map((b) => ({ id: b.branchId, code: b.branchCode, name: b.branchName }))} />
       </div>
+      )}
 
       {/* ══ 2. Hoy en las sucursales — datos del día ══ */}
       {/* ── Sucursales — fila horizontal con scroll, escala a N sin romper el layout ── */}
       <div>
-        <SectionTitle title="Sucursales" count={`${byBranch.length} registradas`} action={<Link href={"/app/master/branches" as Route} className="text-[12px] font-semibold text-[var(--color-master-700)] hover:underline">Administrar sucursales →</Link>} />
+        <SectionTitle title="Sucursales" count={`${byBranch.length} registradas`} action={readOnly ? undefined : <Link href={"/app/master/branches" as Route} className="text-[12px] font-semibold text-[var(--color-master-700)] hover:underline">Administrar sucursales →</Link>} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 stagger-children">
           {byBranch.map((b) => (
             <BranchCard key={b.branchId} branch={b} pct={Math.round((b.salesToday / maxSales) * 100)} />
@@ -1702,14 +1713,15 @@ export default function MasterCommandCenterPage() {
           <ClosuresTable
             rows={closureRows}
             showDifference={tab !== "pending"}
-            onConfirmOk={tab === "pending" ? confirmOk : undefined}
-            onRegisterDifference={tab === "pending" ? openDifferenceModal : undefined}
+            onConfirmOk={tab === "pending" && !readOnly ? confirmOk : undefined}
+            onRegisterDifference={tab === "pending" && !readOnly ? openDifferenceModal : undefined}
             reviewingId={reviewingId}
           />
         </div>
       </div>
 
       {/* ══ 3. Administración — plegado: se abre cuando se necesita ══ */}
+      {!readOnly && (
       <div className="space-y-2">
       {/* ── Gestión rápida — fila de accesos compactos, no tarjetas idénticas ── */}
       <div>
@@ -1790,6 +1802,7 @@ export default function MasterCommandCenterPage() {
         </div>
         </Fold>
       </div>
+      )}
 
       {/* ── Difference modal ── */}
       {differenceTarget && (

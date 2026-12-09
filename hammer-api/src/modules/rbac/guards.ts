@@ -8,9 +8,12 @@ import {
   requireEffectiveBranchCapability,
   getBranchIdsWithEffectiveCapability,
 } from "@/modules/rbac/effective-permissions";
+import { isReadOnlySession } from "@/modules/auth/read-only";
 
 export function isMaster(session: SessionPayload | null): boolean {
-  return Boolean(session && isMasterOrAbove(session.roleCode as string, session.globalRoles as unknown as string[]));
+  // Consulta (VIEWER) pasa como Master para LEER; read-only.ts le corta toda escritura
+  // y toda lectura fuera de dinero/ventas/asistencia. No entra a role-hierarchy (no asigna roles).
+  return Boolean(session && (isMasterOrAbove(session.roleCode as string, session.globalRoles as unknown as string[]) || isReadOnlySession(session)));
 }
 
 export function isOwner(session: SessionPayload | null): boolean {

@@ -17,6 +17,7 @@ const ROLE_LEVEL: Record<string, number> = {
   // Contador: rol global de baja jerarquía (solo-contabilidad). Cualquier
   // Master+ puede asignarlo/gestionarlo; el Contador no puede asignar roles.
   ACCOUNTANT:   5,
+  VIEWER:       5, // Consulta: solo ver; cualquier Master+ lo asigna y gestiona
   MASTER:       10,
   OWNER:        20,
   SYSTEM_ADMIN: 30,

@@ -145,6 +145,12 @@ const basePermissions: Record<RoleCode, PermissionKey[]> = {
     PERMISSIONS.SALES_HISTORY_VIEW,
     PERMISSIONS.MASTER_HISTORY_VIEW,
   ],
+  // Consulta: entra al shell master solo para ver (ver modules/auth/read-only.ts).
+  VIEWER: [
+    PERMISSIONS.AUTH_LOGIN,
+    PERMISSIONS.AUTH_LOGOUT,
+    PERMISSIONS.APP_MASTER_ACCESS,
+  ],
 };
 
 export function getPermissionsForRole(role: RoleCode): PermissionKey[] {

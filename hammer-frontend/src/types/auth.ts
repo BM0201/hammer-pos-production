@@ -8,7 +8,8 @@ export type RoleCode =
   | "SALES"
   | "CASHIER"
   | "WAREHOUSE"
-  | "ACCOUNTANT";
+  | "ACCOUNTANT"
+  | "VIEWER";
 
 type BranchMembership = {
   branchId: string;

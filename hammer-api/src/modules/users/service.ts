@@ -289,7 +289,7 @@ export async function listBranchesForMembershipManagement() {
 
 type NewMembership = {
   branchId: string;
-  roleCode: Exclude<RoleCode, "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT">;
+  roleCode: Exclude<RoleCode, "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT" | "VIEWER">;
 };
 
 const BRANCH_MEMBERSHIP_ROLES: readonly RoleCode[] = ["BRANCH_ADMIN", "SALES", "CASHIER", "WAREHOUSE"];
@@ -324,7 +324,8 @@ async function assertActiveNormalUserHasAccess(userId: string, tx: Prisma.Transa
     select: { id: true, isActive: true, globalRole: true },
   });
   if (!user) throw new Error("NOT_FOUND: usuario no encontrado");
-  if (!user.isActive || hasPrivilegedGlobalRole(user.globalRole)) return;
+  // Contador y Consulta son globales sin sucursal: tampoco necesitan membresía.
+  if (!user.isActive || hasPrivilegedGlobalRole(user.globalRole) || user.globalRole === "ACCOUNTANT" || user.globalRole === "VIEWER") return;
 
   const effectiveMemberships = await countEffectiveActiveMemberships(userId, tx);
   if (effectiveMemberships <= 0) {
@@ -388,7 +389,7 @@ export async function createUser(
     fullName: string;
     password?: string; // ignorado — se genera contraseña temporal única
     isActive?: boolean;
-    globalRole?: "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT";
+    globalRole?: "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT" | "VIEWER";
     memberships: NewMembership[];
   },
   actorUserId?: string,
@@ -467,7 +468,7 @@ export async function updateUser(
     fullName?: string;
     password?: string;
     isActive?: boolean;
-    globalRole?: "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT" | null;
+    globalRole?: "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT" | "VIEWER" | null;
   },
 ): Promise<{ tempPassword?: string }> {
   let tempPassword: string | undefined;
@@ -563,7 +564,7 @@ export async function updateUser(
 export async function upsertMembership(input: {
   userId: string;
   branchId: string;
-  roleCode: Exclude<RoleCode, "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT">;
+  roleCode: Exclude<RoleCode, "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT" | "VIEWER">;
   isActive?: boolean;
 }) {
   const result = await prisma.$transaction(async (tx) => {
@@ -599,7 +600,7 @@ export async function upsertMembership(input: {
 export async function updateMembership(
   userId: string,
   membershipId: string,
-  input: { roleCode?: Exclude<RoleCode, "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT">; isActive?: boolean },
+  input: { roleCode?: Exclude<RoleCode, "MASTER" | "OWNER" | "SYSTEM_ADMIN" | "ACCOUNTANT" | "VIEWER">; isActive?: boolean },
 ) {
   const result = await prisma.$transaction(async (tx) => {
   await assertAssignableUser(userId, tx);

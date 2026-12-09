@@ -2130,6 +2130,7 @@ const ROLE_CODE_LABELS: Record<RoleCode, string> = {
   CASHIER: "Cajero",
   WAREHOUSE: "Despacho / Bodega",
   ACCOUNTANT: "Contador",
+  VIEWER: "Consulta",
 };
 
 export type BranchPerson = { id: string; fullName: string; roleLabel: string };

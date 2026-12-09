@@ -333,6 +333,15 @@ const ROLE_CAPABILITIES: Record<RoleCode, Capability[]> = {
     CAPABILITIES.SALES_HISTORY_VIEW,
     CAPABILITIES.MASTER_HISTORY_VIEW,
   ],
+  // CONSULTA (VIEWER) — solo ver dinero, ventas y asistencia. Nada de *_MANAGE/*_EDIT:
+  // así los botones que dependen de capacidades quedan ocultos. El servidor igual bloquea.
+  VIEWER: [
+    CAPABILITIES.MASTER_DASHBOARD_VIEW,
+    CAPABILITIES.MASTER_SALES_VIEW,
+    CAPABILITIES.FINANCE_VIEW,
+    CAPABILITIES.CASH_MOVEMENT_VIEW,
+    CAPABILITIES.OPERATING_EXPENSE_VIEW,
+  ],
 };
 
 export function can(roleCode: RoleCode, capability: Capability): boolean {
@@ -347,6 +356,7 @@ export function canInBranch(session: CapabilitySession, branchId: string, capabi
   if (session.globalRoles.includes("OWNER")) return can("OWNER", capability);
   if (session.globalRoles.includes("MASTER")) return can("MASTER", capability);
   if (session.globalRoles.includes("ACCOUNTANT")) return can("ACCOUNTANT", capability);
+  if (session.globalRoles.includes("VIEWER")) return can("VIEWER", capability);
 
   return session.branchMemberships
     .filter((membership) => membership.branchId === branchId)
@@ -359,6 +369,7 @@ export function canInAnyAssignedBranch(session: CapabilitySession, capability: C
   if (session.globalRoles.includes("OWNER")) return can("OWNER", capability);
   if (session.globalRoles.includes("MASTER")) return can("MASTER", capability);
   if (session.globalRoles.includes("ACCOUNTANT")) return can("ACCOUNTANT", capability);
+  if (session.globalRoles.includes("VIEWER")) return can("VIEWER", capability);
 
   return session.branchMemberships.some((membership) => can(membership.roleCode, capability));
 }

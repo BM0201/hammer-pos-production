@@ -20,6 +20,7 @@ import {
   Table2,
   LayoutList,
   ShieldCheck,
+  Eye,
 } from "lucide-react";
 import { apiFetch } from "@/lib/client/api";
 import { fmtDate } from "@/lib/format";
@@ -59,7 +60,7 @@ export type UserRow = {
   email: string;
   fullName: string;
   isActive: boolean;
-  globalRole: "MASTER" | "ACCOUNTANT" | null;
+  globalRole: "MASTER" | "ACCOUNTANT" | "VIEWER" | null;
   mustChangePassword?: boolean;
   createdAt: string;
   userBranchRoles: MembershipRow[];
@@ -473,7 +474,7 @@ export function UsersAdmin() {
       toast.error("El nombre completo es obligatorio.");
       return;
     }
-    const isGlobalRoleSel = createForm.globalRole === "MASTER" || createForm.globalRole === "ACCOUNTANT";
+    const isGlobalRoleSel = createForm.globalRole === "MASTER" || createForm.globalRole === "ACCOUNTANT" || createForm.globalRole === "VIEWER";
     if (!isGlobalRoleSel && !createForm.branchId) {
       toast.error("Selecciona una sucursal para el rol operativo del usuario.");
       return;
@@ -647,7 +648,7 @@ export function UsersAdmin() {
     }
   }
 
-  async function handleSetGlobalRole(user: UserRow, globalRole: "MASTER" | "ACCOUNTANT" | null) {
+  async function handleSetGlobalRole(user: UserRow, globalRole: "MASTER" | "ACCOUNTANT" | "VIEWER" | null) {
     setSavingGlobalRole(true);
     try {
       const response = await apiFetch(`/api/master/users/${user.id}`, {
@@ -1284,6 +1285,10 @@ export function UsersAdmin() {
                     <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accountant-100)] px-2 py-0.5 text-[0.625rem] font-bold text-[var(--color-accountant-700)]">
                       <ShieldCheck className="h-3 w-3" /> CONTADOR
                     </span>
+                  ) : selectedUser.globalRole === "VIEWER" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accountant-100)] px-2 py-0.5 text-[0.625rem] font-bold text-[var(--color-accountant-700)]">
+                      <Eye className="h-3 w-3" /> CONSULTA (solo ver)
+                    </span>
                   ) : (
                     <span className="text-[var(--color-text-muted)]">Sin rol global</span>
                   )}
@@ -1307,7 +1312,7 @@ export function UsersAdmin() {
                         Cancelar
                       </Button>
                     </div>
-                  ) : selectedUser.globalRole === "MASTER" || selectedUser.globalRole === "ACCOUNTANT" ? (
+                  ) : selectedUser.globalRole ? (
                     <Button variant="secondary" size="sm" onClick={() => setConfirmGlobalRoleChange("demote")}>
                       Quitar rol global
                     </Button>
@@ -1324,12 +1329,17 @@ export function UsersAdmin() {
                 <p className="hm-section-rule">Membresías por sucursal</p>
               {/* Membership assignment — oculto para CONTADOR (rol global de solo
                   contabilidad que abarca todas las sucursales; no requiere membresía). */}
-              {selectedUser.globalRole === "ACCOUNTANT" ? (
+              {selectedUser.globalRole === "ACCOUNTANT" || selectedUser.globalRole === "VIEWER" ? (
                 <div className="rounded-xl border border-[var(--color-accountant-200)] bg-[var(--color-accountant-50)] p-3 text-sm text-[var(--color-accountant-700)] flex items-start gap-2">
                   <Info className="h-4 w-4 flex-shrink-0 mt-0.5" />
                   <p>
-                    <strong>CONTADOR</strong> es un rol global de solo contabilidad: ve las finanzas de
-                    <strong> todas las sucursales</strong>. No requiere ni admite membresías de sucursal.
+                    {selectedUser.globalRole === "VIEWER" ? (
+                      <><strong>CONSULTA</strong> solo ve dinero, ventas y quién está presente en
+                      <strong> todas las sucursales</strong>, sin poder cambiar nada.</>
+                    ) : (
+                      <><strong>CONTADOR</strong> es un rol global de solo contabilidad: ve las finanzas de
+                      <strong> todas las sucursales</strong>.</>
+                    )}{" "}No requiere ni admite membresías de sucursal.
                   </p>
                 </div>
               ) : (
@@ -1371,7 +1381,7 @@ export function UsersAdmin() {
               )}
 
               {/* Memberships table — oculta para CONTADOR (no tiene membresías). */}
-              {selectedUser.globalRole !== "ACCOUNTANT" && (
+              {selectedUser.globalRole !== "ACCOUNTANT" && selectedUser.globalRole !== "VIEWER" && (
               <div className="overflow-x-auto rounded-lg border border-[var(--color-border)]">
                   <table className="hm-sheet-table w-full">
                     <thead>

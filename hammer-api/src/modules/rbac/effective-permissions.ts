@@ -22,7 +22,8 @@ import type { SessionPayload, BranchMembership } from "@/types/auth";
 import { can, type Capability } from "@/modules/rbac/policies";
 
 /** Global roles that bypass BranchRoleConfig checks */
-const GLOBAL_ROLES: ReadonlySet<string> = new Set(["SYSTEM_ADMIN", "OWNER", "MASTER"]);
+// VIEWER (Consulta) lee como global; sus escrituras las corta read-only.ts.
+const GLOBAL_ROLES: ReadonlySet<string> = new Set(["SYSTEM_ADMIN", "OWNER", "MASTER", "VIEWER"]);
 
 /** Branch-scoped roles that can be governed by BranchRoleConfig */
 const BRANCH_SCOPED_ROLES: ReadonlySet<string> = new Set(["BRANCH_ADMIN", "SALES", "CASHIER", "WAREHOUSE"]);

@@ -15,7 +15,8 @@
 
 /** Module-level CSRF token cache (client-side only). */
 let _csrfTokenCache: string | null = null;
-const PUBLIC_MUTATION_PATHS = new Set(["/api/auth/login"]);
+// mfa: segundo paso del login, todavía sin sesión → /api/auth/csrf daría 401.
+const PUBLIC_MUTATION_PATHS = new Set(["/api/auth/login", "/api/auth/mfa"]);
 
 /**
  * Fetch a fresh CSRF token from the server.

@@ -25,6 +25,8 @@ enum RoleCode {
   CASHIER
   WAREHOUSE
   ACCOUNTANT
+  /// Consulta: ve dinero, ventas y asistencia; no cambia nada (src/modules/auth/read-only.ts).
+  VIEWER
 }
 
 enum CashSessionStatus {

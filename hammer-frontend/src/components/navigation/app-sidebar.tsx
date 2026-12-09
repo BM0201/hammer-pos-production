@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { usePathname } from "next/navigation";
 import { canInAnyAssignedBranch, canInBranch, CAPABILITIES } from "@/modules/rbac/policies";
-import { isMasterRole, isMasterOrAbove, isOwnerRole, isSystemAdminRole, isAccountantRole, resolveRoleHome } from "@/modules/rbac/role-routing";
+import { isMasterRole, isMasterOrAbove, isOwnerRole, isSystemAdminRole, isAccountantRole, isViewerRole, resolveRoleHome } from "@/modules/rbac/role-routing";
 import { getRoleColor } from "@/lib/role-colors";
 import { getEffectiveCapabilitySet, hasEffectiveCapability } from "@/lib/navigation/visible-modules";
 import type { SessionPayload } from "@/types/auth";
@@ -233,6 +233,23 @@ function buildNavSections(
         title: "CONTABILIDAD",
         items: [
           { href: "/app/master/finance", label: "Finanzas & Contabilidad", icon: Landmark },
+        ],
+      },
+    ]);
+  }
+
+  /* ── Consulta (VIEWER): solo ver dinero, ventas y quién está presente. Lista
+     explícita por la misma razón que el Contador; el servidor (read-only.ts)
+     rechaza cualquier otra pantalla y cualquier cambio. ── */
+  if (isViewerRole(roleCode as string, globalRoles as unknown as string[])) {
+    return visibleSections([
+      {
+        title: "CONSULTA",
+        items: [
+          { href: "/app/master", label: "Centro de Comando", icon: Globe },
+          { href: "/app/master/sales/orders", label: "Ventas", icon: ShoppingCart },
+          { href: "/app/master/finance", label: "Finanzas", icon: Landmark },
+          { href: "/app/master/treasury", label: "Tesorería", icon: PiggyBank },
         ],
       },
     ]);

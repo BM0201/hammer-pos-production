@@ -9,7 +9,8 @@ import { AppSidebar } from "@/components/navigation/app-sidebar";
 import { RoleBadge } from "@/components/ui/role-badge";
 import { AppFooter } from "@/components/layout/app-footer";
 import { BranchSelector } from "@/components/branch-selector";
-import { ChevronLeft, LogOut } from "lucide-react";
+import { ChevronLeft, Eye, LogOut } from "lucide-react";
+import { isViewerRole } from "@/modules/rbac/role-routing";
 import { Button } from "@/components/ui/button";
 import { applyUserTheme } from "@/components/ui/theme-toggle";
 import { apiFetch } from "@/lib/client/api";
@@ -234,6 +235,15 @@ export function AppShellRouter({
         </header>
 
         <main className="flex-1 p-5 lg:p-8 animate-fade-in-up">
+          {isViewerRole(session.roleCode, session.globalRoles) && (
+            <p
+              role="status"
+              className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--color-accountant-200)] bg-[var(--color-accountant-50)] px-3 py-2 text-[12.5px] font-medium text-[var(--color-accountant-700)]"
+            >
+              <Eye className="h-4 w-4 flex-shrink-0" aria-hidden />
+              Modo consulta: puedes ver dinero, ventas y quién vino; no puedes cambiar nada.
+            </p>
+          )}
           {children}
         </main>
 

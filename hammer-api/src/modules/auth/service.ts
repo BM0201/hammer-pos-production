@@ -109,6 +109,8 @@ export async function authenticate(
     // membresías de sucursal, por lo que su roleCode viene del rol global.
     : user.globalRole === "ACCOUNTANT"
     ? "ACCOUNTANT"
+    : user.globalRole === "VIEWER"
+    ? "VIEWER"
     : branchMemberships[0]?.roleCode;
 
   if (!derivedRole) {
@@ -310,6 +312,8 @@ export async function createSessionAfterMfa(
       // CONTADOR: rol global de solo-contabilidad, sin membresías de sucursal.
       : user.globalRole === "ACCOUNTANT"
       ? "ACCOUNTANT"
+      : user.globalRole === "VIEWER"
+      ? "VIEWER"
       : branchMemberships[0]?.roleCode;
 
   if (!roleCode) return null;

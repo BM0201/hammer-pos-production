@@ -38,6 +38,8 @@ export function resolveRoleHome(roleCode: AppRoleCode, globalRoles: readonly str
   if (isMasterRole(roleCode, globalRoles)) return "/app/master";
   // Contador: aterriza directamente en Finanzas & Contabilidad (única área que ve).
   if (isAccountantRole(roleCode, globalRoles)) return "/app/master/finance";
+  // Consulta: ve el Centro de operaciones (dinero, ventas, asistencia).
+  if (roleCode === "VIEWER" || globalRoles.includes("VIEWER")) return "/app/master";
   if (roleCode === "BRANCH_ADMIN" || roleCode === "SALES") return "/app/branch/sales/orders";
   if (roleCode === "CASHIER") return "/app/branch/cashier/payments";
   if (roleCode === "WAREHOUSE") return "/app/branch/warehouse/dispatch";

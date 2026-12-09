@@ -42,6 +42,8 @@ type TodayRollCall = {
   presentCount: number | null;
   absentCount: number | null;
   roster: Array<{ id: string; fullName: string; position: string }>;
+  /** faltas del día: quien no aparece aquí vino */
+  marks?: Array<{ employeeId: string; kind: string }>;
 };
 
 const attended = (s: Status) => s === "PRESENT" || s === "PRESENT_LATE";
@@ -61,7 +63,8 @@ async function errorOf(r: Response, fallback: string): Promise<string> {
   return raw?.error?.message ?? fallback;
 }
 
-export function AttendanceTodayCard({ branches }: { branches: Branch[] }) {
+/** readOnly (perfil Consulta): solo muestra quién vino, sin confirmar ni marcar. */
+export function AttendanceTodayCard({ branches, readOnly = false }: { branches: Branch[]; readOnly?: boolean }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   // Presente/Ausente que el Master cambió, por fila y empleado.
   const [choices, setChoices] = useState<Record<string, Record<string, Status>>>({});
@@ -99,7 +102,11 @@ export function AttendanceTodayCard({ branches }: { branches: Branch[] }) {
             people: rc.roster.map((e) => ({ ...e, status: "PRESENT", arrivalAt: null })),
           });
         } else {
-          next.push({ key: `done-${b.id}`, branch: b, date: today, kind: "done", people: [], presentCount: rc.presentCount, absentCount: rc.absentCount });
+          const absent = new Set((rc.marks ?? []).map((m) => m.employeeId));
+          next.push({
+            key: `done-${b.id}`, branch: b, date: today, kind: "done", presentCount: rc.presentCount, absentCount: rc.absentCount,
+            people: rc.roster.map((e) => ({ ...e, status: absent.has(e.id) ? "UNJUSTIFIED" : "PRESENT", arrivalAt: null })),
+          });
         }
       }
       // Lo que falta primero; lo de días anteriores antes que hoy.
@@ -165,6 +172,42 @@ export function AttendanceTodayCard({ branches }: { branches: Branch[] }) {
   const open = rows.filter((r) => r.kind !== "done");
   const done = rows.filter((r) => r.kind === "done");
   const accent = open.length > 0 ? "var(--color-warning-600)" : "var(--color-success-600)";
+
+  if (readOnly) {
+    return (
+      <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-3">
+        <p className="flex items-center gap-2 text-[12px] font-semibold" style={{ color: "var(--color-text)" }}>
+          <ClipboardCheck className="h-4 w-4" style={{ color: "var(--color-text-muted)" }} /> Quién vino hoy
+        </p>
+        {rows.filter((r) => r.date === today).map((row) => (
+          <div key={row.key} className="mt-2.5">
+            <p className="text-[12.5px] font-semibold" style={{ color: "var(--color-text)" }}>
+              {row.branch.code} — {row.branch.name}
+              {row.kind === "pending" && <span className="ml-1.5 text-[11px] font-normal" style={{ color: "var(--color-text-muted)" }}>· falta que el Master confirme</span>}
+            </p>
+            {row.kind === "missing" ? (
+              <p className="text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>Todavía no pasan lista.</p>
+            ) : (
+              <ul className="mt-1 flex flex-wrap gap-1.5">
+                {row.people.map((p) => {
+                  const here = attended(p.status);
+                  return (
+                    <li
+                      key={p.id}
+                      className="rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium"
+                      style={{ color: here ? "var(--color-success-700)" : "var(--color-danger-700)", borderColor: here ? "var(--color-success-200)" : "var(--color-danger-200)" }}
+                    >
+                      {p.fullName} · {here ? "presente" : "ausente"}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div
