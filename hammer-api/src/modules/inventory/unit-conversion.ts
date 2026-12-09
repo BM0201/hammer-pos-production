@@ -83,7 +83,8 @@ export function formatPackageLooseStock(input: {
   const loose = new Prisma.Decimal(input.looseUnitQuantity);
   const factor = new Prisma.Decimal(input.conversionFactor);
   const reserve = new Prisma.Decimal(input.minimumClosedPackageReserve ?? DEFAULT_MINIMUM_CLOSED_PACKAGE_RESERVE);
-  const autoOpenablePackages = Prisma.Decimal.max(0, closed.sub(reserve));
+  // La reserva aparta paquetes para vender SUELTOS (no se venden enteros): abrir para sueltos no la respeta.
+  const autoOpenablePackages = closed;
   const autoOpenableUnitsTotal = autoOpenablePackages.mul(factor);
   const equivalentBaseQuantity = closed.mul(factor).add(loose);
   return {

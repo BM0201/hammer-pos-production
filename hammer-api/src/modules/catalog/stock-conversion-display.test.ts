@@ -66,23 +66,23 @@ function balanceRow() {
 test("Caja/Unidad/Libra: Unidad (canonico, factor 1) muestra el total suelto+abrible tal cual", () => {
   const conversion = conversionFor({ productId: "prod-unidad", saleUnit: "UNIDAD", conversionFactor: 1, isCanonical: true, isPackagePresentation: false });
   const mapped = mapSingleProductWithBranchInventory(baseProduct("prod-unidad"), BRANCH_ID, conversion, balanceRow());
-  // autoOpenable = (2 - 1 reserva) * 500 = 500 → total suelto = 850 + 500 = 1350
-  assert.equal(mapped.availableSaleStock, 1350);
+  // La reserva es para vender sueltos: se pueden abrir las 2 cajas → 850 + 2 × 500 = 1850
+  assert.equal(mapped.availableSaleStock, 1850);
 });
 
 test("Caja/Unidad/Libra: Libra (factor 100, no canonico) debe convertir a SU propia escala, no mostrar el crudo en Unidades", () => {
   const conversion = conversionFor({ productId: "prod-libra", saleUnit: "LIBRA", conversionFactor: 100, isCanonical: false, isPackagePresentation: false });
   const mapped = mapSingleProductWithBranchInventory(baseProduct("prod-libra"), BRANCH_ID, conversion, balanceRow());
-  // Mismo total suelto en base (1350 unidades) / 100 unidades por libra = 13.5 libras.
-  // Antes del fix esto devolvía 1350 (igual que Unidad) — el bug reportado.
-  assert.equal(mapped.availableSaleStock, 13.5);
-  assert.notEqual(mapped.availableSaleStock, 1350);
+  // Mismo total suelto en base (1850 unidades) / 100 unidades por libra = 18.5 libras.
+  // Antes del fix esto devolvía el crudo en Unidades — el bug reportado.
+  assert.equal(mapped.availableSaleStock, 18.5);
+  assert.notEqual(mapped.availableSaleStock, 1850);
 });
 
-test("Caja/Unidad/Libra: Caja (empaque cerrado) sigue mostrando el conteo de cajas, sin conversion", () => {
+test("Caja/Unidad/Libra: Caja (empaque cerrado) muestra las cajas que se venden enteras: 2 menos 1 de reserva para sueltos", () => {
   const conversion = conversionFor({ productId: "prod-caja", saleUnit: "CAJA", conversionFactor: 500, isCanonical: false, isPackagePresentation: true });
   const mapped = mapSingleProductWithBranchInventory(baseProduct("prod-caja"), BRANCH_ID, conversion, balanceRow());
-  assert.equal(mapped.availableSaleStock, 2);
+  assert.equal(mapped.availableSaleStock, 1);
 });
 
 /* ── prompt-costos-precios-sucursal.md B3/B5 — vía mapSingleProductWithBranchInventory,

@@ -437,17 +437,19 @@ export async function getSaleStockAvailabilityBatchTx(
     const equivalent = closed.mul(factor).add(loose);
 
     if (conversion.isPackagePresentation) {
+      // La reserva aparta paquetes cerrados para vender sueltos: esos no se venden enteros.
+      const sellableClosed = Prisma.Decimal.max(0, closed.sub(reserve));
       result.set(productId, {
-        ok: closed.gte(requestedQty),
+        ok: sellableClosed.gte(requestedQty),
         branchId: input.branchId,
         productId,
         inventoryProductId,
         requestedQuantity: requestedQty,
         requestedBaseQuantity: requestedQty.mul(factor),
         availableBaseQuantity: equivalent,
-        availableSaleQuantity: closed,
+        availableSaleQuantity: sellableClosed,
         stockMode: "PACKAGE",
-        reason: closed.gte(requestedQty) ? undefined : "INSUFFICIENT_CLOSED_PACKAGE_STOCK",
+        reason: sellableClosed.gte(requestedQty) ? undefined : "INSUFFICIENT_CLOSED_PACKAGE_STOCK",
         details: {
           closedPackageQuantity: closed,
           looseUnitQuantity: loose,
@@ -469,7 +471,7 @@ export async function getSaleStockAvailabilityBatchTx(
     // sin convertir rechazaba ventas con stock de sobra, o aceptaba ventas
     // sin stock suficiente, según los números. Se compara todo en base.
     const requestedBaseQuantity = convertSaleQtyToBaseQty({ quantity: requestedQty, conversionFactor: conversion.conversionFactor });
-    const openablePackages = Prisma.Decimal.max(0, closed.sub(reserve));
+    const openablePackages = closed; // la reserva es para sueltos: abrir siempre se puede
     const openableUnits = conversion.autoOpenForUnitSale ? openablePackages.mul(factor) : new Prisma.Decimal(0);
     const availableLooseForSaleBase = loose.add(openableUnits);
     const availableLooseForSale = convertBaseQtyToSaleQty({ baseQuantity: availableLooseForSaleBase, conversionFactor: conversion.conversionFactor });
@@ -748,16 +750,16 @@ export async function createInventoryMovementTx(
   // Generaliza la lógica que antes vivía solo en consumeSharedStockForSaleTx.
   const autoOpenMovements: Prisma.InventoryMovementGetPayload<{}>[] = [];
   if (tracksPackages && resolved.conversion && composition.kind === "BASE_AUTO" && !inbound) {
-    const reserve = new Prisma.Decimal(resolved.conversion.minimumClosedPackageReserve ?? DEFAULT_MINIMUM_CLOSED_PACKAGE_RESERVE);
     const deficit = baseMovementQty.sub(balance.looseUnitQuantity);
     if (deficit.gt(0)) {
-      const maxOpenablePackages = Prisma.Decimal.max(0, balance.closedPackageQuantity.sub(reserve));
+      // La reserva aparta paquetes PARA sueltos: abrir para una venta suelta siempre se puede.
+      const maxOpenablePackages = balance.closedPackageQuantity;
       const packagesToOpen = new Prisma.Decimal(Math.ceil(Number(deficit.div(packageFactor))));
 
       if (!resolved.conversion.autoOpenForUnitSale || packagesToOpen.gt(maxOpenablePackages)) {
         throw new InventoryStockError(
           "INSUFFICIENT_LOOSE_AND_RESERVED_PACKAGE_STOCK",
-          "No hay suficientes unidades sueltas y no se puede abrir el ultimo kilo/caja cerrado.",
+          "No hay suficientes unidades sueltas ni paquetes cerrados para abrir.",
         );
       }
 
@@ -935,6 +937,13 @@ export async function createInventoryMovementTx(
       } else {
         if (closedPackageBefore.lt(movementQty)) {
           throw new Error("INSUFFICIENT_CLOSED_PACKAGE_STOCK");
+        }
+        // Venta de paquetes enteros: la reserva queda para vender sueltos (traslados y ajustes sí pueden mover todo).
+        if (input.movementType === "SALE_OUT") {
+          const reserve = new Prisma.Decimal(resolved.conversion.minimumClosedPackageReserve ?? DEFAULT_MINIMUM_CLOSED_PACKAGE_RESERVE);
+          if (closedPackageBefore.sub(reserve).lt(movementQty)) {
+            throw new InventoryStockError("INSUFFICIENT_LOOSE_AND_RESERVED_PACKAGE_STOCK", `Quedan ${closedPackageBefore.toString()} ${resolved.conversion.packageUnit ?? "paquete"}(s) cerrado(s) y ${reserve.toString()} se guarda para vender suelto.`);
+          }
         }
         closedPackageAfter = closedPackageAfter.sub(movementQty);
         effectiveMovementType = input.movementType === "SALE_OUT" ? "PACKAGE_SALE_OUT" : input.movementType;
@@ -1217,7 +1226,7 @@ export async function consumeSharedStockForSaleTx(
   // duplica la lógica de apertura automática de paquetes — la absorbe
   // createInventoryMovementTx vía composition: BASE_AUTO (abre cajas
   // cerradas dentro de la MISMA transacción si faltan sueltas, respetando
-  // la reserva mínima y autoOpenForUnitSale; sin cambio para no-tracksPackages
+  // autoOpenForUnitSale (la reserva es para sueltos: no limita abrir); sin cambio para no-tracksPackages
   // ni para venta directa de la presentación cerrada, que ya funcionaban
   // correctamente por inferencia).
   const result = await createInventoryMovementTx(tx, {

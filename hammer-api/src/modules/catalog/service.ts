@@ -328,14 +328,12 @@ export function mapSingleProductWithBranchInventory<TProduct extends CatalogProd
   // bulto", la Libra se veía con la misma cantidad que la Unidad.
   const packageAvailableSaleStock = conversion?.tracksPackages && balance
     ? conversion.isPackagePresentation
-      ? balance.closedPackageQuantity.toNumber()
+      // La reserva aparta paquetes para vender sueltos: no se ofrecen enteros.
+      ? Prisma.Decimal.max(0, balance.closedPackageQuantity.sub(conversion.minimumClosedPackageReserve)).toNumber()
       : convertBaseQtyToSaleQty({
           baseQuantity: balance.looseUnitQuantity.add(
             conversion.autoOpenForUnitSale
-              ? Prisma.Decimal.max(
-                  0,
-                  balance.closedPackageQuantity.sub(conversion.minimumClosedPackageReserve),
-                ).mul(conversion.conversionFactorToBase ?? conversion.conversionFactor)
+              ? balance.closedPackageQuantity.mul(conversion.conversionFactorToBase ?? conversion.conversionFactor)
               : 0,
           ),
           conversionFactor: conversion.conversionFactor,

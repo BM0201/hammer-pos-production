@@ -908,7 +908,7 @@ export async function listStockGroups() {
                 const balance = balanceByBranchProduct.get(`${branch.id}:${canonical.productId}`);
                 const closed = new Prisma.Decimal(balance?.closedPackageQuantity ?? 0);
                 const loose = new Prisma.Decimal(balance?.looseUnitQuantity ?? 0);
-                const autoOpenablePackages = Prisma.Decimal.max(0, closed.sub(reserve));
+                const autoOpenablePackages = closed; // la reserva es para sueltos: no limita abrir
                 const autoOpenableUnitsTotal = autoOpenablePackages.mul(factor);
                 const equivalentBaseQuantity = closed.mul(factor).add(loose);
                 return {

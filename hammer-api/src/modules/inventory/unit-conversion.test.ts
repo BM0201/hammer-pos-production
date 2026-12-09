@@ -204,7 +204,7 @@ describe("nail KILO/UNIDAD conversion (factor 216)", () => {
 });
 
 describe("package/loose shared stock availability", () => {
-  it("shows auto-openable units while preserving one closed package", () => {
+  it("the reserve is for loose sales: every closed package can be opened", () => {
     const stock = formatPackageLooseStock({
       closedPackageQuantity: 6,
       looseUnitQuantity: 0,
@@ -217,14 +217,14 @@ describe("package/loose shared stock availability", () => {
 
     assert.equal(stock.closedPackageQuantity, 6);
     assert.equal(stock.looseUnitQuantity, 0);
-    assert.equal(stock.autoOpenablePackages, 5);
-    assert.equal(stock.autoOpenableUnitsTotal, 1080);
+    assert.equal(stock.autoOpenablePackages, 6);
+    assert.equal(stock.autoOpenableUnitsTotal, 1296);
     assert.equal(stock.equivalentBaseQuantity, 1296);
     assert.equal(stock.minimumClosedPackageReserve, 1);
     assert.equal(stock.autoOpenForUnitSale, true);
   });
 
-  it("does not expose auto-openable stock when only the closed reserve remains", () => {
+  it("with only the reserved package left, loose units can still be sold (Managua clavo 2026-12-09)", () => {
     const stock = formatPackageLooseStock({
       closedPackageQuantity: 1,
       looseUnitQuantity: 0,
@@ -235,8 +235,8 @@ describe("package/loose shared stock availability", () => {
       autoOpenForUnitSale: true,
     });
 
-    assert.equal(stock.autoOpenablePackages, 0);
-    assert.equal(stock.autoOpenableUnitsTotal, 0);
+    assert.equal(stock.autoOpenablePackages, 1);
+    assert.equal(stock.autoOpenableUnitsTotal, 216);
     assert.equal(stock.equivalentBaseQuantity, 216);
   });
 });

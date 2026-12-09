@@ -276,25 +276,50 @@ test("Test 4 — Ajuste de salida de 20 lb con 5 sueltas y 3 cajas: recompone (a
   assert.equal(balance.quantityOnHand.toNumber(), balance.closedPackageQuantity.mul(25).add(balance.looseUnitQuantity).toNumber());
 });
 
-test("BASE_AUTO respeta la reserva mínima: si abrir dejaría menos de la reserva, lanza el error (no auto-abre igual)", async () => {
-  // Solo 1 caja en stock, reserva mínima = 1 → no se puede abrir ninguna sin
-  // violar la reserva, aunque falten sueltas.
+// Decisión del dueño (2026-12-09): la reserva aparta cajas PARA vender sueltos. Caso real: Managua con
+// 1 kilo de clavo cerrado y 0 sueltos no dejaba vender ni buscar el clavo por unidad.
+test("Reserva para sueltos: con 1 caja cerrada y reserva 1, la venta suelta SÍ abre la caja", async () => {
+  const { tx, getBalance } = createFusionFakeTx({
+    ...BASE_CONFIG,
+    initialCanonicalBalance: { quantityOnHand: 1 * 25 + 2, closedPackageQuantity: 1, looseUnitQuantity: 2, weightedAverageCost: 10 },
+  });
+  await createInventoryMovementTx(tx, {
+    actorUserId: "user-1", branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.canonicalProductId,
+    movementType: "SALE_OUT", quantity: 10, unitCost: 10, referenceType: "SALE", referenceId: "sale-2", composition: { kind: "BASE_AUTO" },
+  });
+  assert.equal(getBalance().closedPackageQuantity.toNumber(), 0);
+  assert.equal(getBalance().looseUnitQuantity.toNumber(), 17, "2 + 25 abiertas − 10 vendidas");
+});
+
+test("Reserva para sueltos: la última caja NO se vende entera; un traslado sí puede moverla", async () => {
+  const world = { ...BASE_CONFIG, initialCanonicalBalance: { quantityOnHand: 25, closedPackageQuantity: 1, looseUnitQuantity: 0, weightedAverageCost: 10 } };
+  const sale = createFusionFakeTx(world);
+  await assert.rejects(
+    () => createInventoryMovementTx(sale.tx, {
+      actorUserId: "user-1", branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.packageProductId!,
+      movementType: "SALE_OUT", quantity: 1, unitCost: 250, referenceType: "SALE", referenceId: "sale-3", composition: { kind: "PACKAGES" },
+    }),
+    (error: unknown) => (error as { code?: string }).code === "INSUFFICIENT_LOOSE_AND_RESERVED_PACKAGE_STOCK",
+  );
+  assert.equal(sale.getBalance().closedPackageQuantity.toNumber(), 1);
+
+  const move = createFusionFakeTx(world);
+  await createInventoryMovementTx(move.tx, {
+    actorUserId: "user-1", branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.packageProductId!,
+    movementType: "TRANSFER_OUT", quantity: 1, unitCost: 250, referenceType: "TRANSFER", referenceId: "tr-1", composition: { kind: "PACKAGES" },
+  });
+  assert.equal(move.getBalance().closedPackageQuantity.toNumber(), 0);
+});
+
+test("Sin cajas suficientes ni abriéndolas todas, la venta suelta se rechaza", async () => {
   const { tx } = createFusionFakeTx({
     ...BASE_CONFIG,
     initialCanonicalBalance: { quantityOnHand: 1 * 25 + 2, closedPackageQuantity: 1, looseUnitQuantity: 2, weightedAverageCost: 10 },
   });
-
   await assert.rejects(
     () => createInventoryMovementTx(tx, {
-      actorUserId: "user-1",
-      branchId: BASE_CONFIG.branchId,
-      productId: BASE_CONFIG.canonicalProductId,
-      movementType: "SALE_OUT",
-      quantity: 10,
-      unitCost: 10,
-      referenceType: "SALE",
-      referenceId: "sale-2",
-      composition: { kind: "BASE_AUTO" },
+      actorUserId: "user-1", branchId: BASE_CONFIG.branchId, productId: BASE_CONFIG.canonicalProductId,
+      movementType: "SALE_OUT", quantity: 30, unitCost: 10, referenceType: "SALE", referenceId: "sale-4", composition: { kind: "BASE_AUTO" },
     }),
     (error: unknown) => (error as { code?: string }).code === "INSUFFICIENT_LOOSE_AND_RESERVED_PACKAGE_STOCK",
   );
