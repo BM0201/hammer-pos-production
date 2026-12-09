@@ -300,6 +300,8 @@ export function Product360({ productId }: { productId: string }) {
   const scopeBranchId = scope.mode === "branch" ? scope.branchId : null;
   const scopeCode = scope.mode === "branch" ? scope.branchCode : null;
   const scopeBalance = scopeBranchId ? product.inventoryBalances.find((b) => b.branch.id === scopeBranchId) : undefined;
+  // Presentación de una fusión (metro, kilo, quintal): muestra la existencia de la base; su valor ya se cuenta allá.
+  const sharedFromGroup = product.stockConversion && !product.stockConversion.isCanonical ? product.stockConversion.stockGroupName : null;
   const stockInScope = scopeBranchId ? Number(scopeBalance?.quantityOnHand ?? 0) : totalStock;
   const valueInScope = scopeBranchId ? (scopeBalance ? branchValueOf(scopeBalance) : 0) : totalValue;
   const pricingRow = scopeBranchId ? pricing?.branches.find((r) => r.branchId === scopeBranchId) ?? null : null;
@@ -386,7 +388,7 @@ export function Product360({ productId }: { productId: string }) {
           tone={marginTone(marginInScope)}
           sub={marginInScope !== null && marginInScope < 20 ? "bajo el 20%" : ""}
         />
-        <Stat label={`Valor en ${where}`} value={money(valueInScope)} sub="a costo" />
+        <Stat label={`Valor en ${where}`} value={money(valueInScope)} sub={sharedFromGroup ? `ya contado en ${sharedFromGroup}` : "a costo"} />
       </div>
 
       {/* ── Pestañas: 6 (historiales dentro de Precios; Brain + Auditoría = Actividad) ── */}

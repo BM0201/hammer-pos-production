@@ -8,6 +8,7 @@ import { getPricingConfig, updatePricingConfig } from "./pricing-config";
 import { TIMBER_PLACEHOLDER_PRICE_FLOOR, WOOD_CATEGORY_WHERE } from "./catalog-link";
 import { parseWoodDimensions } from "@/modules/catalog/sku-generator";
 import { getEffectiveProductPricingBatch } from "@/modules/catalog/effective-pricing";
+import { refreshProductStateTx } from "@/modules/catalog-inventory/product-state-service";
 import { branchProductScopeFilter, excludeDerivedStockGroupMembers } from "@/modules/catalog/service";
 
 /* ══════════════════════════════════════════════════════════
@@ -221,6 +222,12 @@ export async function applyTimberBranchCostRowsTx(
         metadataJson: { costPerFoot: input.costPerFoot, boardFeet: row.boardFeet, before: row.currentCost, after: row.newCost, previousWac: balance?.weightedAverageCost.toNumber() ?? null },
       },
     });
+  }
+  // La Lista lee el costo de ProductBranchState: sin esto seguía con el costo viejo.
+  try {
+    await refreshProductStateTx(tx, productIds, [input.branchId]);
+  } catch {
+    // El estado precalculado nunca tumba la corrección real; el cron nocturno lo cura.
   }
   return rows.length;
 }

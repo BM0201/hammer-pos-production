@@ -2277,6 +2277,14 @@ export async function createOpeningBalanceTx(
       });
     }
 
+    // El camino QUANTITY_ONLY/SET_BRANCH_COST (conteos y cargas sin costo) escribe el saldo
+    // a mano, sin createInventoryMovementTx: sin esto la Lista y el buscador quedaban en 0.
+    try {
+      await refreshProductStateTx(tx, [...new Set([input.productId, shared.inventoryProductId])], [input.branchId]);
+    } catch {
+      // Igual que en createInventoryMovementTx: el estado precalculado nunca tumba la carga real.
+    }
+
     return {
       ok: true,
       movementId: movementResult.movement?.id ?? null,

@@ -645,6 +645,7 @@ export async function getCatalogInventoryProduct(productId: string) {
 
   // El panel "Editar producto" del perfil necesita la fusión para mostrar la unidad de venta real.
   const stockConversion = (await loadStockConversions([productId])).get(productId) ?? null;
+  const inventoryBalances = await sharedFusionBalances(productId, stockConversion, product.inventoryBalances);
 
   const auditLogs = await prisma.auditLog.findMany({
     where: { entityId: productId },
@@ -653,7 +654,32 @@ export async function getCatalogInventoryProduct(productId: string) {
     take: 60,
   });
 
-  return { product: { ...product, stockConversion }, auditLogs };
+  return { product: { ...product, inventoryBalances, stockConversion }, auditLogs };
+}
+
+/**
+ * Presentación derivada de una fusión (METRO de arena/piedrín): su saldo propio
+ * siempre es 0, la existencia vive en la base. El perfil muestra la base ÷ factor,
+ * igual que la Lista y el POS. Solo para mostrar: no toca la BD.
+ */
+async function sharedFusionBalances<B extends { quantityOnHand: Prisma.Decimal; weightedAverageCost: Prisma.Decimal }>(
+  productId: string,
+  conversion: CatalogStockConversion | null,
+  own: B[],
+): Promise<B[]> {
+  if (!conversion || conversion.isCanonical || conversion.canonicalProductId === productId) return own;
+  const factor = new Prisma.Decimal(conversion.conversionFactor);
+  if (factor.lte(0)) return own;
+  const base = await prisma.inventoryBalance.findMany({
+    where: { productId: conversion.canonicalProductId },
+    include: { branch: { select: { id: true, code: true, name: true } } },
+    orderBy: { branch: { code: "asc" } },
+  });
+  return base.map((b) => ({
+    ...b,
+    quantityOnHand: b.quantityOnHand.div(factor),
+    weightedAverageCost: b.weightedAverageCost.mul(factor),
+  })) as unknown as B[];
 }
 
 /**
