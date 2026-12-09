@@ -55,6 +55,8 @@ type DraftLine = {
   amountRaw: string;
   receivedRaw: string;
   usdRaw: string;
+  /** Solo Dólares de una sola forma: córdobas que entrega junto con los dólares cuando no alcanzan. */
+  nioRaw: string;
   referenceNumber: string;
   bankAccountId: string;
   /** Solo gatilla CUÁNDO se muestran los errores (al confirmar o al salir del campo, nunca al abrir). */
@@ -91,6 +93,19 @@ export function usdToNio(usd: number, rate: number): number {
   return Math.round((Math.round(usd * 100) * Math.round(rate * 10000)) / 10000) / 100;
 }
 
+/**
+ * Dólares + córdobas en un mismo cobro (US$100 y C$1,000): los dólares cubren
+ * primero, completos y sin vuelto; los córdobas cubren el resto y el vuelto
+ * sale de ahí. Si los dólares solos alcanzan, los córdobas no se usan.
+ */
+export function splitUsdPlusCordobas(total: number, usdNio: number, nio: number) {
+  const usdCovers = round2(Math.min(usdNio, total));
+  const cashCovers = round2(total - usdCovers);
+  const cordobas = cashCovers > 0 ? Math.max(nio, 0) : 0;
+  const received = round2(usdNio + cordobas);
+  return { usdCovers, cashCovers, cordobas, received, change: round2(received - total), short: round2(Math.max(total - received, 0)) };
+}
+
 function nextId(existing: DraftLine[]) {
   return String(existing.reduce((max, l) => Math.max(max, Number(l.id) || 0), 0) + 1);
 }
@@ -102,6 +117,7 @@ function newLine(method: PayChoice, amount: number, existing: DraftLine[]): Draf
     amountRaw: amount > 0 ? amount.toFixed(2) : "",
     receivedRaw: "",
     usdRaw: "",
+    nioRaw: "",
     referenceNumber: "",
     bankAccountId: "",
     touched: false,
@@ -179,7 +195,7 @@ function validateLine(line: DraftLine, accountsAvailable: boolean, usdRate: numb
   }
   if (line.method === "USD") {
     const usd = Number(line.usdRaw) || 0;
-    const received = usdRate && usd > 0 ? usdToNio(usd, usdRate) : 0;
+    const { received } = splitUsdPlusCordobas(amount, usdRate && usd > 0 ? usdToNio(usd, usdRate) : 0, Number(line.nioRaw) || 0);
     const needsUsd = !(usd > 0) || !usdRate;
     const insufficientCash = !needsUsd && received < amount;
     return { ...base, received, valid: amount > 0 && !needsUsd && !insufficientCash, needsUsd, insufficientCash };
@@ -317,8 +333,17 @@ export function PaymentComposer({
       setLines((prev) => prev.map((l) => ({ ...l, touched: true })));
       return;
     }
-    const tenders: ComposedTender[] = lines.map((line, i) => {
+    const tenders: ComposedTender[] = lines.flatMap((line, i): ComposedTender | ComposedTender[] => {
       const v = validations[i];
+      const usdNio = line.method === "USD" && usdRate ? usdToNio(Number(line.usdRaw), usdRate) : 0;
+      const split = splitUsdPlusCordobas(v.amount, usdNio, Number(line.nioRaw) || 0);
+      if (line.method === "USD" && split.cordobas > 0) {
+        // Dos efectivos: los dólares (sin vuelto) y los córdobas (con el vuelto).
+        return [
+          { method: "CASH", amount: split.usdCovers, receivedAmount: usdNio, changeAmount: 0, receivedUsdAmount: Number(line.usdRaw) },
+          { method: "CASH", amount: split.cashCovers, receivedAmount: round2(split.cordobas), changeAmount: round2(split.cordobas - split.cashCovers) },
+        ];
+      }
       if (line.method === "CASH" || line.method === "USD") {
         return {
           method: "CASH",
@@ -364,6 +389,8 @@ export function PaymentComposer({
       ? "Elige cómo paga"
       : single.method === "USD" && validations[0]?.needsUsd
       ? "Anota cuántos dólares entrega"
+      : single.method === "USD" && usdRate && splitUsdPlusCordobas(total, usdToNio(Number(single.usdRaw), usdRate), Number(single.nioRaw) || 0).cordobas > 0
+      ? `Cobrar ${money(total)} en dólares y córdobas`
       : `Cobrar ${money(single.method === "CARD" ? cardCharge(total) : total)} ${METHOD_META[single.method].action}`;
 
   return (
@@ -573,6 +600,7 @@ function MethodBody({
 
   if (line.method === "USD" && usdRate) {
     const usd = Number(line.usdRaw) || 0;
+    const usdNio = usd > 0 ? usdToNio(usd, usdRate) : 0;
     return (
       <ReceivedPad
         label="¿Cuántos dólares entrega?"
@@ -585,8 +613,26 @@ function MethodBody({
           <div className="space-y-1.5">
             {usd > 0 ? (
               <p className="text-center text-sm text-[var(--color-text-secondary)]" data-testid="payment-composer-usd-equivalent">
-                {usdMoney(usd)} equivale a <b className="text-[var(--color-text)]">{money(validation.received)}</b>
+                {usdMoney(usd)} equivale a <b className="text-[var(--color-text)]">{money(usdNio)}</b>
               </p>
+            ) : null}
+            {usd > 0 && usdNio < total ? (
+              <label className="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-semibold text-[var(--color-text)]">
+                <span className="flex-1">¿Y cuántos córdobas entrega?</span>
+                <span className="text-[var(--color-text-muted)]">C$</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder={money(total - usdNio).replace("C$", "").trim()}
+                  value={line.nioRaw}
+                  onChange={(e) => onChange({ nioRaw: e.target.value })}
+                  className="w-28 bg-transparent py-1.5 text-right text-lg font-bold tabular-nums outline-none"
+                  aria-label="Córdobas que entrega junto con los dólares"
+                  data-testid="payment-composer-usd-cordobas"
+                />
+              </label>
             ) : null}
             {validation.insufficientCash ? (
               <ResultCard tone="danger" label="Falta" value={money(total - validation.received)} />

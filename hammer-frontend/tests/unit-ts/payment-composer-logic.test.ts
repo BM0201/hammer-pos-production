@@ -20,7 +20,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { quickCashAmounts, quickUsdAmounts, usdToNio } from "@/components/payments/payment-composer";
+import { quickCashAmounts, quickUsdAmounts, splitUsdPlusCordobas, usdToNio } from "@/components/payments/payment-composer";
 
 type TenderMethod = "CASH" | "CARD" | "TRANSFER";
 type DraftLine = { id: string; method: TenderMethod; amountRaw: string; receivedRaw: string; referenceNumber: string; bankAccountId: string };
@@ -267,5 +267,29 @@ describe("cobro en dólares (misma cuenta que el servidor, usd-tender.ts)", () =
   it("montos rápidos: el mínimo que alcanza y billetes redondos", () => {
     assert.deepEqual(quickUsdAmounts(1335, 36.6243), [37, 40, 50, 100]);
     assert.ok(usdToNio(37, 36.6243) >= 1335);
+  });
+});
+
+describe("Dólares + córdobas en un mismo cobro (2026-12-09)", () => {
+  it("US$100 + C$1,000 pagan C$4,660 exacto: los dólares cubren sin vuelto, los córdobas el resto", () => {
+    const usdNio = usdToNio(100, 36.6);
+    assert.deepEqual(splitUsdPlusCordobas(4660, usdNio, 1000), { usdCovers: 3660, cashCovers: 1000, cordobas: 1000, received: 4660, change: 0, short: 0 });
+  });
+
+  it("si entregan de más, el vuelto en córdobas sale de la parte en córdobas", () => {
+    const s = splitUsdPlusCordobas(4000, 3660, 1000);
+    assert.equal(s.cashCovers, 340);
+    assert.equal(s.change, 660);
+    assert.equal(s.cordobas - s.cashCovers, s.change);
+  });
+
+  it("si no alcanza, dice cuánto falta", () => {
+    assert.equal(splitUsdPlusCordobas(5000, 3660, 1000).short, 340);
+  });
+
+  it("si los dólares solos alcanzan, los córdobas no se usan", () => {
+    const s = splitUsdPlusCordobas(3000, 3660, 500);
+    assert.equal(s.cordobas, 0);
+    assert.equal(s.change, 660);
   });
 });
