@@ -16,6 +16,7 @@ type MaterialPurchaseContext = {
     id: string;
     status: string;
     createdAt: string;
+    resolutionNotes?: string | null;
     payloadJson: { productName?: string; unit?: string; quantity?: number; amount?: number; paidFrom?: PaidFrom } | null;
   }[];
   /** Hay caja abierta en la sucursal (se puede pagar desde la gaveta). */
@@ -31,7 +32,7 @@ const STATUS_LABEL: Record<string, { label: string; color: string }> = {
   UNDER_REVIEW: { label: "Esperando confirmación", color: "var(--color-warning-700)" },
   APPROVED: { label: "Cargado al inventario", color: "var(--color-success-700)" },
   EXECUTED: { label: "Cargado al inventario", color: "var(--color-success-700)" },
-  REJECTED: { label: "Rechazado, no entró", color: "var(--color-danger-600)" },
+  REJECTED: { label: "Rechazado, dinero devuelto", color: "var(--color-danger-600)" },
 };
 
 function errorMessage(raw: unknown, fallback: string) {
@@ -191,6 +192,7 @@ export function MaterialPurchasePanel({ branchId, embedded = false, onDone }: {
                   <span className="text-xs text-[var(--color-text-muted)]"> · {p?.paidFrom === "RETAINED" ? "de lo guardado" : "de la caja"} · {fmtDate(r.createdAt)}</span>
                 </span>
                 <span className="text-xs font-semibold" style={{ color: st.color }}>{st.label}</span>
+                {r.status === "REJECTED" && r.resolutionNotes ? <span className="w-full text-xs text-[var(--color-text-muted)]">Motivo: {r.resolutionNotes}. Vuelve a meterla bien.</span> : null}
               </li>
             );
           })}

@@ -27,6 +27,7 @@ type EmployeeLoanPayload = {
 };
 /** Payload de una compra de material con caja (referenceType MATERIAL_PURCHASE). */
 type MaterialPurchasePayload = {
+  productId?: string;
   productName?: string;
   unit?: string;
   quantity?: number;
@@ -95,14 +96,15 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
     onError: () => setMessage("No se pudo cargar la cola de aprobaciones."),
   });
 
-  async function resolve(id: string, decision: "APPROVE" | "REJECT") {
+  async function resolve(id: string, decision: "APPROVE" | "REJECT", extra: { resolutionNotes?: string; materialProductId?: string; doneMessage?: string } = {}) {
     setBusyId(id);
     const response = await apiFetch(`/api/approvals/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         decision,
-        resolutionNotes: decision === "APPROVE" ? "Aprobación operativa registrada." : "Solicitud rechazada por supervisor.",
+        resolutionNotes: extra.resolutionNotes ?? (decision === "APPROVE" ? "Aprobación operativa registrada." : "Solicitud rechazada por supervisor."),
+        ...(extra.materialProductId ? { materialProductId: extra.materialProductId } : {}),
       }),
     });
 
@@ -113,7 +115,7 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
       return;
     }
 
-    setMessage(decision === "APPROVE" ? "Solicitud aprobada." : "Solicitud rechazada.");
+    setMessage(extra.doneMessage ?? (decision === "APPROVE" ? "Solicitud aprobada." : "Solicitud rechazada."));
     setBusyId(null);
     await load();
   }
@@ -185,7 +187,7 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
                   <span>{item.payloadJson.paidFrom === "RETAINED" ? "Pagó con lo guardado" : "Pagó con caja"}: <strong className="text-[var(--color-text)]">{money(item.payloadJson.amount)}</strong></span>
                   <span>Costo por {item.payloadJson.unit?.toLowerCase() ?? "unidad"}: <strong className="text-[var(--color-text)]">{money(item.payloadJson.unitCost)}</strong></span>
                   {item.payloadJson.supplierName ? <span className="col-span-2">Proveedor: <strong className="text-[var(--color-text)]">{item.payloadJson.supplierName}</strong></span> : null}
-                  <span className="col-span-2 text-[var(--color-text-muted)] sm:col-span-4">{item.payloadJson.paidFrom === "RETAINED" ? "El dinero ya salió de lo guardado sin depositar." : "El dinero ya salió de la caja."} Aprobar carga el material al inventario de la sucursal con ese costo.</span>
+                  <span className="col-span-2 text-[var(--color-text-muted)] sm:col-span-4">{item.payloadJson.paidFrom === "RETAINED" ? "El dinero ya salió de lo guardado sin depositar." : "El dinero ya salió de la caja."} Confirmar carga el material al inventario con ese costo. Si eligieron mal el material, cámbialo; si la compra no fue, recházala y el dinero vuelve.</span>
                 </div>
               )}
 
@@ -204,6 +206,8 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
                 <p className="rounded-lg border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] px-3 py-2 text-xs text-[var(--color-warning-700)]">
                   Esta solicitud fue creada por ti. Debe resolverla otro usuario autorizado.
                 </p>
+              ) : item.referenceType === "MATERIAL_PURCHASE" ? (
+                <MaterialPurchaseActions item={item} busy={busyId === item.id} onResolve={(decision, extra) => resolve(item.id, decision, extra)} />
               ) : (
                 <div className="flex gap-2">
                   <button
@@ -230,5 +234,80 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
       {!items.length && !compact ? <p className="text-sm text-[var(--color-text-muted)]">No hay solicitudes pendientes.</p> : null}
       {message ? <p className="text-sm text-[var(--color-text-secondary)]">{message}</p> : null}
     </section>
+  );
+}
+
+type MaterialOption = { id: string; name: string; unit: string };
+
+/**
+ * Compra de material: Master confirma, corrige el material (metieron Piedrín
+ * en vez de Arena: el pago queda igual) o rechaza con motivo, y el dinero
+ * vuelve a la caja o a lo guardado para que la sucursal la meta bien.
+ */
+function MaterialPurchaseActions({ item, busy, onResolve }: {
+  item: ApprovalItem;
+  busy: boolean;
+  onResolve: (decision: "APPROVE" | "REJECT", extra: { resolutionNotes?: string; materialProductId?: string; doneMessage?: string }) => void;
+}) {
+  const payload = item.payloadJson ?? {};
+  const [mode, setMode] = useState<"idle" | "change" | "reject">("idle");
+  const [materials, setMaterials] = useState<MaterialOption[] | null>(null);
+  const [productId, setProductId] = useState(payload.productId ?? "");
+  const [reason, setReason] = useState("");
+  const changed = Boolean(productId) && productId !== payload.productId;
+  const chosen = materials?.find((m) => m.id === productId);
+
+  async function openChange() {
+    setMode("change");
+    if (materials) return;
+    const response = await apiFetch(`/api/branch/material-purchases?branchId=${encodeURIComponent(item.branchId)}`);
+    const json = (await response.json()) as { data?: { products?: MaterialOption[] } };
+    setMaterials(json.data?.products ?? []);
+  }
+
+  const btn = "min-h-[40px] rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-60";
+  return (
+    <div className="space-y-2">
+      {mode === "change" && (
+        <label className="block text-xs font-medium text-[var(--color-text-secondary)]">
+          ¿Qué material llegó de verdad?
+          {materials === null ? (
+            <span className="mt-1 block text-[var(--color-text-muted)]">Cargando materiales…</span>
+          ) : (
+            <select className="hm-input mt-1 w-full rounded-lg text-sm" value={productId} onChange={(e) => setProductId(e.target.value)}>
+              {materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          )}
+          {changed && <span className="mt-1 block text-[var(--color-text-muted)]">Entra {chosen?.name ?? "el material elegido"} × {qty2(payload.quantity ?? 0)}, con el mismo pago ({money(payload.amount)}).</span>}
+        </label>
+      )}
+      {mode === "reject" ? (
+        <div className="space-y-2 rounded-lg border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] p-3">
+          <label className="block text-xs font-medium text-[var(--color-danger-700)]">
+            ¿Por qué se rechaza?
+            <input className="hm-input mt-1 w-full rounded-lg text-sm" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ej.: metieron piedrín, era arena" maxLength={300} autoFocus />
+          </label>
+          <p className="text-xs text-[var(--color-danger-700)]">
+            {money(payload.amount)} vuelve a {payload.paidFrom === "RETAINED" ? "lo guardado sin depositar" : "la caja abierta (o a lo guardado si la caja ya cerró)"}. El material no entra; la sucursal la vuelve a meter bien.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button className={`${btn} bg-[var(--color-danger-600)] text-white`} disabled={busy || reason.trim().length < 3}
+              onClick={() => onResolve("REJECT", { resolutionNotes: reason.trim(), doneMessage: `Rechazada. ${money(payload.amount)} devuelto.` })}>
+              Rechazar y devolver el dinero
+            </button>
+            <button className={`${btn} border border-[var(--color-border)]`} disabled={busy} onClick={() => setMode("idle")}>Volver</button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button className={`${btn} bg-[var(--color-success-700)] text-white`} disabled={busy || (mode === "change" && materials === null)}
+            onClick={() => onResolve("APPROVE", { ...(changed ? { materialProductId: productId, resolutionNotes: `Material corregido a ${chosen?.name ?? productId}` } : {}), doneMessage: changed ? "Material corregido y cargado al inventario." : "Compra confirmada: el material entró al inventario." })}>
+            {changed ? "Confirmar con este material" : "Confirmar"}
+          </button>
+          {mode !== "change" && <button className={`${btn} border border-[var(--color-border)]`} disabled={busy} onClick={() => void openChange()}>Cambiar material</button>}
+          <button className={`${btn} border border-[var(--color-danger-200)] text-[var(--color-danger-600)]`} disabled={busy} onClick={() => setMode("reject")}>Rechazar</button>
+        </div>
+      )}
+    </div>
   );
 }

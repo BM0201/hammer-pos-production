@@ -11,4 +11,6 @@ export const approvalListQuerySchema = z.object({
 export const resolveApprovalSchema = z.object({
   decision: z.enum(["APPROVE", "REJECT"]),
   resolutionNotes: z.string().max(500).optional().nullable(),
+  /** Compra de material: Master corrige el material antes de confirmar. */
+  materialProductId: z.string().min(1).optional(),
 });

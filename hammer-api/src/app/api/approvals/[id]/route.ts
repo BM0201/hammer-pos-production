@@ -20,7 +20,7 @@ import { createInventoryMovement, listInventoryBalances, resolveStockAdjustmentM
 import { executeApprovedRetainedCashExpense } from "@/modules/treasury/service";
 import { applyApprovedPriceOverride } from "@/modules/pricing/branch-band-service";
 import { EMPLOYEE_LOAN_REFERENCE, executeApprovedEmployeeLoan } from "@/modules/payroll/employee-loan-requests-service";
-import { MATERIAL_PURCHASE_REFERENCE, executeApprovedMaterialPurchase } from "@/modules/inventory/material-purchase-requests-service";
+import { MATERIAL_PURCHASE_REFERENCE, executeApprovedMaterialPurchase, changeMaterialPurchaseProduct, rejectMaterialPurchase } from "@/modules/inventory/material-purchase-requests-service";
 
 // Auditoría 2026-07-22, hallazgos C2+C3: la cola genérica solo actualizaba
 // ApprovalRequest.status — nunca ejecutaba la acción real (ajuste de
@@ -246,18 +246,24 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       if (!isMaster(session)) {
         return fail("FORBIDDEN", "Las compras de material las confirma o rechaza solo Master.", 403);
       }
-      if (parsed.data.decision === "APPROVE") {
+      assertNoSelfApproval(approval.requestedByUserId, session.userId);
+      if (parsed.data.decision === "REJECT") {
+        // Rechazar devuelve el dinero (caja o lo guardado) en la misma transacción.
+        data = await rejectMaterialPurchase({ requestId: id, actorUserId: session.userId, reason: fallbackReason });
+      } else {
         if (approval.status !== "REQUESTED" && approval.status !== "UNDER_REVIEW") throw new Error("APPROVAL_ALREADY_RESOLVED");
-        assertNoSelfApproval(approval.requestedByUserId, session.userId);
+        const payloadJson = parsed.data.materialProductId
+          ? await changeMaterialPurchaseProduct({ requestId: id, productId: parsed.data.materialProductId, actorUserId: session.userId })
+          : approval.payloadJson;
         // Carga primero (idempotente): si falla, la solicitud sigue pendiente y Master puede reintentar o rechazar.
-        await executeApprovedMaterialPurchase({ requestId: id, branchId: approval.branchId, payloadJson: approval.payloadJson, actorUserId: session.userId });
+        await executeApprovedMaterialPurchase({ requestId: id, branchId: approval.branchId, payloadJson, actorUserId: session.userId });
+        data = await approvalService.resolveRequest({
+          requestId: id,
+          actorUserId: session.userId,
+          decision: parsed.data.decision,
+          resolutionNotes: parsed.data.resolutionNotes,
+        });
       }
-      data = await approvalService.resolveRequest({
-        requestId: id,
-        actorUserId: session.userId,
-        decision: parsed.data.decision,
-        resolutionNotes: parsed.data.resolutionNotes,
-      });
     } else if (approval.referenceType === CREDIT_LIMIT_REFERENCE) {
       // Subir el crédito de un cliente: solo Master; aprobar sube el límite a lo pedido.
       if (!isMaster(session)) {
