@@ -15,8 +15,10 @@ import {
   buildNavSearchResults,
   searchFiltersListInPlace,
   shouldTriggerSearchShortcut,
+  searchStockLabel,
   type InventoryTone,
   type NavSearchResultGroup,
+  type NavSearchStock,
 } from "@/lib/inventory-nav-logic";
 import type { ScopeBranch } from "@/lib/inventory-scope-logic";
 
@@ -48,6 +50,12 @@ const TONE_BADGE_CLASSES: Record<InventoryTone, string> = {
   neutral: "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]",
   danger: "bg-[var(--color-danger-100)] text-[var(--color-danger-700)]",
   warning: "bg-[var(--color-warning-100)] text-[var(--color-warning-700)]",
+};
+
+const STOCK_TONE_CLASSES: Record<NavSearchStock["tone"], string> = {
+  negative: "text-[var(--color-danger-700)]",
+  zero: "text-[var(--color-text-muted)]",
+  ok: "text-[var(--color-text)]",
 };
 
 export function InventoryTopbar() {
@@ -107,14 +115,26 @@ export function InventoryTopbar() {
   const listMode = searchFiltersListInPlace(pathname, active);
   const urlQuery = listMode ? (searchParams.get("q") ?? "") : "";
   const [query, setQuery] = useState(urlQuery);
+  // Términos que la barra misma mandó al ?q= y que la URL todavía no reflejó.
+  // router.replace tarda: si la URL vuelve con "Ceme" mientras ya se tecleó
+  // "Cemento", es el eco de lo nuestro y no debe pisar el texto (antes eso
+  // "se comía" letras al escribir rápido).
+  const pendingUrlTerms = useRef<string[]>([]);
   // El ?q= cambió desde afuera (quitar búsqueda, Atrás): la barra lo refleja,
   // sin pisar un espacio final que el usuario está tipeando. Al salir de la
   // Lista (abrir un perfil) la barra queda vacía en vez de arrastrar el filtro.
   useEffect(() => {
+    const pending = pendingUrlTerms.current;
+    if (listMode && pending.includes(urlQuery)) {
+      if (urlQuery === pending[pending.length - 1]) pendingUrlTerms.current = [];
+      return;
+    }
+    pendingUrlTerms.current = [];
     setQuery((prev) => (!listMode ? "" : prev.trim() === urlQuery ? prev : urlQuery));
   }, [listMode, urlQuery]);
   const commitListQuery = useCallback((term: string) => {
     if (term === urlQuery) return;
+    pendingUrlTerms.current.push(term);
     const params = new URLSearchParams(searchParams.toString());
     if (term) params.set("q", term);
     else params.delete("q");
@@ -129,22 +149,32 @@ export function InventoryTopbar() {
   // anterior, o ninguno si recién se abrió el buscador).
   const lastSearchedTerm = useRef<string>("");
 
-  const searchBranchId = scope.mode === "branch" ? scope.branchId : scope.branches[0]?.id;
+  const networkSearch = scope.mode !== "branch";
+  const searchBranchId = networkSearch ? scope.branches[0]?.id : scope.branchId;
+  // scope.branches es un arreglo nuevo en cada render: sin esta llave el efecto de búsqueda se repetiría sin fin.
+  const branchKey = scope.branches.map((b) => `${b.id}|${b.code}`).join(",");
+  const scopeBranches = useMemo(
+    () => (branchKey ? branchKey.split(",").map((entry) => { const [id, code] = entry.split("|"); return { id, code }; }) : []),
+    [branchKey],
+  );
 
   const runSearch = useCallback(async (term: string, signal?: AbortSignal) => {
     // listInventoryProducts siempre pide branchId (ver su propio comentario
-    // de diseño) — el buscador solo empareja por nombre/SKU/código, nunca
-    // muestra costo/precio/stock, así que en "Toda la red" usa la primera
-    // sucursal como referencia sin que eso afecte qué encuentra.
+    // de diseño). En "Toda la red" la primera sucursal solo es referencia
+    // para el filtro; la existencia que se muestra viene de branchStock=1
+    // (todas las sucursales de esos ≤8 productos, en una consulta).
     if (!searchBranchId) return [];
     const params = new URLSearchParams({ q: term, limit: "8", branchId: searchBranchId });
+    if (networkSearch) params.set("branchStock", "1");
     const res = await apiFetch(`/api/master/inventory/products?${params}`, { signal });
     const raw = await res.json().catch(() => null);
-    const data = raw ? (unwrapApiData(raw) as { rows: Array<{ id: string; sku: string; name: string; barcode: string | null }>; counts?: { ALL: number } }) : { rows: [] };
-    const groups = buildNavSearchResults(term, data.rows ?? [], data.counts?.ALL);
+    type Row = { id: string; sku: string; name: string; barcode: string | null; unit?: string; quantityOnHand?: number; branchStock?: Array<{ branchId: string; quantityOnHand: number }> };
+    const data = raw ? (unwrapApiData(raw) as { rows: Row[]; counts?: { ALL: number } }) : { rows: [] as Row[] };
+    const rows = (data.rows ?? []).map((r) => ({ ...r, stock: searchStockLabel(r, networkSearch ? scopeBranches : null) }));
+    const groups = buildNavSearchResults(term, rows, data.counts?.ALL);
     lastSearchedTerm.current = term;
     return groups;
-  }, [searchBranchId]);
+  }, [searchBranchId, networkSearch, scopeBranches]);
 
   useEffect(() => {
     const term = query.trim();
@@ -266,8 +296,16 @@ export function InventoryTopbar() {
                         onClick={() => { router.push(item.href as Route); setSearchOpen(false); setQuery(""); }}
                         className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs ${flatIndex === highlighted ? "bg-[var(--color-surface-alt)]" : ""}`}
                       >
-                        <span className={`truncate font-medium ${item.id === "all-results" ? "text-[var(--color-master-700)] underline underline-offset-2" : "text-[var(--color-text)]"}`}>{item.label}</span>
-                        {item.sublabel ? <span className="shrink-0 font-mono text-[var(--color-text-muted)]">{item.sublabel}</span> : null}
+                        <span className="min-w-0">
+                          <span className={`block truncate font-medium ${item.id === "all-results" ? "text-[var(--color-master-700)] underline underline-offset-2" : "text-[var(--color-text)]"}`}>{item.label}</span>
+                          {item.sublabel && item.stock ? <span className="block truncate font-mono text-[10.5px] text-[var(--color-text-muted)]">{item.sublabel}</span> : null}
+                        </span>
+                        {item.stock ? (
+                          <span className="shrink-0 text-right">
+                            <span className={`block font-semibold tabular-nums ${STOCK_TONE_CLASSES[item.stock.tone]}`}>{item.stock.text}</span>
+                            {item.stock.detail ? <span className="block text-[10.5px] tabular-nums text-[var(--color-text-muted)]">{item.stock.detail}</span> : null}
+                          </span>
+                        ) : item.sublabel ? <span className="shrink-0 font-mono text-[var(--color-text-muted)]">{item.sublabel}</span> : null}
                       </button>
                     );
                   })}

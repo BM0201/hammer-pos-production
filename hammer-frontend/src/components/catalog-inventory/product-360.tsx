@@ -13,6 +13,10 @@ import {
   Calculator,
   Printer,
   Pencil,
+  MoreVertical,
+  Star,
+  Undo2,
+  Wrench,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +27,7 @@ import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import { getActiveBranchId } from "@/lib/client/active-branch";
 import { printProductLabels } from "@/lib/client/print-product-labels";
-import { money, qty, fmtDateTime, fmtDayMonth } from "@/lib/format";
+import { money, qty, fmtDate, fmtDateTime, fmtDayMonth } from "@/lib/format";
 import { useInventoryScope } from "@/hooks/use-inventory-scope";
 import { buildAttentionItems, countOpenBrainDecisions, marginTone, resolveProfileTab, type ProfileTab } from "@/lib/inventory/product-profile-logic";
 import { isInboundMovement, movementLabel } from "@/components/catalog-inventory/movement-history-helpers";
@@ -840,16 +844,27 @@ function BranchPricingBlock({
 
   const standardPrice = data.standardSalePrice ?? Number(standardSalePriceFallback);
   const followingCount = data.branches.filter((b) => b.followsStandard).length;
+  const unexplainedCount = data.branches.filter((b) => b.hasUnexplainedException).length;
+
+  function openPriceForm(b: BranchPricingRow) {
+    setExceptionFormBranchId(b.branchId);
+    setPriceInput(b.followsStandard || b.effectivePrice === null ? "" : String(b.effectivePrice));
+    setReasonInput("");
+  }
 
   return (
-    <div className="rounded-xl border border-[var(--color-border-strong)] overflow-hidden shadow-sm">
-      <div className="border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[var(--color-text)] px-5 py-3">
-        <div className="flex items-center gap-2">
-          <DollarSign className="h-5 w-5" />
-          <h2 className="font-semibold" style={{ fontSize: "0.9375rem" }}>Precio y costo por sucursal</h2>
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-          <span>Precio general: <strong>{money(standardPrice)}</strong> · {followingCount} de {data.branches.length} sucursales lo siguen</span>
+    <div className="rounded-xl border border-[var(--color-border-strong)] shadow-sm">
+      <div className="rounded-t-xl border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] px-5 py-3 text-[var(--color-text)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <DollarSign className="h-5 w-5" aria-hidden="true" />
+            <div>
+              <h2 className="font-semibold" style={{ fontSize: "0.9375rem" }}>Precio y costo por sucursal</h2>
+              <p className="text-sm text-[var(--color-text-muted)]">
+                Precio general <strong className="tabular-nums text-[var(--color-text)]">{money(standardPrice)}</strong> · lo siguen {followingCount} de {data.branches.length}
+              </p>
+            </div>
+          </div>
           {standardInput === null ? (
             <Button size="sm" variant="secondary" onClick={() => setStandardInput(String(standardPrice || ""))}>
               Cambiar precio general
@@ -860,110 +875,141 @@ function BranchPricingBlock({
           <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg bg-[var(--color-surface)] p-3 text-[var(--color-text)]">
             <label className="text-xs font-semibold text-[var(--color-text-muted)]">
               Nuevo precio general
-              <Input type="number" step="0.01" min="0.01" value={standardInput} onChange={(e) => setStandardInput(e.target.value)} className="mt-1 w-36" autoFocus />
+              <Input type="number" inputMode="decimal" step="0.01" min="0.01" value={standardInput} onChange={(e) => setStandardInput(e.target.value)} className="mt-1 w-36" autoFocus />
             </label>
             <p className="flex-1 text-xs text-[var(--color-text-muted)]">Cambia el precio de las {followingCount} sucursales que siguen el general. Las que tienen precio propio no cambian.</p>
             <Button size="sm" variant="success" loading={submitting} onClick={() => void saveStandardPrice()}>Guardar</Button>
             <Button size="sm" variant="ghost" onClick={() => setStandardInput(null)} disabled={submitting}>Cancelar</Button>
           </div>
         ) : null}
+        {/* Avisos en un solo lugar: antes cada fila repetía su propio párrafo rojo. */}
+        {unexplainedCount > 0 ? (
+          <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-[var(--color-danger-50)] px-3 py-2 text-xs text-[var(--color-danger-700)]">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {unexplainedCount === 1 ? "1 sucursal tiene" : `${unexplainedCount} sucursales tienen`} precio propio sin motivo (se fijó antes de que el motivo fuera obligatorio). Agregá el motivo o volvé al precio general.
+          </p>
+        ) : null}
       </div>
 
       <div className="divide-y divide-[var(--color-border)]">
-        {data.branches.map((b) => (
-          <div key={b.branchId} className="px-5 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <span className="min-w-[9rem] font-medium text-[var(--color-text)]">{b.branchName}</span>
-                {b.followsStandard ? (
-                  <Badge variant="neutral">Sigue el general</Badge>
-                ) : b.hasUnexplainedException ? (
-                  <Badge variant="danger">Precio propio sin motivo</Badge>
-                ) : (
-                  <Badge variant="warning">Precio propio</Badge>
-                )}
-                {/* isAvailable = asignación manual (BranchProductSetting): no
-                    es "disponible/no disponible" — sin ella el producto igual
-                    aparece en la sucursal si tiene stock o historial. Antes
-                    vivía en la pestaña oculta catalog-inventory?tab=pricing. */}
-                <button
-                  type="button"
-                  title={assignedBranchIds.has(b.branchId) ? "Quitar la asignación manual de esta sucursal" : "Mostrar el producto en esta sucursal aunque no tenga stock ni historial"}
-                  onClick={() => void onToggleAssignment(b.branchId, !assignedBranchIds.has(b.branchId))}
-                  className={`rounded-full px-2 py-0.5 text-xs font-semibold transition-colors ${
-                    assignedBranchIds.has(b.branchId)
-                      ? "bg-[var(--color-success-100)] text-[var(--color-success-700)] hover:bg-[var(--color-success-200)]"
-                      : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                  }`}
-                >
-                  {assignedBranchIds.has(b.branchId) ? "★ Asignado a la sucursal" : "○ Asignar a la sucursal"}
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-4 text-sm">
-                <span className="font-mono font-semibold text-[var(--color-text)]">{b.effectivePrice === null ? "—" : money(b.effectivePrice)}</span>
-                <span className="text-[var(--color-text-muted)]">costo {b.effectiveCost === null ? "—" : money(b.effectiveCost)}</span>
-                <span className="text-[var(--color-text-muted)]">margen {b.marginPercent === null ? "—" : `${b.marginPercent.toFixed(0)}%`}</span>
-                <button type="button" onClick={() => onCorrectCost(b.branchId)} className="text-xs font-semibold text-[var(--color-primary-600)] underline underline-offset-2">Corregir costo</button>
-                {/* Fase 4.1 (prompt-mudanza-zona-precios.md) — el editor de acá se queda
-                    (editar el precio mientras se mira el producto es correcto); este
-                    enlace abre la Calculadora de la zona Precios con el producto y la
-                    sucursal ya cargados, para quien quiera partir de costos y margen. */}
-                <Link
-                  href={`/app/master/pricing?tab=calculator&productId=${productId}&branchId=${b.branchId}` as Route}
-                  className="flex items-center gap-1 text-xs font-medium text-[var(--color-info-700)] hover:underline"
-                >
-                  <Calculator className="h-3 w-3" aria-hidden="true" />
-                  Calcular precio con costos y margen
-                </Link>
-                {/* "Cambiar precio aquí" fija (o cambia) el precio propio de
-                    esta sucursal, con motivo. Antes una sucursal que ya tenía
-                    precio propio solo podía "Volver al general": no había
-                    forma de cambiarlo sin perderlo primero. */}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => { setExceptionFormBranchId(b.branchId); setPriceInput(b.followsStandard || b.effectivePrice === null ? "" : String(b.effectivePrice)); setReasonInput(""); }}
-                >
-                  {b.hasUnexplainedException ? "Agregar motivo" : "Cambiar precio aquí"}
-                </Button>
-                {!b.followsStandard && (
-                  <Button size="sm" variant="ghost" onClick={() => void followStandard(b.branchId)}>
-                    Volver al general
+        {data.branches.map((b) => {
+          const assigned = assignedBranchIds.has(b.branchId);
+          const tone = marginTone(b.marginPercent);
+          const status = b.followsStandard
+            ? "Sigue el precio general"
+            : b.hasUnexplainedException
+              ? "Precio propio · falta el motivo"
+              : `Precio propio${b.priceExceptionReason ? ` · “${b.priceExceptionReason}”` : ""}${b.priceExceptionAt ? ` · desde ${fmtDate(b.priceExceptionAt)}` : ""}`;
+          return (
+            <div key={b.branchId} className="px-5 py-3">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <div className="min-w-[11rem] flex-1">
+                  <p className="flex items-center gap-1.5 font-medium text-[var(--color-text)]">
+                    {b.branchName}
+                    {/* isAvailable = asignación manual (BranchProductSetting): sin ella el producto igual aparece si tiene stock o historial. */}
+                    {assigned ? <Star className="h-3.5 w-3.5 fill-current text-[var(--color-success-600)]" aria-label="Asignado a la sucursal" /> : null}
+                  </p>
+                  <p
+                    title={status}
+                    className={`truncate text-xs ${b.hasUnexplainedException ? "font-semibold text-[var(--color-danger-700)]" : "text-[var(--color-text-muted)]"}`}
+                  >
+                    {status}
+                  </p>
+                </div>
+
+                <dl className="grid grid-cols-3 gap-x-5 text-right tabular-nums">
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">Precio</dt>
+                    <dd className="text-base font-semibold text-[var(--color-text)]">{b.effectivePrice === null ? "—" : money(b.effectivePrice)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">Costo</dt>
+                    <dd className="text-base text-[var(--color-text-secondary)]">{b.effectiveCost === null ? "—" : money(b.effectiveCost)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-[var(--color-text-muted)]">Margen</dt>
+                    <dd className={`text-base font-semibold ${MARGIN_TONE_CLASSES[tone]}`}>{b.marginPercent === null ? "—" : `${b.marginPercent.toFixed(0)}%`}</dd>
+                  </div>
+                </dl>
+
+                <div className="flex items-center gap-1">
+                  {/* Una sola acción a la vista: la que la fila necesita. Lo demás, en "Más". */}
+                  <Button size="sm" variant={b.hasUnexplainedException ? "primary" : "secondary"} onClick={() => openPriceForm(b)}>
+                    {b.hasUnexplainedException ? "Agregar motivo" : "Cambiar precio"}
                   </Button>
-                )}
+                  <details className="group relative">
+                    <summary
+                      aria-label={`Más acciones para ${b.branchName}`}
+                      className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] md:h-9 md:w-9 [&::-webkit-details-marker]:hidden"
+                    >
+                      <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                    </summary>
+                    <div
+                      className="absolute right-0 top-full z-30 mt-1 w-64 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] py-1 text-sm shadow-xl"
+                      onClick={(e) => { (e.currentTarget.parentElement as HTMLDetailsElement).open = false; }}
+                    >
+                      {/* Fase 4.1 (prompt-mudanza-zona-precios.md) — abre la Calculadora con el producto y la sucursal ya cargados. */}
+                      <Link
+                        href={`/app/master/pricing?tab=calculator&productId=${productId}&branchId=${b.branchId}` as Route}
+                        className="flex items-center gap-2 px-3 py-2.5 text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]"
+                      >
+                        <Calculator className="h-4 w-4 text-[var(--color-text-muted)]" aria-hidden="true" />
+                        Calcular precio con costos y margen
+                      </Link>
+                      <MenuItem icon={Wrench} onClick={() => onCorrectCost(b.branchId)}>Corregir costo</MenuItem>
+                      {!b.followsStandard ? (
+                        <MenuItem icon={Undo2} onClick={() => void followStandard(b.branchId)}>Volver al precio general</MenuItem>
+                      ) : null}
+                      <MenuItem
+                        icon={Star}
+                        onClick={() => void onToggleAssignment(b.branchId, !assigned)}
+                        hint={assigned ? undefined : "Se muestra aunque no tenga stock ni historial"}
+                      >
+                        {assigned ? "Quitar asignación a la sucursal" : "Asignar a la sucursal"}
+                      </MenuItem>
+                    </div>
+                  </details>
+                </div>
               </div>
+
+              {exceptionFormBranchId === b.branchId && (
+                <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-[var(--color-surface-alt)] p-3">
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">
+                    Precio en {b.branchName}
+                    <Input type="number" inputMode="decimal" step="0.01" min="0.01" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} className="mt-1 w-32" />
+                  </label>
+                  <label className="flex-1 text-xs font-semibold text-[var(--color-text-muted)]">
+                    Motivo (mínimo 3 caracteres) — obligatorio
+                    <Input value={reasonInput} onChange={(e) => setReasonInput(e.target.value)} placeholder="Flete, acuerdo local, competencia…" className="mt-1" autoFocus={b.hasUnexplainedException} />
+                  </label>
+                  <Button size="sm" variant="success" loading={submitting} onClick={() => void submitException(b.branchId)}>Guardar</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setExceptionFormBranchId(null)} disabled={submitting}>Cancelar</Button>
+                </div>
+              )}
             </div>
-
-            {!b.followsStandard && b.priceExceptionReason && (
-              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                &ldquo;{b.priceExceptionReason}&rdquo; · desde {b.priceExceptionAt ? fmtDateTime(b.priceExceptionAt) : "—"}
-              </p>
-            )}
-            {b.hasUnexplainedException && (
-              <p className="mt-1 flex items-center gap-1 text-xs text-[var(--color-danger-600)]">
-                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                Este precio se fijó antes de que el motivo fuera obligatorio. No se sabe si fue deliberado.
-              </p>
-            )}
-
-            {exceptionFormBranchId === b.branchId && (
-              <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-[var(--color-surface-alt)] p-3">
-                <label className="text-xs font-semibold text-[var(--color-text-muted)]">
-                  Precio en {b.branchName}
-                  <Input type="number" step="0.01" min="0.01" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} className="mt-1 w-32" />
-                </label>
-                <label className="flex-1 text-xs font-semibold text-[var(--color-text-muted)]">
-                  Motivo (mínimo 3 caracteres) — obligatorio
-                  <Input value={reasonInput} onChange={(e) => setReasonInput(e.target.value)} placeholder="Flete, acuerdo local, competencia…" className="mt-1" />
-                </label>
-                <Button size="sm" variant="success" loading={submitting} onClick={() => void submitException(b.branchId)}>Guardar</Button>
-                <Button size="sm" variant="ghost" onClick={() => setExceptionFormBranchId(null)} disabled={submitting}>Cancelar</Button>
-              </div>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
+  );
+}
+
+const MARGIN_TONE_CLASSES: Record<ReturnType<typeof marginTone>, string> = {
+  neutral: "text-[var(--color-text-muted)]",
+  danger: "text-[var(--color-danger-700)]",
+  warning: "text-[var(--color-warning-700)]",
+  success: "text-[var(--color-success-700)]",
+};
+
+function MenuItem({ icon: Icon, onClick, hint, children }: { icon: typeof Star; onClick: () => void; hint?: string; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
+      <span>
+        {children}
+        {hint ? <span className="block text-xs text-[var(--color-text-muted)]">{hint}</span> : null}
+      </span>
+    </button>
   );
 }
 

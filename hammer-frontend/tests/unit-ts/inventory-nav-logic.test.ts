@@ -8,6 +8,7 @@ import {
   buildNavSearchResults,
   shouldTriggerSearchShortcut,
   searchFiltersListInPlace,
+  searchStockLabel,
 } from "@/lib/inventory-nav-logic";
 
 // ── Commit 1 (prompt-inventario-unificado.md) — "un test de configuración
@@ -214,4 +215,15 @@ test("searchFiltersListInPlace: solo Productos → Lista filtra la tabla en el s
   // Otras pestañas del mismo path siguen con el desplegable.
   assert.equal(searchFiltersListInPlace(list, resolveActiveNav(list, "stock")), false);
   assert.equal(searchFiltersListInPlace(list, null), false);
+});
+
+test("searchStockLabel: con sucursal muestra la de esa sucursal; en la red, total y desglose", () => {
+  assert.deepEqual(searchStockLabel({ unit: "UN", quantityOnHand: 12 }, null), { text: "12 UN", tone: "ok" });
+  assert.equal(searchStockLabel({ quantityOnHand: 0 }, null)?.tone, "zero");
+  const branches = [{ id: "b1", code: "MGA" }, { id: "b2", code: "MSY" }, { id: "b3", code: "RIV" }];
+  const net = searchStockLabel({ unit: "UN", branchStock: [{ branchId: "b1", quantityOnHand: 12 }, { branchId: "b2", quantityOnHand: 4 }] }, branches);
+  assert.deepEqual(net, { text: "16 UN", detail: "MGA 12 · MSY 4 · RIV 0", tone: "ok" });
+  // Un negativo en cualquier sucursal se marca aunque el total sea positivo.
+  assert.equal(searchStockLabel({ branchStock: [{ branchId: "b1", quantityOnHand: 5 }, { branchId: "b3", quantityOnHand: -2 }] }, branches)?.tone, "negative");
+  assert.equal(searchStockLabel({}, branches), undefined);
 });

@@ -60,6 +60,8 @@ type InventoryProductRow = {
   hasCost: boolean;
   hasPrice: boolean;
   costEqualsPrice: boolean;
+  /** Solo con withBranchStock: existencia en cada sucursal (buscador de Inventario en "Toda la red"). */
+  branchStock?: Array<{ branchId: string; quantityOnHand: number }>;
 };
 
 type InventoryProductCounts = Record<InventoryProductView, number>;
@@ -72,6 +74,7 @@ export type ListInventoryProductsInput = {
   sort?: InventoryProductSort;
   cursor?: string;
   limit: number;
+  withBranchStock?: boolean;
 };
 
 export type ListInventoryProductsResult = {
@@ -207,6 +210,17 @@ export async function listInventoryProducts(input: ListInventoryProductsInput): 
     hasPrice: r.hasPrice as boolean,
     costEqualsPrice: r.costEqualsPrice as boolean,
   }));
+
+  if (input.withBranchStock && mapped.length > 0) {
+    // Una sola consulta extra, acotada a la página (≤ limit productos).
+    const stockRows = await prisma.productBranchState.findMany({
+      where: { productId: { in: mapped.map((r) => r.id) } },
+      select: { productId: true, branchId: true, quantityOnHand: true },
+    });
+    for (const row of mapped) {
+      row.branchStock = stockRows.filter((s) => s.productId === row.id).map((s) => ({ branchId: s.branchId, quantityOnHand: decimalToNumber(s.quantityOnHand) }));
+    }
+  }
 
   const counts = await countInventoryProductsByView(input);
 

@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     if (!parsed.success) return fail("VALIDATION_ERROR", "Filtros invalidos.", 400);
 
     const limit = parseListLimit(searchParams.get("limit"), { default: 50, max: 100 });
-    return ok(await listInventoryProducts({ ...parsed.data, limit }));
+    return ok(await listInventoryProducts({ ...parsed.data, limit, withBranchStock: searchParams.get("branchStock") === "1" }));
   } catch (error) {
     return toHttpErrorResponse(error);
   }

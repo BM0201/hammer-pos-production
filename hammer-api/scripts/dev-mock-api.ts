@@ -977,7 +977,7 @@ const server = http.createServer(async (req, res) => {
   if (path === "/api/master/inventory/products" && method === "GET") {
     const found = mockProducts.filter((p) => mockMatches(p, url.searchParams.get("q") ?? ""));
     const limit = Number(url.searchParams.get("limit") ?? 50);
-    return ok(res, { rows: found.slice(0, limit).map((p) => ({ id: p.id, sku: p.sku, name: p.name, barcode: null })), nextCursor: null, counts: { ALL: found.length } });
+    return ok(res, { rows: found.slice(0, limit).map((p, i) => ({ id: p.id, sku: p.sku, name: p.name, unit: p.unit, barcode: null, quantityOnHand: (i * 7) % 25, branchStock: branches.map((b, j) => ({ branchId: b.id, quantityOnHand: j === 1 && i === 1 ? -3 : (i * 7 + j * 5) % 25 })) })), nextCursor: null, counts: { ALL: found.length } });
   }
   // ── Carga de precios (un borrador en memoria; PATCH tarda 400 ms como la red real) ──
   if (path === "/api/master/pricing/batches" && method === "GET") {
@@ -998,6 +998,21 @@ const server = http.createServer(async (req, res) => {
       standardSalePrice: mockStandardPrices.get(p.id) ?? 100, globalCost: null, stockByBranchId: {},
     })), branches);
     return ok(res, { filename: "catalogo-completo-mock.xlsx", base64: Buffer.from(buffer).toString("base64"), rowCount: mockProducts.length });
+  }
+  const branchPricingMatch = path.match(/^\/api\/master\/pricing\/product\/([^/]+)\/branches$/);
+  if (branchPricingMatch && method === "GET") {
+    const standard = mockStandardPrices.get(branchPricingMatch[1]) ?? 190;
+    return ok(res, {
+      standardSalePrice: standard,
+      branches: branches.map((b, i) => ({
+        branchId: b.id, branchName: b.name, followsStandard: false,
+        effectivePrice: standard - 25 + i * 10, effectiveCost: 150,
+        marginPercent: ((standard - 25 + i * 10 - 150) / (standard - 25 + i * 10)) * 100,
+        priceExceptionReason: i === 0 ? "Lista de precios (fotos del dueño)" : null,
+        priceExceptionAt: i === 0 ? new Date().toISOString() : null,
+        hasUnexplainedException: i !== 0,
+      })),
+    });
   }
   if (path === "/api/catalog/categories" && method === "GET") return ok(res, mockCategories);
   const detailMatch = path.match(/^\/api\/master\/catalog-inventory\/products\/([^/]+)$/);

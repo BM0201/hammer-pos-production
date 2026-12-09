@@ -13,6 +13,8 @@
  * "external"/↗ — ver inventory-topbar.tsx y sus page.tsx).
  */
 
+import { qty } from "@/lib/format";
+
 export type InventoryGroupKey = "home" | "products" | "stock" | "movements" | "quality";
 export type InventoryTone = "neutral" | "danger" | "warning";
 
@@ -186,8 +188,39 @@ export function groupTone(groupKey: InventoryGroupKey, counts: { negativeStock: 
   return "neutral";
 }
 
-export type NavSearchProduct = { id: string; sku: string; name: string; barcode?: string | null };
-export type NavSearchResultGroup = { kind: "products" | "sections" | "actions"; items: Array<{ id: string; label: string; sublabel?: string; href: string }> };
+export type NavSearchStock = { text: string; detail?: string; tone: "negative" | "zero" | "ok" };
+export type NavSearchProduct = { id: string; sku: string; name: string; barcode?: string | null; stock?: NavSearchStock };
+export type NavSearchResultGroup = { kind: "products" | "sections" | "actions"; items: Array<{ id: string; label: string; sublabel?: string; href: string; stock?: NavSearchStock }> };
+
+/**
+ * Existencia que acompaña a cada producto del buscador. Con una sucursal:
+ * la de esa sucursal. En "Toda la red" (`networkBranches`): el total y el
+ * desglose corto "MGA 12 · MSY 4 · RIV 0". Mismo quantityOnHand
+ * (ProductBranchState, ya en unidad base con fusiones) que muestra la Lista.
+ */
+export function searchStockLabel(
+  row: { unit?: string; quantityOnHand?: number; branchStock?: Array<{ branchId: string; quantityOnHand: number }> },
+  networkBranches: Array<{ id: string; code: string }> | null,
+): NavSearchStock | undefined {
+  const unit = row.unit ? ` ${row.unit}` : "";
+  if (!networkBranches) {
+    if (row.quantityOnHand === undefined) return undefined;
+    return { text: `${qty(row.quantityOnHand)}${unit}`, tone: stockTone(row.quantityOnHand) };
+  }
+  if (!row.branchStock) return undefined;
+  const byBranch = new Map(row.branchStock.map((s) => [s.branchId, s.quantityOnHand]));
+  const parts = networkBranches.map((b) => ({ code: b.code, quantity: byBranch.get(b.id) ?? 0 }));
+  const total = parts.reduce((sum, p) => sum + p.quantity, 0);
+  return {
+    text: `${qty(total)}${unit}`,
+    detail: parts.map((p) => `${p.code} ${qty(p.quantity)}`).join(" · "),
+    tone: parts.some((p) => p.quantity < 0) ? "negative" : stockTone(total),
+  };
+}
+
+function stockTone(quantity: number): NavSearchStock["tone"] {
+  return quantity < 0 ? "negative" : quantity === 0 ? "zero" : "ok";
+}
 
 const SECTION_SEARCH_ENTRIES: Array<{ keywords: string[]; label: string; href: string }> = [
   { keywords: ["conteo", "conteos"], label: "Conteos", href: "/app/master/catalog-inventory?tab=counts" },
@@ -232,9 +265,9 @@ export function buildNavSearchResults(query: string, products: NavSearchProduct[
   if (!q) return [];
 
   const exactCode = products.find((p) => normalize(p.sku) === q || (p.barcode && normalize(p.barcode) === q));
-  const productItems = (exactCode ? [exactCode, ...products.filter((p) => p.id !== exactCode.id)] : products)
+  const productItems: NavSearchResultGroup["items"] = (exactCode ? [exactCode, ...products.filter((p) => p.id !== exactCode.id)] : products)
     .slice(0, 8)
-    .map((p) => ({ id: p.id, label: p.name, sublabel: p.sku, href: `/app/master/catalog-inventory/products/${p.id}` }));
+    .map((p) => ({ id: p.id, label: p.name, sublabel: p.sku, href: `/app/master/catalog-inventory/products/${p.id}`, stock: p.stock }));
   // Más coincidencias de las que caben en el desplegable: la lista de Productos las muestra todas con el mismo texto.
   if (total > productItems.length) {
     productItems.push({
