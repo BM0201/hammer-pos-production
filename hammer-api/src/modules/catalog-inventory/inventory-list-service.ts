@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tokenize } from "@/modules/catalog/product-search";
+import { computeStockStatus } from "@/modules/catalog-inventory/product-state-service";
 
 /**
  * prompt-inventario-v3.md Fase 1.2 — lista de productos para la nueva
@@ -107,10 +108,13 @@ const SORT_EXPR: Record<InventoryProductSort, Prisma.Sql> = {
  * sin fila, no cuenta ni para un lado ni para el otro (la cobertura, no
  * este conteo, es quien dice "todavía falta calcular esto").
  */
+// Presentación derivada de una fusión (METRO de arena): su saldo propio siempre es 0, el real vive en la base.
+const NOT_FUSION_DERIVED = Prisma.sql`NOT EXISTS (SELECT 1 FROM "ProductStockGroupMember" sgm JOIN "ProductStockGroup" sg ON sg.id = sgm."stockGroupId" WHERE sgm."productId" = p.id AND sgm."isActive" AND NOT sgm."isCanonical" AND sg."isActive")`;
+
 const VIEW_COND: Record<Exclude<InventoryProductView, "ALL">, Prisma.Sql> = {
-  NEGATIVE: Prisma.sql`pbs."stockStatus" = 'NEGATIVE'`,
-  LOW: Prisma.sql`pbs."stockStatus" = 'LOW'`,
-  ZERO: Prisma.sql`(pbs."stockStatus" = 'ZERO' OR pbs."productId" IS NULL)`,
+  NEGATIVE: Prisma.sql`pbs."stockStatus" = 'NEGATIVE' AND ${NOT_FUSION_DERIVED}`,
+  LOW: Prisma.sql`pbs."stockStatus" = 'LOW' AND ${NOT_FUSION_DERIVED}`,
+  ZERO: Prisma.sql`(pbs."stockStatus" = 'ZERO' OR pbs."productId" IS NULL) AND ${NOT_FUSION_DERIVED}`,
   NO_COST: Prisma.sql`(pcs."productId" IS NOT NULL AND pcs."hasCost" = false)`,
   NO_PRICE: Prisma.sql`(pcs."productId" IS NOT NULL AND pcs."hasPrice" = false)`,
   NO_CODE: Prisma.sql`(pcs."productId" IS NOT NULL AND pcs."hasCode" = false)`,
@@ -222,9 +226,46 @@ export async function listInventoryProducts(input: ListInventoryProductsInput): 
     }
   }
 
+  await applySharedFusionStock(mapped, input.branchId);
+
   const counts = await countInventoryProductsByView(input);
 
   return { rows: mapped, nextCursor, counts };
+}
+
+/**
+ * Presentaciones derivadas de una fusión (METRO de arena/piedrín) muestran la
+ * existencia compartida: saldo de la base ÷ factor, igual que el POS
+ * (/api/inventory/product-stocks). Solo para mostrar: no toca la BD.
+ */
+async function applySharedFusionStock(rows: InventoryProductRow[], branchId: string): Promise<void> {
+  if (rows.length === 0) return;
+  const derived = await prisma.productStockGroupMember.findMany({
+    where: { productId: { in: rows.map((r) => r.id) }, isActive: true, isCanonical: false, stockGroup: { isActive: true } },
+    select: { productId: true, conversionFactor: true, stockGroupId: true },
+  });
+  if (derived.length === 0) return;
+  const canonicals = await prisma.productStockGroupMember.findMany({
+    where: { stockGroupId: { in: derived.map((d) => d.stockGroupId) }, isActive: true, isCanonical: true },
+    select: { stockGroupId: true, productId: true },
+  });
+  const canonicalByGroup = new Map(canonicals.map((c) => [c.stockGroupId, c.productId]));
+  const states = await prisma.productBranchState.findMany({
+    where: { productId: { in: canonicals.map((c) => c.productId) } },
+    select: { productId: true, branchId: true, quantityOnHand: true },
+  });
+  for (const row of rows) {
+    const member = derived.find((d) => d.productId === row.id);
+    const canonicalId = member && canonicalByGroup.get(member.stockGroupId);
+    if (!member || !canonicalId) continue;
+    const factor = decimalToNumber(member.conversionFactor) || 1;
+    const shared = (s: { quantityOnHand: Prisma.Decimal }) => decimalToNumber(s.quantityOnHand) / factor;
+    const canonicalStates = states.filter((s) => s.productId === canonicalId);
+    const here = canonicalStates.find((s) => s.branchId === branchId);
+    row.quantityOnHand = here ? shared(here) : 0;
+    row.stockStatus = computeStockStatus(row.quantityOnHand, null);
+    if (row.branchStock) row.branchStock = canonicalStates.map((s) => ({ branchId: s.branchId, quantityOnHand: shared(s) }));
+  }
 }
 
 /**
