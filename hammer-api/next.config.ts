@@ -22,7 +22,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   outputFileTracingRoot: process.cwd(),
   // Reduce serverless bundle size by externalising heavy deps.
-  serverExternalPackages: ["@prisma/client", "@prisma/adapter-neon", "@neondatabase/serverless"],
+  // exceljs fuera del bundle: unzipper 0.12 hace require("@aws-sdk/client-s3") (solo para leer de S3, nunca se usa) y webpack no lo encuentra.
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-neon", "@neondatabase/serverless", "exceljs"],
   async headers() {
     return [
       {
