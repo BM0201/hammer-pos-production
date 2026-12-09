@@ -91,108 +91,125 @@ function Section({ title, icon, action, children, className = "" }: { title: str
   );
 }
 
-function CashSection({ sessions }: { sessions: NonNullable<DayView["cashSessions"]> }) {
-  if (sessions.length === 0) {
-    return (
-      <Section title="Caja" icon={<Wallet className="h-4 w-4" />}>
-        <p className="flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
-          <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-text-soft)]" aria-hidden />
-          No hay caja abierta.
-        </p>
-        <Link href="/app/branch/cash" className={`${components.button.base} ${components.button.primary} ${components.button.sizes.md} w-full`}>
-          Abrir caja
-        </Link>
-      </Section>
-    );
-  }
+/** Caja + lo que falta en una sola franja: es lo primero que se mira al llegar y lo que dice qué hacer ahora. */
+function TurnSection({ sessions, pending }: { sessions: DayView["cashSessions"]; pending: DayView["pending"] }) {
+  const countTime = sessions?.some((s) => s.countTime) ?? false;
+  const action = sessions === null
+    ? null
+    : sessions.length === 0
+      ? { href: "/app/branch/cash", label: "Abrir caja", primary: true }
+      : countTime
+        ? { href: "/app/branch/cash?cerrar=1", label: "Contar la gaveta", primary: true }
+        : { href: "/app/branch/cash", label: sessions.every((s) => s.status === "OPEN") ? "Ir a Caja" : "Revisar en Caja", primary: false };
+
   return (
-    <Section title="Caja" icon={<Wallet className="h-4 w-4" />}>
-      <ul className="flex flex-col gap-3">
-        {sessions.map((s) => {
-          const open = s.status === "OPEN";
-          return (
-            <li key={s.id} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3">
-              <p className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
-                <span className={`h-2.5 w-2.5 rounded-full ${open ? "bg-[var(--color-pay)]" : "bg-[var(--color-warning-500)]"}`} aria-hidden />
-                {open ? "Abierta" : s.status === "RECONCILING" ? "En conciliación" : "Cierre automático por revisar"}
-                <span className="font-normal text-[var(--color-text-muted)]">· {s.boxName || s.boxCode}</span>
-              </p>
-              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                Desde las {fmtTimeShort(s.openedAt)} · {s.openedByName}
-              </p>
-              {s.countTime ? (
-                <p className="mt-2 text-sm font-medium text-[var(--color-warning-700)]">Hora del conteo de cierre: cuenta la gaveta.</p>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      {sessions.some((s) => s.countTime) ? (
-        <Link href={"/app/branch/cash?cerrar=1" as Route} className={`${linkButton} w-full`}>Contar la gaveta</Link>
-      ) : (
-        <Link href="/app/branch/cash" className={`${linkButton} w-full`}>
-          {sessions.every((s) => s.status === "OPEN") ? "Ir a Caja" : "Revisar en Caja"}
-        </Link>
-      )}
-    </Section>
+    <Card className="flex flex-col gap-4" data-testid="my-day-turn">
+      {sessions !== null ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 text-[var(--color-text-muted)]" aria-hidden><Wallet className="h-5 w-5" /></span>
+            {sessions.length === 0 ? (
+              <div>
+                <p className="flex items-center gap-2 text-base font-semibold text-[var(--color-text)]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-text-soft)]" aria-hidden />
+                  Caja cerrada
+                </p>
+                <p className="text-sm text-[var(--color-text-muted)]">Ábrela para empezar a cobrar.</p>
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {sessions.map((s) => {
+                  const open = s.status === "OPEN";
+                  return (
+                    <li key={s.id}>
+                      <p className="flex flex-wrap items-center gap-x-2 text-base font-semibold text-[var(--color-text)]">
+                        <span className={`h-2.5 w-2.5 rounded-full ${open ? "bg-[var(--color-pay)]" : "bg-[var(--color-warning-500)]"}`} aria-hidden />
+                        {open ? "Caja abierta" : s.status === "RECONCILING" ? "Caja en conciliación" : "Cierre automático por revisar"}
+                        <span className="font-normal text-[var(--color-text-muted)]">· {s.boxName || s.boxCode}</span>
+                      </p>
+                      <p className="text-sm text-[var(--color-text-muted)]">Desde las {fmtTimeShort(s.openedAt)} · {s.openedByName}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {action ? (
+            <Link
+              href={action.href as Route}
+              className={`${components.button.base} ${action.primary ? components.button.primary : components.button.secondary} ${components.button.sizes.md} min-h-11 w-full sm:w-auto sm:min-w-40`}
+            >
+              {action.label}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
+      {countTime ? (
+        <p className="flex items-center gap-2 rounded-xl bg-[var(--color-warning-50)] px-3 py-2.5 text-sm font-medium text-[var(--color-warning-700)]">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+          Ya es hora del conteo de cierre: cuenta la gaveta.
+        </p>
+      ) : null}
+
+      <div className={sessions !== null ? "border-t border-[var(--color-border)] pt-4" : ""}>
+        {pending.length === 0 ? (
+          <p className="flex items-center gap-2 text-sm font-medium text-[var(--color-success-700)]">
+            <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
+            Todo al día: no hay nada pendiente.
+          </p>
+        ) : (
+          <>
+            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
+              <ClipboardCheck className="h-4 w-4 text-[var(--color-text-muted)]" aria-hidden />
+              Lo que falta
+            </h2>
+            <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {pending.map((p) => {
+                const cfg = PENDING[p.key];
+                return (
+                  <li key={p.key}>
+                    <Link
+                      href={cfg.href as Route}
+                      className="flex min-h-[52px] items-center gap-3 rounded-xl border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] px-3 py-2 text-[var(--color-warning-700)] transition-colors hover:border-[var(--color-warning-500)] active:scale-[0.99]"
+                    >
+                      <span aria-hidden>{cfg.icon}</span>
+                      <span className="text-xl font-bold tabular-nums">{p.count}</span>
+                      <span className="flex-1 text-sm font-medium">{cfg.label(p.count)}</span>
+                      <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 
-function PendingSection({ pending }: { pending: DayView["pending"] }) {
-  return (
-    <Section title="Lo que falta" icon={<ClipboardCheck className="h-4 w-4" />}>
-      {pending.length === 0 ? (
-        <p className="flex items-center gap-2 rounded-xl bg-[var(--color-success-50)] px-3 py-3 text-sm font-medium text-[var(--color-success-700)]">
-          <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
-          Todo al día. No hay nada pendiente.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {pending.map((p) => {
-            const cfg = PENDING[p.key];
-            return (
-              <li key={p.key}>
-                <Link
-                  href={cfg.href as Route}
-                  className="flex min-h-[52px] items-center gap-3 rounded-xl border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] px-3 py-2 text-[var(--color-warning-700)] transition-colors hover:border-[var(--color-warning-500)] active:scale-[0.99]"
-                >
-                  <span aria-hidden>{cfg.icon}</span>
-                  <span className="text-xl font-bold tabular-nums">{p.count}</span>
-                  <span className="flex-1 text-sm font-medium">{cfg.label(p.count)}</span>
-                  <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Section>
-  );
-}
-
-/** Solo cantidades: con los montos se podría sacar cuánto debe haber en la gaveta antes del conteo. */
-function SalesSection({ sales }: { sales: DayView["sales"] }) {
-  const max = Math.max(1, ...sales.byMethod.map((m) => m.count));
+/**
+ * Cuántas ventas y cómo pagaron, con los últimos cobros debajo: es el mismo tema.
+ * Solo cantidades; el monto de cada ticket se ve al tocarlo, uno a la vez, para
+ * que no se pueda sumar la gaveta antes del conteo.
+ */
+function SalesSection({ sales, recent }: { sales: DayView["sales"]; recent: DayView["recentSales"] }) {
+  const [shownId, setShownId] = useState<string | null>(null);
   return (
     <Section title="Ventas de hoy" icon={<Receipt className="h-4 w-4" />}>
-      <div>
-        <p className="text-3xl font-bold tabular-nums text-[var(--color-text)]" data-testid="my-day-sales-count">{sales.paidCount}</p>
-        <p className="mt-0.5 text-sm text-[var(--color-text-muted)]">{sales.paidCount === 1 ? "venta cobrada" : "ventas cobradas"}</p>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <p className="leading-none">
+          <span className="text-4xl font-bold tabular-nums text-[var(--color-text)]" data-testid="my-day-sales-count">{sales.paidCount}</span>
+          <span className="ml-2 text-sm text-[var(--color-text-muted)]">{sales.paidCount === 1 ? "venta cobrada" : "ventas cobradas"}</span>
+        </p>
       </div>
       {sales.byMethod.length > 0 ? (
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-wrap gap-2">
           {sales.byMethod.map((m) => (
-            <li key={m.method}>
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="text-[var(--color-text-secondary)]">{METHOD_LABEL[m.method] ?? m.method}</span>
-                <span className="font-semibold tabular-nums text-[var(--color-text)]">{m.count}</span>
-              </div>
-              {m.method === "CASH" && (sales.usdCount ?? 0) > 0 ? (
-                <p className="text-xs text-[var(--color-text-muted)]">de esos, {sales.usdCount} en dólares</p>
-              ) : null}
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--color-surface-alt)]" aria-hidden>
-                <div className="h-full rounded-full bg-[var(--color-pay)]" style={{ width: `${(m.count / max) * 100}%` }} />
-              </div>
+            <li key={m.method} className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-3 py-1 text-sm text-[var(--color-text-secondary)]">
+              {METHOD_LABEL[m.method] ?? m.method} <span className="font-semibold tabular-nums text-[var(--color-text)]">{m.count}</span>
+              {m.method === "CASH" && (sales.usdCount ?? 0) > 0 ? <span className="text-xs text-[var(--color-text-muted)]"> · {sales.usdCount} en US$</span> : null}
             </li>
           ))}
         </ul>
@@ -203,48 +220,43 @@ function SalesSection({ sales }: { sales: DayView["sales"] }) {
           {sales.cancelledCount === 1 ? "1 venta anulada" : `${sales.cancelledCount} ventas anuladas`}
         </p>
       ) : null}
-    </Section>
-  );
-}
 
-/** El monto de cada ticket solo se ve al tocarlo, uno a la vez: la lista no deja sumar la gaveta de un vistazo. */
-function RecentSalesSection({ recent }: { recent: DayView["recentSales"] }) {
-  const [shownId, setShownId] = useState<string | null>(null);
-  return (
-    <Section title="Últimos cobros" icon={<Receipt className="h-4 w-4" />}>
-      {recent.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Todavía no hay cobros hoy.</p>
-      ) : (
-        <ul className="divide-y divide-[var(--color-border)]">
-          {recent.map((s) => {
-            const shown = shownId === s.paymentId;
-            return (
-              <li key={s.paymentId}>
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full items-center gap-3 py-2.5 text-left"
-                  onClick={() => setShownId(shown ? null : s.paymentId)}
-                  aria-expanded={shown}
-                  data-testid="my-day-recent-sale"
-                >
-                  <span className="w-[4.75rem] shrink-0 text-xs tabular-nums text-[var(--color-text-muted)]">{fmtTimeShort(s.paidAt)}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-[var(--color-text)]">{s.orderNumber}</span>
-                    <span className="text-xs text-[var(--color-text-muted)]">{METHOD_LABEL[s.method] ?? s.method}</span>
-                  </span>
-                  {shown ? (
-                    <span className="text-sm font-semibold tabular-nums text-[var(--color-text)]">{money(s.amount)}</span>
-                  ) : (
-                    <span className="flex items-center gap-1 text-xs text-[var(--color-text-muted)]">
-                      <Eye className="h-3.5 w-3.5" aria-hidden /> Ver monto
+      <div className="border-t border-[var(--color-border)] pt-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Últimos cobros</h3>
+        {recent.length === 0 ? (
+          <p className="mt-2 text-sm text-[var(--color-text-muted)]">Todavía no hay cobros hoy.</p>
+        ) : (
+          <ul className="divide-y divide-[var(--color-border)]">
+            {recent.map((s) => {
+              const shown = shownId === s.paymentId;
+              return (
+                <li key={s.paymentId}>
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center gap-3 py-2.5 text-left"
+                    onClick={() => setShownId(shown ? null : s.paymentId)}
+                    aria-expanded={shown}
+                    data-testid="my-day-recent-sale"
+                  >
+                    <span className="w-16 shrink-0 text-xs tabular-nums text-[var(--color-text-muted)]">{fmtTimeShort(s.paidAt)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-[var(--color-text)]" title={s.orderNumber}>{s.orderNumber}</span>
+                      <span className="text-xs text-[var(--color-text-muted)]">{METHOD_LABEL[s.method] ?? s.method}</span>
                     </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    {shown ? (
+                      <span className="text-sm font-semibold tabular-nums text-[var(--color-text)]">{money(s.amount)}</span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs text-[var(--color-text-muted)]">
+                        <Eye className="h-3.5 w-3.5" aria-hidden /> Ver monto
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </Section>
   );
 }
@@ -265,7 +277,7 @@ function coverLabel(p: DayView["lowStock"][number]): string {
   return `${days} ${days === 1 ? "día" : "días"}`;
 }
 
-function StockSection({ items, className }: { items: DayView["lowStock"]; className?: string }) {
+function StockSection({ items, paidCount, className }: { items: DayView["lowStock"]; paidCount: number; className?: string }) {
   const toOrder = items.filter((p) => p.level === "out" || p.level === "short").length;
   return (
     <Section
@@ -278,9 +290,11 @@ function StockSection({ items, className }: { items: DayView["lowStock"]; classN
         </span>
       ) : null}
     >
-      <p className="-mt-1 text-xs text-[var(--color-text-muted)]">Lo vendido hoy y para cuántos días queda, al ritmo de las últimas 2 semanas.</p>
+      <p className="-mt-1 text-xs text-[var(--color-text-muted)]">Lo cobrado hoy y para cuántos días queda, al ritmo de las últimas 2 semanas. Lo más urgente va primero.</p>
       {items.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-secondary)]">Todavía no se vende nada hoy.</p>
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          {paidCount === 0 ? "Cuando se cobre la primera venta, aquí verás para cuántos días alcanza lo vendido." : "Lo cobrado hoy no lleva existencia."}
+        </p>
       ) : (
         <ul className="grid gap-x-6 sm:grid-cols-2">
           {items.map((p) => (
@@ -373,12 +387,15 @@ export default function BranchDayPage() {
         ) : null}
       </header>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {data.cashSessions ? <CashSection sessions={data.cashSessions} /> : null}
-        <PendingSection pending={data.pending} />
-        <SalesSection sales={data.sales} />
-        <RecentSalesSection recent={data.recentSales} />
-        <StockSection items={data.lowStock} className="md:col-span-2" />
+      <TurnSection sessions={data.cashSessions} pending={data.pending} />
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <SalesSection sales={data.sales} recent={data.recentSales} />
+        <StockSection items={data.lowStock} paidCount={data.sales.paidCount} className="lg:col-span-2" />
+      </div>
+
+      {/* Trámites con la caja: van al final, lo de arriba es lo que se mira en cada pasada. */}
+      <div className="grid gap-4 md:grid-cols-2">
         <LoanRequestPanel branchId={branchId} />
         <MaterialPurchasePanel branchId={branchId} />
       </div>

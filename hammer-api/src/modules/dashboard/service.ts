@@ -20,7 +20,12 @@ type DayViewAccess = Record<PendingKey, boolean> & { cash: boolean };
  */
 export async function getBranchDayView(branchId: string, userId: string, access: DayViewAccess) {
   const window = getOperationalWindowForManaguaDate();
-  const todayOrders = { branchId, status: { not: SaleOrderStatus.CANCELLED }, createdAt: { gte: window.start, lt: window.end } };
+  // "Vendido hoy" = cobrado hoy, igual que el conteo de Ventas de hoy (una orden de ayer cobrada hoy cuenta hoy).
+  const todayOrders = {
+    branchId,
+    status: { not: SaleOrderStatus.CANCELLED },
+    payments: { some: { status: PaymentStatus.POSTED, paidAt: { gte: window.start, lt: window.end } } },
+  };
 
   const [sales, cashSessions, payments, myDrafts, dispatches, transports, approvals, recentPayments, soldToday] = await Promise.all([
     getBranchSalesRealtimeSummary(branchId),
