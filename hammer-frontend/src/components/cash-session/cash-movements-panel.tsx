@@ -8,6 +8,7 @@ import { canInBranch, CAPABILITIES } from "@/modules/rbac/policies";
 import { CATEGORY_LABELS } from "@/components/expenses/expense-manager.types";
 import { AlertTriangle, Banknote, BrickWall, Bus, Camera, CheckCircle2, Hammer, Landmark, Lightbulb, Package, Pencil, SprayCan, UserRound, Utensils, Wrench, X, type LucideIcon } from "lucide-react";
 import { money } from "@/lib/format";
+import { MaterialPurchasePanel } from "@/components/inventory/material-purchase-panel";
 
 /**
  * prompt-caja-gastos-pos-cobro.md Commit 2 — "Salida de dinero de la caja"
@@ -45,7 +46,10 @@ const EXPENSE_ITEMS: ExpenseItemDef[] = [
 ];
 
 /** "No es gasto" — no suma al gasto operativo. */
-const PURCHASE_ITEM = { icon: BrickWall, label: "Compra de mercadería o flete", examples: "arena, bloques, cemento, viaje de material" };
+const PURCHASE_ITEM = { icon: BrickWall, label: "Compra de mercadería o flete", examples: "bloques, cemento, viaje de material" };
+/** Arena, piedrín… pagados con caja: el mismo flujo que Mi día, entra al inventario cuando Master confirma. */
+const MATERIAL_ITEM = { icon: Package, label: "Arena, piedrín o material suelto", examples: "sale de la caja y entra al inventario cuando Master confirma" };
+const LOOSE_MATERIAL_WORDS = /arena|piedr[ií]n|bol[oó]n|selecto/i;
 const CASH_OUT_ITEM = { icon: Banknote, label: "Retiro o envío de dinero", examples: "envío a Master o bóveda" };
 
 type Selection =
@@ -139,7 +143,7 @@ export function CashMovementsPanel({
   const [cashOutReasonKey, setCashOutReasonKey] = useState<string | null>(null);
   const [supplierName, setSupplierName] = useState("");
   const [purchaseKind, setPurchaseKind] = useState<"GOODS" | "FREIGHT">("GOODS");
-  const [materialArrived, setMaterialArrived] = useState(false);
+  const [materialMode, setMaterialMode] = useState(false);
 
   const [receiptChoice, setReceiptChoice] = useState<"photo" | "none" | null>(null);
   const [receiptPhotoUrl, setReceiptPhotoUrl] = useState<string | null>(null);
@@ -179,7 +183,7 @@ export function CashMovementsPanel({
     setCashOutReasonKey(null);
     setSupplierName("");
     setPurchaseKind("GOODS");
-    setMaterialArrived(false);
+    setMaterialMode(false);
     setReceiptChoice(null);
     setReceiptPhotoUrl(null);
     setFormError("");
@@ -349,9 +353,16 @@ export function CashMovementsPanel({
     const entry = pickList[index];
     if (!entry) return;
     setFormError("");
+    setMaterialMode(false);
     if (entry.group === "expense") setSelection({ kind: "expense", item: entry.item });
     else if (entry.group === "purchase") setSelection({ kind: "purchase" });
     else setSelection({ kind: "cashout" });
+    setStep("detail");
+  }
+
+  function pickMaterial() {
+    resetForm();
+    setMaterialMode(true);
     setStep("detail");
   }
 
@@ -476,6 +487,17 @@ export function CashMovementsPanel({
                 <>
                   <p className="pt-2 text-[0.7rem] font-bold uppercase tracking-wide text-[var(--color-text-soft)]">No es gasto (no suma al gasto operativo)</p>
                   <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={pickMaterial}
+                    className={`col-span-2 flex min-h-[52px] w-full items-start gap-2 rounded-lg border-[1.5px] px-2.5 py-2 text-left transition-colors ${materialMode ? "border-[var(--color-master-500)] bg-[var(--color-master-50)]" : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-info-400)]"}`}
+                  >
+                    <MATERIAL_ITEM.icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold leading-tight text-[var(--color-text)]">{MATERIAL_ITEM.label}</span>
+                      <span className="mt-0.5 block text-[0.7rem] leading-snug text-[var(--color-text-muted)]">{MATERIAL_ITEM.examples}</span>
+                    </span>
+                  </button>
                   {(["purchase", "cashout"] as const).map((g) => {
                     const idx = pickList.findIndex((e) => e.group === g);
                     const def = g === "purchase" ? PURCHASE_ITEM : CASH_OUT_ITEM;
@@ -502,7 +524,27 @@ export function CashMovementsPanel({
 
             {/* Columna 2 — Detalle y monto */}
             <div className={`${step === "detail" || step === "confirm" ? "block" : "hidden"} md:block space-y-3`} onKeyDown={handleDetailKeyDown}>
-              {!selection ? (
+              {materialMode ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-semibold leading-tight text-[var(--color-text)]">
+                      <Package className="h-4 w-4 text-[var(--color-text-muted)]" aria-hidden /> {MATERIAL_ITEM.label}
+                    </span>
+                    <button type="button" className="min-h-9 shrink-0 px-1 text-xs font-semibold text-[var(--color-info-600)] hover:underline" onClick={() => { setMaterialMode(false); setStep("pick"); }}>← Cambiar</button>
+                  </div>
+                  <MaterialPurchasePanel
+                    branchId={branchId}
+                    embedded
+                    onDone={() => {
+                      setSuccessMessage("Anotado en Compra de material: Master confirma la carga al inventario.");
+                      resetForm();
+                      setOpen(false);
+                      onRegistered?.();
+                      void loadMovements();
+                    }}
+                  />
+                </div>
+              ) : !selection ? (
                 <p className="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-6 text-center text-xs text-[var(--color-text-soft)]">Elegí qué fue para continuar →</p>
               ) : (
                 <form
@@ -584,13 +626,14 @@ export function CashMovementsPanel({
                               <option value="FREIGHT">Flete</option>
                             </select>
                           </label>
-                          <label className="flex items-center gap-2 text-xs sm:col-span-2">
-                            <input type="checkbox" checked={materialArrived} onChange={(e) => setMaterialArrived(e.target.checked)} disabled={submitting} />
-                            <span className="font-medium text-[var(--color-text-secondary)]">¿Ya llegó el material?</span>
-                          </label>
-                          {materialArrived && (
-                            <p className="text-[0.7rem] text-[var(--color-info-700)] sm:col-span-2">Después de registrar, hacé la Entrada en Inventario para que el stock quede reflejado — esta pantalla solo anota que el dinero salió.</p>
-                          )}
+                          {purchaseKind === "GOODS" && LOOSE_MATERIAL_WORDS.test(description) ? (
+                            <div className="grid gap-2 rounded-lg bg-[var(--color-warning-50)] px-3 py-2 text-xs text-[var(--color-warning-700)] sm:col-span-2">
+                              <span>¿Es arena o piedrín? Regístralo como material suelto para que entre al inventario.</span>
+                              <button type="button" className="min-h-11 rounded-lg border border-[var(--color-warning-500)] px-3 text-xs font-semibold" onClick={pickMaterial}>Cambiar a material suelto</button>
+                            </div>
+                          ) : purchaseKind === "GOODS" ? (
+                            <p className="text-[0.7rem] text-[var(--color-text-muted)] sm:col-span-2">Esto solo anota que salió el dinero: no carga nada al inventario.</p>
+                          ) : null}
                         </div>
                       )}
 
@@ -631,7 +674,7 @@ export function CashMovementsPanel({
             </div>
 
             {/* Columna 3 — Así queda anotado */}
-            <div className={`${step !== "pick" ? "block" : "hidden"} md:block md:col-span-2 lg:col-span-1 lg:sticky lg:top-4 lg:self-start space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3`}>
+            <div className={`${materialMode ? "hidden" : step !== "pick" ? "block md:block" : "hidden md:block"} md:col-span-2 lg:col-span-1 lg:sticky lg:top-4 lg:self-start space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3`}>
               <p className="text-[0.7rem] font-bold uppercase tracking-wide text-[var(--color-text-soft)]">Así queda anotado</p>
               {!selection ? (
                 <p className="text-xs text-[var(--color-text-soft)]">Elegí qué fue para ver el resumen.</p>

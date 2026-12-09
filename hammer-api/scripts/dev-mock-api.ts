@@ -924,6 +924,18 @@ const server = http.createServer(async (req, res) => {
       createdBy: { fullName: "María López", username: "maria" }, operatingExpense: m.expense ?? null, cashPurchase: null,
     })));
   }
+  if (path === "/api/branch/material-purchases") {
+    if (req.method === "POST") return ok(res, { requestId: "mp-mock", cashPurchaseId: "cp-mock" });
+    return ok(res, {
+      products: [
+        { id: "p-lata-arena", name: "LATA DE ARENA", unit: "LATA" },
+        { id: "p-lata-piedrin", name: "LATA DE PIEDRIN", unit: "LATA" },
+      ],
+      requests: [],
+      cashOpen: url.searchParams.get("branchId") === "br-central",
+      retainedAvailable: 12500,
+    });
+  }
   if (path === "/api/branch/dashboard") {
     const branch = branches.find((b) => b.id === url.searchParams.get("branchId")) ?? branches[0];
     const at = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };

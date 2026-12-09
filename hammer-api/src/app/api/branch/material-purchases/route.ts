@@ -14,6 +14,7 @@ const requestSchema = z.object({
   quantity: z.coerce.number().positive(),
   amount: z.coerce.number().positive(),
   supplierName: z.string().trim().max(160).optional().nullable(),
+  paidFrom: z.enum(["CASH_BOX", "RETAINED"]).optional(),
 });
 
 /** GET /api/branch/material-purchases?branchId= — materiales sueltos y compras recientes de la sucursal. */
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** POST /api/branch/material-purchases — paga con caja y deja la carga al inventario esperando a Master. */
+/** POST /api/branch/material-purchases — paga con caja o con lo guardado sin depositar y deja la carga al inventario esperando a Master. */
 export async function POST(req: NextRequest) {
   try {
     const session = await getCurrentSession();
