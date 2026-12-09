@@ -82,6 +82,8 @@ type ReceivePurchaseOrderInput = {
   createPriceReviewAlerts?: boolean;
   allowOverReceive?: boolean;
   notes?: string;
+  /** Días de crédito decididos al recibir (0 = contado). Solo cuenta en la primera recepción. */
+  paymentTermDays?: number | null;
 };
 type ReceivePurchaseOrderItem = NonNullable<ReceivePurchaseOrderInput["items"]>[number];
 
@@ -862,15 +864,21 @@ export async function receivePurchaseOrderTx(
     // primera entrega de mercadería, no la última. po.dueDate ya viene
     // cargado del findUnique de arriba (sin select explícito trae todos los
     // escalares) — si ya tiene valor, esta orden ya recibió antes.
+    // El plazo que se pone al recibir manda sobre el del proveedor (un pedido puede venir de contado aunque el proveedor dé crédito).
+    const termAtReceive = po.dueDate == null && input.paymentTermDays != null ? Number(input.paymentTermDays) : null;
+    if (termAtReceive != null && (!Number.isInteger(termAtReceive) || termAtReceive < 0 || termAtReceive > 365)) {
+      throw new Error("INVALID_INPUT: Los días de crédito deben ser un número entero entre 0 y 365");
+    }
+    const termDays = termAtReceive ?? po.paymentTermDaysSnapshot;
     const dueDate = po.dueDate ?? (
-      po.paymentTermDaysSnapshot != null
-        ? new Date(Date.now() + po.paymentTermDaysSnapshot * 24 * 60 * 60 * 1000)
+      termDays != null
+        ? new Date(Date.now() + termDays * 24 * 60 * 60 * 1000)
         : new Date()
     );
     const newStatus = fullyReceived ? "RECEIVED" : "APPROVED";
     const updateResult = await tx.purchaseOrder.updateMany({
       where: { id, status: statusAtLock },
-      data: { status: newStatus, dueDate },
+      data: { status: newStatus, dueDate, ...(termAtReceive != null ? { paymentTermDaysSnapshot: termAtReceive } : {}) },
     });
     if (updateResult.count === 0) throw new Error("ALREADY_PROCESSED");
 
@@ -893,6 +901,8 @@ export async function receivePurchaseOrderTx(
           warnings,
           supplierId: po.supplierId,
           supplierName: po.supplierNameSnapshot ?? po.supplier ?? null,
+          paymentTermDays: termDays,
+          dueDate: dueDate.toISOString(),
         } as unknown as Prisma.InputJsonValue,
       },
     });

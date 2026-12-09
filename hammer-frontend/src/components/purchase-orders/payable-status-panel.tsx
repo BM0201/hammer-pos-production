@@ -24,7 +24,44 @@ type PurchaseOrderPayable = {
   daysOverdue: number | null;
 };
 
-type NioAccount = { id: string; bankName: string; owner: string | null; accountAlias: string; accountNumber: string; currencyCode: string; type: string; isActive: boolean; balance: { balance: number } };
+export type NioAccount = { id: string; bankName: string; owner: string | null; accountAlias: string; accountNumber: string; currencyCode: string; type: string; isActive: boolean; balance: { balance: number } };
+
+/** Cuentas de banco en córdobas que pueden pagar un pedido (D3: una sola moneda). Carga al habilitarse. */
+export function useNioPayAccounts(enabled: boolean) {
+  const [accounts, setAccounts] = useState<NioAccount[] | null>(null);
+  useEffect(() => {
+    if (!enabled || accounts !== null) return;
+    apiFetch("/api/master/treasury/bank-accounts/with-balances")
+      .then(async (res) => {
+        const raw = await res.json();
+        if (!res.ok) throw new Error(raw?.error?.message ?? "No se pudieron cargar las cuentas.");
+        const all = unwrapApiData(raw) as NioAccount[];
+        setAccounts(all.filter((a) => a.type === "BANK" && a.currencyCode === "NIO" && a.isActive));
+      })
+      .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudieron cargar las cuentas."));
+  }, [enabled, accounts]);
+  return accounts;
+}
+
+/** Registra un pago a proveedor ligado al pedido (Tesorería). */
+export async function recordPurchaseOrderPayment(input: { purchaseOrderId: string; accountId: string; amount: number; supplierName: string; reference?: string; notes?: string }) {
+  const res = await apiFetch("/api/master/treasury/payments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      accountId: input.accountId,
+      amount: input.amount,
+      entryType: "SUPPLIER_PAYMENT",
+      counterpartyType: "SUPPLIER",
+      counterpartyName: input.supplierName || null,
+      purchaseOrderId: input.purchaseOrderId,
+      reference: input.reference?.trim() || null,
+      notes: input.notes?.trim() || null,
+    }),
+  });
+  const raw = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(raw?.error?.message ?? "No se pudo registrar el pago.");
+}
 
 export function PayableStatusPanel({
   purchaseOrderId,
@@ -38,26 +75,12 @@ export function PayableStatusPanel({
   onPaymentRecorded: () => void;
 }) {
   const [showForm, setShowForm] = useState(false);
-  const [accounts, setAccounts] = useState<NioAccount[] | null>(null);
+  const accounts = useNioPayAccounts(showForm);
   const [accountId, setAccountId] = useState("");
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!showForm || accounts !== null) return;
-    apiFetch("/api/master/treasury/bank-accounts/with-balances")
-      .then(async (res) => {
-        const raw = await res.json();
-        if (!res.ok) throw new Error(raw?.error?.message ?? "No se pudieron cargar las cuentas.");
-        const all = unwrapApiData(raw) as NioAccount[];
-        // D3 (prompt-cxp.md) — una sola moneda por ahora: solo cuentas de
-        // banco en córdobas pueden pagar una orden de compra.
-        setAccounts(all.filter((a) => a.type === "BANK" && a.currencyCode === "NIO" && a.isActive));
-      })
-      .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudieron cargar las cuentas."));
-  }, [showForm, accounts]);
 
   if (!payable) return null;
 
@@ -75,22 +98,7 @@ export function PayableStatusPanel({
 
     setSaving(true);
     try {
-      const res = await apiFetch("/api/master/treasury/payments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accountId,
-          amount: numeric,
-          entryType: "SUPPLIER_PAYMENT",
-          counterpartyType: "SUPPLIER",
-          counterpartyName: supplierName || null,
-          purchaseOrderId,
-          reference: reference.trim() || null,
-          notes: notes.trim() || null,
-        }),
-      });
-      const raw = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(raw?.error?.message ?? "No se pudo registrar el pago.");
+      await recordPurchaseOrderPayment({ purchaseOrderId, accountId, amount: numeric, supplierName, reference, notes });
       toast.success("Pago registrado.");
       setShowForm(false);
       setAmount(""); setReference(""); setNotes(""); setAccountId("");

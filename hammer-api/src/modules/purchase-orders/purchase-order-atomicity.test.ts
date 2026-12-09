@@ -229,6 +229,21 @@ test("receivePurchaseOrder parcial: el segundo intento recalcula el pendiente FR
   assert.equal(movements.filter((m) => m.movementType === "PURCHASE_IN").length, 1, "el reintento no debe crear un segundo movimiento");
 });
 
+test("Recibir de contado (0 días) manda sobre los 30 del proveedor: vence hoy; un segundo recibo no lo cambia", async () => {
+  const { tx, po } = createPoFakeStore({ status: "APPROVED", quantity: 100 });
+  await receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false, paymentTermDays: 0, items: [{ productId: PRODUCT_ID, quantityReceived: 60 }] });
+  assert.equal(po.paymentTermDaysSnapshot, 0);
+  const firstDue = po.dueDate!.getTime();
+  assert.ok(Math.abs(firstDue - Date.now()) < 60_000, "contado vence hoy");
+  await receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false, paymentTermDays: 15 });
+  assert.equal(po.dueDate!.getTime(), firstDue, "el plazo lo fija la primera recepción");
+});
+
+test("Días de crédito inválidos al recibir se rechazan", async () => {
+  const { tx } = createPoFakeStore({ status: "APPROVED", quantity: 100 });
+  await assert.rejects(() => receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false, paymentTermDays: -3 }), /días de crédito/);
+});
+
 test("LA QUE IMPORTA — doble cancelPurchaseOrder: el segundo falla", async () => {
   const { tx, po } = createPoFakeStore({ status: "DRAFT" });
   const first = await cancelPurchaseOrderTx(tx, PO_ID, "user-1");

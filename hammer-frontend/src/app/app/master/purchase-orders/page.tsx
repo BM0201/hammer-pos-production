@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import toast from "react-hot-toast";
+import dynamic from "next/dynamic";
 import {
   Plus,
   CheckCircle,
@@ -19,15 +20,18 @@ import {
   ReceiptText,
   Search,
   Printer,
+  Landmark,
 } from "lucide-react";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { openPrintableDocument, recordPrintAudit } from "@/lib/printing";
-import { money, qty, fmtDate, fmtDateTime } from "@/lib/format";
-import { PayableStatusPanel } from "@/components/purchase-orders/payable-status-panel";
+import { money, qty, fmtDate, fmtDateTime, formatBankAccountOption } from "@/lib/format";
+import { PayableStatusPanel, useNioPayAccounts, recordPurchaseOrderPayment } from "@/components/purchase-orders/payable-status-panel";
 import { ProductCombobox } from "@/components/catalog-inventory/product-combobox";
 import { useSubmitting } from "@/lib/client/use-submitting";
 import { BranchMatrix } from "@/components/multi-branch/branch-matrix";
 import { type MatrixLine, buildMatrixPayloadLines, buildBranchPreviews } from "@/lib/multi-branch-matrix";
+
+const PayablesPanel = dynamic(() => import("@/components/treasury/payables-panel").then((m) => m.PayablesPanel), { ssr: false });
 
 /* ── Types ── */
 type Product = { id: string; sku: string; name: string; unit: string };
@@ -96,6 +100,10 @@ type PurchaseOrder = {
   receptionState?: "NONE" | "PARTIAL" | "FULL";
   /** prompt-cxp.md Fase 4 — null en DRAFT (sin recepciones todavía). */
   payable?: PurchaseOrderPayable | null;
+  /** Días de crédito (del proveedor, o los que se pusieron al recibir). */
+  paymentTermDaysSnapshot?: number | null;
+  /** Se fija en la primera recepción: si ya tiene, el pago ya se decidió. */
+  dueDate?: string | null;
 };
 type Branch = { id: string; code: string; name: string };
 type PurchaseOrderLineForm = { productId: string; quantity: string; unitCostBeforeTax: string; taxRate: string };
@@ -213,6 +221,14 @@ function ReceivePurchaseOrderModal({
   const [createPriceReviewAlerts, setCreatePriceReviewAlerts] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  // El pago se decide al recibir la primera vez: a crédito (N días) o ya pagado de contado.
+  const firstReceipt = !order.dueDate;
+  const [payMode, setPayMode] = useState<"CREDIT" | "PAID">(order.paymentTermDaysSnapshot ? "CREDIT" : "PAID");
+  const [creditDays, setCreditDays] = useState(String(order.paymentTermDaysSnapshot || 30));
+  const [payAccountId, setPayAccountId] = useState("");
+  const [payReference, setPayReference] = useState("");
+  const payAccounts = useNioPayAccounts(firstReceipt && payMode === "PAID");
+  const supplierName = (order.supplierRef?.name ?? order.supplierNameSnapshot ?? order.supplier) || "";
 
   const totalToReceive = order.lines.reduce((acc, line) => acc + (parseFloat(quantities[line.id as string] ?? "0") || 0), 0);
   const linesWithQty = order.lines.filter((line) => (parseFloat(quantities[line.id as string] ?? "0") || 0) > 0).length;
@@ -242,6 +258,16 @@ function ReceivePurchaseOrderModal({
       }
     }
 
+    const days = Number(creditDays);
+    if (firstReceipt && payMode === "CREDIT" && (!Number.isInteger(days) || days < 1 || days > 365)) {
+      setLocalError("Pon los días de crédito (1 a 365).");
+      return;
+    }
+    if (firstReceipt && payMode === "PAID" && !payAccountId) {
+      setLocalError("Elige de qué cuenta salió el pago.");
+      return;
+    }
+
     try {
       setSubmitting(true);
       setLocalError(null);
@@ -258,11 +284,23 @@ function ReceivePurchaseOrderModal({
           createPriceReviewAlerts,
           allowOverReceive,
           notes: notes || undefined,
+          paymentTermDays: firstReceipt ? (payMode === "PAID" ? 0 : days) : undefined,
         }),
       });
       const raw = await res.json();
       if (!res.ok) throw new Error(raw.error?.message ?? raw.message ?? "Error al recibir inventario");
       const data = unwrapApiData(raw);
+      if (firstReceipt && payMode === "PAID") {
+        // Lo que se debe sale de lo recibido (flete incluido): se paga ese saldo.
+        try {
+          const detailRes = await apiFetch(`/api/master/purchase-orders/${order.id}`);
+          const detail = unwrapApiData(await detailRes.json()) as PurchaseOrder;
+          const balance = detail.payable?.balance ?? 0;
+          if (balance > 0.001) await recordPurchaseOrderPayment({ purchaseOrderId: order.id, accountId: payAccountId, amount: balance, supplierName, reference: payReference, notes: "Pagado de contado al recibir" });
+        } catch (payError) {
+          toast.error(`Se recibió la mercadería, pero el pago no se anotó: ${getErrorMessage(payError, "error")}. Anótalo en el detalle del pedido.`, { duration: 8000 });
+        }
+      }
       const warningCount = Array.isArray(data?.warnings) ? data.warnings.length : 0;
       toast.success(
         `Recibidas ${items.length} línea${items.length === 1 ? "" : "s"}${warningCount ? ` · ${warningCount} alerta${warningCount === 1 ? "" : "s"} de precio` : ""}`,
@@ -360,6 +398,54 @@ function ReceivePurchaseOrderModal({
             </label>
           </div>
 
+          <fieldset className="rounded-lg border border-[var(--color-border)] px-3 py-3">
+            <legend className="px-1 text-[0.8125rem] font-semibold text-[var(--color-text)]">¿Cómo se paga este pedido?</legend>
+            {firstReceipt ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pago del pedido">
+                  {([["CREDIT", "A crédito", "Queda en Por pagar hasta que se pague"], ["PAID", "Ya se pagó (contado)", "Se anota el pago ahora"]] as const).map(([value, label, hint]) => (
+                    <button key={value} type="button" role="radio" aria-checked={payMode === value} onClick={() => setPayMode(value)}
+                      className={`min-h-[44px] rounded-lg border px-3 py-2 text-left text-[0.8125rem] transition-colors ${payMode === value ? "border-[var(--color-master-600)] bg-[var(--color-master-50)] text-[var(--color-master-700)]" : "border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}>
+                      <span className="block font-semibold">{label}</span>
+                      <span className="block text-[0.72rem] text-[var(--color-text-muted)]">{hint}</span>
+                    </button>
+                  ))}
+                </div>
+                {payMode === "CREDIT" ? (
+                  <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                    Días de crédito
+                    <input type="number" min="1" max="365" step="1" value={creditDays} onChange={(e) => setCreditDays(e.target.value)} style={{ width: "5.5rem" }} className="hm-input rounded-lg text-right text-sm" />
+                    {Number(creditDays) > 0 && <span className="text-[0.72rem] text-[var(--color-text-muted)]">vence el {fmtDate(new Date(Date.now() + Number(creditDays) * 86400000).toISOString())}</span>}
+                  </label>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <label className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+                      Cuenta de la que salió el pago
+                      {payAccounts === null ? (
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">Cargando cuentas…</p>
+                      ) : payAccounts.length === 0 ? (
+                        <p className="mt-1 text-xs text-[var(--color-warning-700)]">No hay cuentas de banco en córdobas. Elige “A crédito” y anota el pago después.</p>
+                      ) : (
+                        <select value={payAccountId} onChange={(e) => setPayAccountId(e.target.value)} className="hm-input mt-1 w-full rounded-lg text-sm">
+                          <option value="">Elige la cuenta…</option>
+                          {payAccounts.map((a) => <option key={a.id} value={a.id}>{formatBankAccountOption({ ...a, accountAlias: a.owner ?? a.accountAlias }, { balance: a.balance.balance })}</option>)}
+                        </select>
+                      )}
+                    </label>
+                    <label className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
+                      Referencia (opcional)
+                      <input value={payReference} onChange={(e) => setPayReference(e.target.value)} placeholder="No. de transferencia o cheque" className="hm-input mt-1 w-full rounded-lg text-sm" />
+                    </label>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">
+                Ya se decidió en la primera recepción{order.payable?.dueDate ? ` · vence el ${fmtDate(order.payable.dueDate)}` : ""}. Los pagos se anotan en el detalle del pedido.
+              </p>
+            )}
+          </fieldset>
+
           <label className="block text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
             Notas de esta recepción
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="hm-input mt-1 w-full rounded-lg text-sm" />
@@ -413,6 +499,8 @@ export default function PurchaseOrdersPage() {
 
   // Lista operable (Fase B4): filtrado 100% cliente — ver nota en resumen final
   const [statusFilter, setStatusFilter] = useState<string>("");
+  // "Por pagar": lo que se le debe a cada proveedor (mismo panel que Tesorería).
+  const [showPayables, setShowPayables] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const [dateRange, setDateRange] = useState<DateRange>("");
@@ -941,20 +1029,23 @@ export default function PurchaseOrdersPage() {
 
       {/* Filtros: estado (KPI-filter), búsqueda, sucursal, rango de fecha */}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="hm-kpi-filter" data-active={statusFilter === ""} onClick={() => setStatusFilter("")}>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === ""} onClick={() => { setStatusFilter(""); setShowPayables(false); }}>
           <b>{statusCounts[""] ?? 0}</b> Todos
         </button>
-        <button type="button" className="hm-kpi-filter" data-active={statusFilter === "DRAFT"} onClick={() => setStatusFilter("DRAFT")}>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "DRAFT"} onClick={() => { setStatusFilter("DRAFT"); setShowPayables(false); }}>
           <b>{statusCounts.DRAFT ?? 0}</b> Borradores
         </button>
-        <button type="button" className="hm-kpi-filter" data-active={statusFilter === "APPROVED"} onClick={() => setStatusFilter("APPROVED")}>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "APPROVED"} onClick={() => { setStatusFilter("APPROVED"); setShowPayables(false); }}>
           <b>{statusCounts.APPROVED ?? 0}</b> Aprobados
         </button>
-        <button type="button" className="hm-kpi-filter" data-active={statusFilter === "RECEIVED"} onClick={() => setStatusFilter("RECEIVED")}>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "RECEIVED"} onClick={() => { setStatusFilter("RECEIVED"); setShowPayables(false); }}>
           <b>{statusCounts.RECEIVED ?? 0}</b> Recibidos
         </button>
-        <button type="button" className="hm-kpi-filter" data-active={statusFilter === "CANCELLED"} onClick={() => setStatusFilter("CANCELLED")}>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "CANCELLED"} onClick={() => { setStatusFilter("CANCELLED"); setShowPayables(false); }}>
           <b>{statusCounts.CANCELLED ?? 0}</b> Cancelados
+        </button>
+        <button type="button" className="hm-kpi-filter" data-active={showPayables} onClick={() => setShowPayables((v) => !v)}>
+          <Landmark className="h-3.5 w-3.5" /> Por pagar
         </button>
 
         <div className="relative min-w-[200px] flex-1">
@@ -993,8 +1084,10 @@ export default function PurchaseOrdersPage() {
         </div>
       </div>
 
+      {showPayables && <PayablesPanel />}
+
       {/* Orders Table */}
-      {loading ? (
+      {showPayables ? null : loading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-[var(--color-master-500)]" />
           <span className="ml-2 text-sm text-[var(--color-text-muted)]">Cargando pedidos...</span>
@@ -1578,7 +1671,7 @@ export default function PurchaseOrdersPage() {
                 <div className="text-right text-sm">
                   <p className="text-[var(--color-text-muted)]">Subtotal sin IVA: <span className="hm-num inline-block">{money(formSubtotalBeforeTax)}</span></p>
                   <p className="text-[var(--color-text-muted)]">IVA: <span className="hm-num inline-block">{money(formTaxAmount)}</span></p>
-                  <p className="text-lg font-bold text-[var(--color-text)]">Total pagado: <span className="hm-num inline-block">{money(formTotalPaid)}</span></p>
+                  <p className="text-lg font-bold text-[var(--color-text)]">Total del pedido: <span className="hm-num inline-block">{money(formTotalPaid)}</span></p>
                 </div>
               </div>
             </div>
