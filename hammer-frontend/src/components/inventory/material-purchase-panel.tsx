@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { money, fmtDate, qty2 } from "@/lib/format";
+import { readTypedNumber } from "@/lib/read-typed-number";
 
 type MaterialPurchaseContext = {
   products: { id: string; name: string; unit: string }[];
@@ -83,8 +84,8 @@ export function MaterialPurchasePanel({ branchId, embedded = false, onDone }: {
   const paidFrom: PaidFrom = paidFromChoice ?? (cashOpen || retainedAvailable <= 0 ? "CASH_BOX" : "RETAINED");
 
   const submit = async () => {
-    const quantityNum = Number(quantity);
-    const amountNum = Number(amount);
+    const quantityNum = readTypedNumber(quantity);
+    const amountNum = readTypedNumber(amount);
     const invalid =
       !productId ? "Elige el material"
       : !(quantityNum > 0) ? "Escribe la cantidad que llegó"
