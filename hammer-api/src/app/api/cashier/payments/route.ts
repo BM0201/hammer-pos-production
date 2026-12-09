@@ -9,7 +9,6 @@ import { requireBranchCapability } from "@/modules/rbac/guards";
 import { CAPABILITIES } from "@/modules/rbac/policies";
 import { requireCsrf } from "@/modules/security/csrf";
 import { assertBranchWorkflowAction, WORKFLOW_ACTIONS } from "@/modules/workflow/branch-workflow";
-import { fail } from "@/lib/api/response";
 
 export async function POST(request: Request) {
   try {
@@ -22,14 +21,7 @@ export async function POST(request: Request) {
       return validationFail(parsed.error.flatten());
     }
 
-    // No hay ledger de crédito (límite, cobro posterior) — aceptar CREDIT aquí
-    // dejaría salir mercadería sin que entre dinero ni quede deuda registrada
-    // en ningún lado. Igual que en venta directa, queda deshabilitado.
-    const usesCredit = parsed.data.method === "CREDIT" || (parsed.data.tenders ?? []).some((t) => t.method === "CREDIT");
-    if (usesCredit) {
-      return fail("CREDIT_PAYMENT_UNSUPPORTED", "Crédito no disponible: no existe control de límite ni cobro posterior para este método.", 400);
-    }
-
+    // CREDIT (2026-12-09): el servicio exige cliente y valida su límite (modules/credit).
     const order = await prisma.saleOrder.findUniqueOrThrow({ where: { id: parsed.data.saleOrderId } });
 
     // RBAC
@@ -46,6 +38,8 @@ export async function POST(request: Request) {
       actorUserId: session.userId,
       referenceNumber: parsed.data.referenceNumber,
       tenders: parsed.data.tenders,
+      credit: parsed.data.credit,
+      pickupLater: parsed.data.pickupLater,
     });
 
     return created(data);

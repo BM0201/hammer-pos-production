@@ -27,6 +27,9 @@ export const paymentTenderSchema = z
     }
   });
 
+/** Venta al crédito: el cliente (ya registrado, con crédito aprobado). */
+export const creditCustomerSchema = z.object({ customerId: z.string().min(1) });
+
 export const postPaymentSchema = z.object({
   saleOrderId: z.string().cuid(),
   cashSessionId: z.string().cuid(),
@@ -34,4 +37,6 @@ export const postPaymentSchema = z.object({
   amount: positiveMoneySchema,
   referenceNumber: z.string().max(100).optional().nullable(),
   tenders: z.array(paymentTenderSchema).min(1).max(4).optional(),
+  credit: creditCustomerSchema.optional().nullable(),
+  pickupLater: z.boolean().optional(),
 });

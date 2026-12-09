@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Banknote, CreditCard, ArrowLeftRight, DollarSign, Plus, X, Check, ChevronRight, ChevronLeft, Copy, AlertTriangle } from "lucide-react";
+import { Banknote, CreditCard, ArrowLeftRight, DollarSign, Plus, X, Check, ChevronRight, ChevronLeft, Copy, AlertTriangle, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { money, numFixed, usdMoney } from "@/lib/format";
 import toast from "react-hot-toast";
+import { CreditCustomerPicker, type CreditCustomer } from "@/components/payments/credit-customer-picker";
 
 /**
  * Composición de pago compartida entre el diálogo de cobro del POS
@@ -37,7 +38,8 @@ export type BankAccountOption = {
 };
 
 export type ComposedTender = {
-  method: TenderMethod;
+  /** CREDIT: la factura completa al crédito del cliente (nunca mezclada). */
+  method: TenderMethod | "CREDIT";
   amount: number;
   receivedAmount?: number;
   changeAmount?: number;
@@ -187,10 +189,15 @@ function validateLine(line: DraftLine, accountsAvailable: boolean, usdRate: numb
   return { ...base, valid: amount > 0 && !needsReference && !needsBankAccount, needsReference, needsBankAccount };
 }
 
+/** Lo que acompaña al pago: el cliente si va al crédito, y si retira después. */
+export type PaymentExtras = { credit: { customerId: string } | null; pickupLater: boolean };
+
 export type PaymentComposerProps = {
   total: number;
   isSubmitting?: boolean;
-  onSubmit: (tenders: ComposedTender[]) => void;
+  onSubmit: (tenders: ComposedTender[], extras: PaymentExtras) => void;
+  /** Sucursal del cobro: con ella aparece "Al crédito" (busca clientes de esa sucursal). */
+  creditBranchId?: string;
   /** Métodos ofrecidos — por defecto los tres. */
   availableMethods?: TenderMethod[];
   /** Cuentas propias para "¿a qué cuenta entró?" en transferencias. Sin cuentas cargadas, no se pide. */
@@ -206,7 +213,12 @@ export function PaymentComposer({
   availableMethods = ["CASH", "CARD", "TRANSFER"],
   bankAccounts = [],
   onCardExtraChange,
+  creditBranchId,
 }: PaymentComposerProps) {
+  const [creditMode, setCreditMode] = useState(false);
+  const [creditCustomer, setCreditCustomer] = useState<CreditCustomer | null>(null);
+  const [pickupLater, setPickupLater] = useState(false);
+  const creditReady = creditMode && creditCustomer !== null && creditCustomer.available + 0.005 >= total;
   // Tasa USD→NIO que fijó Master en Tesorería; sin tasa no se cobra en dólares.
   const [usdRate, setUsdRate] = useState<number | null>(null);
   useEffect(() => {
@@ -235,6 +247,7 @@ export function PaymentComposer({
   /** Un método = una sola línea por el total completo. */
   function choose(method: PayChoice) {
     setMixed(false);
+    setCreditMode(false);
     const line = newLine(method, total, []);
     setLines([line]);
     if (method === "TRANSFER" && accountsAvailable) setPickerLineId(line.id);
@@ -296,6 +309,10 @@ export function PaymentComposer({
   }
 
   function confirm() {
+    if (creditMode) {
+      if (creditReady && !isSubmitting) onSubmit([{ method: "CREDIT", amount: total }], { credit: { customerId: creditCustomer!.id }, pickupLater });
+      return;
+    }
     if (!canConfirm) {
       setLines((prev) => prev.map((l) => ({ ...l, touched: true })));
       return;
@@ -318,7 +335,7 @@ export function PaymentComposer({
         bankAccountId: line.method === "TRANSFER" ? line.bankAccountId || null : undefined,
       };
     });
-    onSubmit(tenders);
+    onSubmit(tenders, { credit: null, pickupLater });
   }
 
   const pickerLine = pickerLineId ? lines.find((l) => l.id === pickerLineId) ?? null : null;
@@ -335,7 +352,9 @@ export function PaymentComposer({
     );
   }
 
-  const submitText = mixed
+  const submitText = creditMode
+    ? creditCustomer ? `Vender al crédito ${money(total)}` : "Elige el cliente"
+    : mixed
     ? exactMatch
       ? `Cobrar ${money(chargeTotal)} en ${lines.length} formas`
       : missing > 0
@@ -355,7 +374,7 @@ export function PaymentComposer({
         <div className={mixed ? "hidden" : "grid grid-cols-2 gap-2 @md:grid-cols-4"} data-testid="payment-composer-tabs">
           {choices.map((m) => {
             const Meta = METHOD_META[m];
-            const active = !mixed && single?.method === m;
+            const active = !mixed && !creditMode && single?.method === m;
             const noRate = m === "USD" && !usdRate;
             return (
               <button
@@ -383,7 +402,24 @@ export function PaymentComposer({
         {!mixed && choices.includes("USD") && !usdRate ? (
           <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">Dólares: Master debe fijar el tipo de cambio en Tesorería.</p>
         ) : null}
-        {!mixed && choices.length > 1 ? (
+        {!mixed && creditBranchId ? (
+          <button
+            type="button"
+            onClick={() => { setCreditMode(true); setLines([]); }}
+            disabled={isSubmitting}
+            aria-pressed={creditMode}
+            data-testid="payment-composer-credit"
+            className={[
+              "mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 px-3 text-sm font-semibold transition-colors",
+              creditMode
+                ? "border-[var(--color-pay)] bg-[var(--color-pay)]/10 text-[var(--color-pay)]"
+                : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-pay)]",
+            ].join(" ")}
+          >
+            <NotebookPen className="h-4 w-4" aria-hidden /> Al crédito · paga después
+          </button>
+        ) : null}
+        {!mixed && !creditMode && choices.length > 1 ? (
           <button
             type="button"
             onClick={startMixed}
@@ -398,7 +434,9 @@ export function PaymentComposer({
 
       {/* Cuerpo — única área con scroll. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {mixed ? (
+        {creditMode && creditBranchId ? (
+          <CreditCustomerPicker branchId={creditBranchId} total={total} selected={creditCustomer} onSelect={setCreditCustomer} />
+        ) : mixed ? (
           <div className="space-y-2">
             <div
               className={[
@@ -477,11 +515,15 @@ export function PaymentComposer({
           </div>
         )}
 
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--color-text-secondary)]">
+          <input type="checkbox" className="h-4 w-4" checked={pickupLater} onChange={(e) => setPickupLater(e.target.checked)} disabled={isSubmitting} data-testid="payment-composer-pickup-later" />
+          El cliente retira el material después
+        </label>
         <Button
           variant="success"
           className="w-full rounded-xl py-3 text-base font-bold"
           onClick={confirm}
-          disabled={isSubmitting || !exactMatch}
+          disabled={isSubmitting || (creditMode ? !creditReady : !exactMatch)}
           loading={isSubmitting}
           icon={<Check className="h-5 w-5" />}
           data-testid="payment-composer-confirm"

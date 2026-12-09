@@ -28,7 +28,7 @@ export type PrintModalProps = {
 type ModalStep = "options" | "manual-invoice";
 type DocKey = "ticket" | "entrega" | "recibo";
 
-const METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia" };
+const METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia", CREDIT: "Al crédito" };
 
 export function PrintModal({ orderId, orderNumber, tenders, onClose }: PrintModalProps) {
   const [step, setStep] = useState<ModalStep>("options");
@@ -156,7 +156,7 @@ export function PrintModal({ orderId, orderNumber, tenders, onClose }: PrintModa
             {total !== null && (
               <div className="mb-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-4">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-[var(--color-text-muted)]">Cobrado</span>
+                  <span className="text-sm text-[var(--color-text-muted)]">{tenders?.some((t) => t.method === "CREDIT") ? "Queda debiendo" : "Cobrado"}</span>
                   <span className="text-xl font-bold tabular-nums text-[var(--color-text)]">{money(total)}</span>
                 </div>
                 {breakdown ? <p className="mt-1 text-xs text-[var(--color-text-soft)]">{breakdown}</p> : null}

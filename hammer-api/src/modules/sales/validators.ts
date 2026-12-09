@@ -6,7 +6,7 @@ import {
   positiveMoneySchema,
   quantitySchema,
 } from "@/modules/shared/validators";
-import { paymentTenderSchema } from "@/modules/payments/validators";
+import { paymentTenderSchema, creditCustomerSchema } from "@/modules/payments/validators";
 
 export const createSaleOrderSchema = z.object({
   branchId: z.string().cuid(),
@@ -53,4 +53,6 @@ export const saleOrderDirectSaleSchema = saleOrderTransportBaseSchema.extend({
   method: z.nativeEnum(PaymentMethod).optional(),
   referenceNumber: z.string().max(100).optional().nullable(),
   tenders: z.array(paymentTenderSchema).min(1).max(4).optional(),
+  credit: creditCustomerSchema.optional().nullable(),
+  pickupLater: z.boolean().optional(),
 }).superRefine(requireTransportAmount);

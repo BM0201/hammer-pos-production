@@ -1,3 +1,4 @@
+import { assertCreditTenders, prepareCreditSaleTx, type CreditCustomerInput } from "@/modules/credit/service";
 import {
   CashSessionStatus,
   DispatchStatus,
@@ -283,6 +284,10 @@ export async function postSaleOrderPayment(input: {
   actorUserId: string;
   referenceNumber?: string | null;
   tenders?: PaymentTenderInput[];
+  /** Solo si va al crédito: el cliente elegido o uno nuevo. */
+  credit?: CreditCustomerInput | null;
+  /** El cliente retira el material después: la venta queda pendiente de entrega. */
+  pickupLater?: boolean;
 }) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -346,6 +351,9 @@ export async function postSaleOrderPayment(input: {
       // Con tarjeta el cliente pierde el 6% de descuento de contado: la línea de tarjeta y la orden suben por esa diferencia.
       const cardPrice = applyCardPrice(tenderSummary.tenders);
       const chargedAmount = requestedAmount.add(cardPrice.extra);
+      if (assertCreditTenders(tenderSummary.tenders)) {
+        await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount), credit: input.credit });
+      }
 
       const session = await validateCashSessionForOrderTx(tx, {
         cashSessionId: input.cashSessionId,
@@ -505,7 +513,8 @@ export async function postSaleOrderPayment(input: {
       }
 
       const branchConfig = await getBranchModuleConfig(order.branchId);
-      const nextStatus = branchConfig.enableDispatch
+      const waitsDispatch = branchConfig.enableDispatch || Boolean(input.pickupLater);
+      const nextStatus = waitsDispatch
         ? SaleOrderStatus.DISPATCH_PENDING
         : SaleOrderStatus.DISPATCHED;
 
@@ -529,7 +538,7 @@ export async function postSaleOrderPayment(input: {
         },
       });
 
-      if (!branchConfig.enableDispatch) {
+      if (!waitsDispatch) {
         await tx.dispatchTicket.create({
           data: {
             saleOrderId: order.id,
@@ -572,14 +581,14 @@ export async function postSaleOrderPayment(input: {
           metadataJson: {
             orderId: order.id,
             orderStatus: updatedOrder.status,
-            lifecycleTransition: branchConfig.enableDispatch
+            lifecycleTransition: waitsDispatch
               ? "PENDING_PAYMENT_TO_DISPATCH_PENDING"
               : "PENDING_PAYMENT_TO_DISPATCHED_AUTO",
             amount: requestedAmount.toString(),
             method: tenderSummary.method,
             tenders: tenderSummary.tenders,
             cashSessionId: session.id,
-            autoDispatched: !branchConfig.enableDispatch,
+            autoDispatched: !waitsDispatch,
           },
         },
       });

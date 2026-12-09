@@ -50,6 +50,7 @@ import {
   ReceiptText,
   Camera,
   PiggyBank,
+  NotebookPen,
   DollarSign,
   Calculator,
 } from "lucide-react";
@@ -126,6 +127,7 @@ const MASTER_NAV: NavSection[] = [
       { href: "/app/master/users", label: "RRHH", icon: Users, capabilities: [CAPABILITIES.MASTER_USERS_VIEW, CAPABILITIES.MASTER_USERS_MANAGE] },
       { href: "/app/master/finance", label: "Finanzas & Contabilidad", icon: Landmark, capabilities: [CAPABILITIES.FINANCE_VIEW, CAPABILITIES.PRICING_VIEW] },
       { href: "/app/master/treasury", label: "Tesorería", icon: PiggyBank, capabilities: [CAPABILITIES.TREASURY_MANAGE] },
+      { href: "/app/master/credits", label: "Créditos y entregas", icon: NotebookPen, capabilities: [CAPABILITIES.MASTER_ACCESS] },
       { href: "/app/master/branches", label: "Sucursales", icon: Building2, capabilities: [CAPABILITIES.MASTER_ACCESS] },
       { href: "/app/master/approvals", label: "Aprobaciones", icon: ShieldCheck, capabilities: [CAPABILITIES.APPROVAL_REQUEST_REVIEW] },
       { href: "/app/master/security", label: "Security Center", icon: Shield, capabilities: [CAPABILITIES.MASTER_ACCESS] },

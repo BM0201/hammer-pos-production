@@ -931,6 +931,33 @@ const server = http.createServer(async (req, res) => {
       createdBy: { fullName: "María López", username: "maria" }, operatingExpense: m.expense ?? null, cashPurchase: null,
     })));
   }
+  // Crédito de clientes y facturas que retiran después (modules/credit).
+  if (path === "/api/branch/credit-customers") {
+    return ok(res, [
+      { id: "cus-1", name: "Constructora El Pino", taxId: "J0310000012345", phone: "8888-1234", limit: 50000, outstanding: 18500, available: 31500, termsDays: 30 },
+      { id: "cus-2", name: "Juan Pérez", taxId: null, phone: "8765-4321", limit: 5000, outstanding: 4200, available: 800, termsDays: 15 },
+    ]);
+  }
+  if (path === "/api/branch/credits/limit-request" || path === "/api/branch/credits/collect" || path === "/api/branch/credits/deliver") {
+    console.log("[mock] crédito", path, JSON.stringify(await readJson(req)));
+    return ok(res, { ok: true, requestId: "apr-credit-mock" });
+  }
+  if (path === "/api/branch/credits" || path === "/api/master/credits") {
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    const invoices = [
+      { saleOrderId: "so-c1", orderNumber: "MGA-000812", branchId: "br-central", branchCode: "MGA", branchName: "Managua", pendingPickup: false, customerId: "cus-1", customerName: "Constructora El Pino", customerPhone: "8888-1234", credit: 12500, collected: 0, balance: 12500, soldAt: days(8), dueAt: days(-22), termsDays: 30, daysSinceSale: 8, overdue: false, collections: [] },
+      { saleOrderId: "so-c2", orderNumber: "MGA-000790", branchId: "br-central", branchCode: "MGA", branchName: "Managua", pendingPickup: true, customerId: "cus-2", customerName: "Juan Pérez", customerPhone: "8765-4321", credit: 4200, collected: 1000, balance: 3200, soldAt: days(19), dueAt: days(4), termsDays: 15, daysSinceSale: 19, overdue: true, collections: [] },
+    ];
+    const pickups = [
+      { saleOrderId: "so-c2", orderNumber: "MGA-000790", branchCode: "MGA", total: 4200, notes: null, customerName: "Juan Pérez", customerPhone: "8765-4321", paidAt: days(19), method: "CREDIT", lines: [{ name: "CEMENTO CANAL 42.5KG", unit: "BOLSA", quantity: 20 }] },
+      { saleOrderId: "so-p1", orderNumber: "MGA-000820", branchCode: "MGA", total: 9800, notes: null, customerName: null, customerPhone: null, paidAt: days(1), method: "CASH", lines: [{ name: "BLOQUE 6\"", unit: "UNIDAD", quantity: 400 }, { name: "ARENA", unit: "LATA", quantity: 30 }] },
+    ];
+    const customers = [
+      { id: "cus-1", name: "Constructora El Pino", taxId: "J0310000012345", phone: "8888-1234", limit: 50000, outstanding: 18500, available: 31500, termsDays: 30 },
+      { id: "cus-2", name: "Juan Pérez", taxId: null, phone: "8765-4321", limit: 5000, outstanding: 4200, available: 800, termsDays: 15 },
+    ];
+    return ok(res, path === "/api/master/credits" ? { invoices, pickups, customers } : { invoices, pickups });
+  }
   if (path === "/api/branch/material-purchases") {
     if (req.method === "POST") return ok(res, { requestId: "mp-mock", cashPurchaseId: "cp-mock" });
     return ok(res, {
@@ -1141,6 +1168,7 @@ const server = http.createServer(async (req, res) => {
   const directSale = path.match(/^\/api\/sales\/orders\/([^/]+)\/direct-sale$/);
   if (directSale && method === "POST") {
     const body = await readJson(req);
+    if (body.credit || body.pickupLater) console.log("[mock] venta directa crédito/retira", JSON.stringify({ credit: body.credit, pickupLater: body.pickupLater }));
     type T = { method: "CASH" | "CARD" | "TRANSFER"; amount: number; receivedAmount?: number | null; changeAmount?: number | null; receivedUsdAmount?: number | null };
     let tenders: ReturnType<typeof resolveUsdTenders<T>>;
     try {

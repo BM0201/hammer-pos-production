@@ -12,7 +12,7 @@ import { showToast } from "@/components/ui/toast";
 import { mapPosErrorToSpanish, type ApiErrorPayload } from "@/lib/pos-ui";
 import { apiFetch } from "@/lib/client/api";
 import { PrintModal } from "@/components/print/print-modal";
-import { PaymentComposer, type ComposedTender, type BankAccountOption } from "@/components/payments/payment-composer";
+import { PaymentComposer, type ComposedTender, type BankAccountOption, type PaymentExtras } from "@/components/payments/payment-composer";
 import { unwrapApiData } from "@/lib/client/api";
 import "@/styles/responsive.css";
 
@@ -124,7 +124,7 @@ export function CashierPayments({ branchId }: { branchId: string }) {
   /** Track recently-paid order IDs to prevent duplicate submissions from rapid clicks */
   const recentlyPaidRef = useRef<Set<string>>(new Set());
 
-  const paySelected = useCallback(async (tenders: ComposedTender[]) => {
+  const paySelected = useCallback(async (tenders: ComposedTender[], extras: PaymentExtras) => {
     if (!selected || isSubmitting) return;
 
     // Double-payment guard: prevent submitting the same order within short timeframe
@@ -170,6 +170,8 @@ export function CashierPayments({ branchId }: { branchId: string }) {
           // normalizeTenders igual lo recalcula a partir del arreglo.
           method: tenders.length > 1 ? "MIXED" : tenders[0].method,
           tenders,
+          credit: extras.credit,
+          pickupLater: extras.pickupLater,
         }),
       });
 
@@ -182,8 +184,8 @@ export function CashierPayments({ branchId }: { branchId: string }) {
         return;
       }
 
-      setMessage("Pago aplicado. Orden enviada al flujo de despacho. ✓");
-      showToast("success", "Pago aplicado correctamente");
+      setMessage(extras.credit ? "Venta al crédito registrada. ✓" : extras.pickupLater ? "Pago aplicado. Queda pendiente de entrega. ✓" : "Pago aplicado. Orden enviada al flujo de despacho. ✓");
+      showToast("success", extras.credit ? "Venta al crédito registrada" : "Pago aplicado correctamente");
 
       // FASE 3: Mostrar modal de impresión post-pago
       if (selected) {
@@ -401,7 +403,8 @@ export function CashierPayments({ branchId }: { branchId: string }) {
                     key={selected.id}
                     total={Number(selected.grandTotal)}
                     isSubmitting={isSubmitting}
-                    onSubmit={(tenders) => { void paySelected(tenders); }}
+                    onSubmit={(tenders, extras) => { void paySelected(tenders, extras); }}
+                    creditBranchId={branchId}
                     bankAccounts={bankAccounts}
                     onCardExtraChange={setCardExtra}
                   />

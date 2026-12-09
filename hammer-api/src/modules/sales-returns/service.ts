@@ -19,6 +19,7 @@ import {
   SaleReturnType,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { orderCreditBalanceTx } from "@/modules/credit/service";
 import { syncCashSessionSnapshotTx } from "@/modules/cash-session/service";
 import { createInventoryMovementTx } from "@/modules/inventory/service";
 import { convertBaseUnitCostToSaleUnitCost } from "@/modules/inventory/unit-conversion";
@@ -298,6 +299,10 @@ async function alreadyRequestedOrReturnedByLine(tx: Prisma.TransactionClient, sa
 export async function requestSaleReturn(input: RequestSaleReturnInput, actor: Actor) {
   return prisma.$transaction(async (tx) => {
     const order = await getPaidOrderForReturn(tx, input.saleOrderId);
+    // Al crédito con saldo: devolver le pagaría al cliente algo que no ha pagado.
+    if ((await orderCreditBalanceTx(tx, order.id)) > 0.005) {
+      throw new Error("VALIDATION_ERROR: Esta factura al crédito todavía tiene saldo. Cobra el crédito primero o anula la venta.");
+    }
     const lineById = new Map(order.lines.map((line) => [line.id, line]));
     const alreadyReturned = await alreadyRequestedOrReturnedByLine(tx, order.id);
     const operationalDayId = await findOpenOperationalDayId(tx, order.branchId);

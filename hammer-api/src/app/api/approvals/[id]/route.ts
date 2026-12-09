@@ -1,3 +1,4 @@
+import { CREDIT_LIMIT_REFERENCE, executeApprovedCreditLimit } from "@/modules/credit/service";
 import { getCurrentSession } from "@/modules/auth/service";
 import { assertAuthenticated } from "@/modules/auth/access";
 import { approvalService, assertNoSelfApproval } from "@/modules/approvals/service";
@@ -250,6 +251,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         assertNoSelfApproval(approval.requestedByUserId, session.userId);
         // Carga primero (idempotente): si falla, la solicitud sigue pendiente y Master puede reintentar o rechazar.
         await executeApprovedMaterialPurchase({ requestId: id, branchId: approval.branchId, payloadJson: approval.payloadJson, actorUserId: session.userId });
+      }
+      data = await approvalService.resolveRequest({
+        requestId: id,
+        actorUserId: session.userId,
+        decision: parsed.data.decision,
+        resolutionNotes: parsed.data.resolutionNotes,
+      });
+    } else if (approval.referenceType === CREDIT_LIMIT_REFERENCE) {
+      // Subir el crédito de un cliente: solo Master; aprobar sube el límite a lo pedido.
+      if (!isMaster(session)) {
+        return fail("FORBIDDEN", "El crédito de los clientes lo aprueba solo Master.", 403);
+      }
+      if (parsed.data.decision === "APPROVE") {
+        if (approval.status !== "REQUESTED" && approval.status !== "UNDER_REVIEW") throw new Error("APPROVAL_ALREADY_RESOLVED");
+        await executeApprovedCreditLimit({ payloadJson: approval.payloadJson, requestedByUserId: approval.requestedByUserId, actorUserId: session.userId });
       }
       data = await approvalService.resolveRequest({
         requestId: id,

@@ -1,3 +1,4 @@
+import { assertCreditTenders, prepareCreditSaleTx, type CreditCustomerInput } from "@/modules/credit/service";
 import { BrainDecisionCategory, BrainDecisionSeverity, CashMovementType, DispatchStatus, Prisma, PrismaClient, SaleOrderStatus, InventoryMovementType, PaymentMethod, PaymentStatus, CashSessionStatus, SaleCancellationStatus, SaleReturnStatus, ApprovalStatus } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -829,6 +830,10 @@ export async function submitDirectSale(input: {
   transportAmount?: number;
   referenceNumber?: string | null;
   tenders?: DirectSaleTenderInput[];
+  /** Solo si va al crédito: el cliente elegido o uno nuevo. */
+  credit?: CreditCustomerInput | null;
+  /** El cliente retira el material después: la venta queda pendiente de entrega. */
+  pickupLater?: boolean;
 }) {
   const branchConfig = await getBranchModuleConfig(
     (await prisma.saleOrder.findUniqueOrThrow({ where: { id: input.saleOrderId }, select: { branchId: true } })).branchId,
@@ -957,7 +962,8 @@ export async function submitDirectSale(input: {
     }
 
     const now = new Date();
-    const finalStatus = branchConfig.enableDispatch ? SaleOrderStatus.DISPATCH_PENDING : SaleOrderStatus.DISPATCHED;
+    const waitsDispatch = branchConfig.enableDispatch || Boolean(input.pickupLater);
+    const finalStatus = waitsDispatch ? SaleOrderStatus.DISPATCH_PENDING : SaleOrderStatus.DISPATCHED;
 
     // Update order
     let updatedOrder = await tx.saleOrder.update({
@@ -982,6 +988,9 @@ export async function submitDirectSale(input: {
     // Con tarjeta el cliente pierde el 6% de descuento de contado (mismo criterio que postSaleOrderPayment).
     const cardPrice = applyCardPrice(tenderSummary.tenders);
     const chargedAmount = grandTotal.add(cardPrice.extra);
+    if (assertCreditTenders(tenderSummary.tenders)) {
+      await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount), credit: input.credit });
+    }
     if (cardPrice.extra.gt(0)) {
       updatedOrder = await tx.saleOrder.update({ where: { id: order.id }, data: { cardPriceAmount: cardPrice.extra, grandTotal: chargedAmount } });
     }
@@ -1024,7 +1033,7 @@ export async function submitDirectSale(input: {
     await recordSaleTenderEntriesTx(tx, { tenders: createdTenders, occurredAt: now, createdByUserId: input.actorUserId });
 
     // Auto-dispatch if dispatch module is also disabled
-    if (!branchConfig.enableDispatch) {
+    if (!waitsDispatch) {
       await tx.dispatchTicket.create({
         data: {
           saleOrderId: order.id,
@@ -1068,7 +1077,7 @@ export async function submitDirectSale(input: {
           method: input.method,
           tenders: tenderSummary.tenders,
           amount: grandTotal.toString(),
-          autoDispatched: !branchConfig.enableDispatch,
+          autoDispatched: !waitsDispatch,
         },
       },
     });
@@ -1318,6 +1327,10 @@ export async function cancelSaleOrderTx(
   if (!order) throw new Error("NOT_FOUND");
   if (order.status === SaleOrderStatus.CANCELLED) {
     throw new Error("INVALID_INPUT: La orden ya está anulada.");
+  }
+  // Al crédito con abonos: ese dinero ya entró a una caja o banco y anular lo dejaría suelto.
+  if ((await tx.customerCreditCollection.count({ where: { saleOrderId: order.id } })) > 0) {
+    throw new Error("INVALID_INPUT: Esta factura al crédito ya tiene abonos: no se puede anular.");
   }
   if (!isSaleOrderCancellable(order.status)) {
     throw new Error(`INVALID_INPUT: No se puede anular una orden en estado ${order.status}.`);

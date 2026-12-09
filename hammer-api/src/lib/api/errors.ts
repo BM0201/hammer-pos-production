@@ -169,6 +169,10 @@ export function toApiErrorResponse(error: unknown) {
   // ya traduce este prefijo en el resto del código; esta ruta usa
   // toApiErrorResponse (archivo más viejo, otra convención) y no lo tenía —
   // sin esto, createOperatingExpense's VALIDATION_ERROR caía al 500 genérico.
+  // Venta al crédito por encima del límite del cliente (modules/credit).
+  if (message?.startsWith("CREDIT_LIMIT_EXCEEDED:")) {
+    return fail("CREDIT_LIMIT_EXCEEDED", message.replace(/^CREDIT_LIMIT_EXCEEDED:\s?/, ""), 409);
+  }
   if (message?.startsWith("VALIDATION_ERROR:")) {
     return fail("VALIDATION_ERROR", message.replace(/^VALIDATION_ERROR:\s?/, ""), 400);
   }

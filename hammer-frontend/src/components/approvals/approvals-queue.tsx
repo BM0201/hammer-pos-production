@@ -34,7 +34,15 @@ type MaterialPurchasePayload = {
   supplierName?: string | null;
   paidFrom?: "CASH_BOX" | "RETAINED";
 };
+/** Payload de un pedido de crédito para un cliente (referenceType CREDIT_LIMIT). */
+type CreditLimitPayload = {
+  customerName?: string;
+  currentLimit?: number;
+  outstanding?: number;
+  requestedLimit?: number;
+};
 const REFERENCE_LABEL: Record<string, string> = {
+  CREDIT_LIMIT: "Crédito de cliente",
   EMPLOYEE_LOAN: "Préstamo a empleado",
   MATERIAL_PURCHASE: "Compra de material",
   PRICE_OVERRIDE: "Precio fuera de banda",
@@ -55,7 +63,7 @@ type ApprovalItem = {
   createdAt: string;
   requestedBy: { id: string; username: string; fullName: string };
   branch?: { id: string; code: string; name: string } | null;
-  payloadJson?: (PriceOverridePayload & EmployeeLoanPayload & MaterialPurchasePayload) | null;
+  payloadJson?: (PriceOverridePayload & EmployeeLoanPayload & MaterialPurchasePayload & CreditLimitPayload) | null;
 };
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatMoney(v));
@@ -157,6 +165,16 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
                     {item.payloadJson.installmentAmount ? (item.payloadJson.installmentFrequency === "BIWEEKLY" ? " por quincena" : " al mes") : ""}
                   </span>
                   <span>Ya debe: <strong className="text-[var(--color-text)]">{money(item.payloadJson.activeLoanBalance ?? 0)}</strong></span>
+                </div>
+              )}
+
+              {item.referenceType === "CREDIT_LIMIT" && item.payloadJson && (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-[var(--color-surface-alt)] p-3 text-xs sm:grid-cols-4">
+                  <span>Cliente: <strong className="text-[var(--color-text)]">{item.payloadJson.customerName ?? "—"}</strong></span>
+                  <span>Esta venta: <strong className="text-[var(--color-text)]">{money(item.payloadJson.amount)}</strong></span>
+                  <span>Ya debe: <strong className="text-[var(--color-text)]">{money(item.payloadJson.outstanding ?? 0)}</strong></span>
+                  <span>Límite: <strong className="text-[var(--color-text)]">{money(item.payloadJson.currentLimit ?? 0)} → {money(item.payloadJson.requestedLimit ?? 0)}</strong></span>
+                  <span className="col-span-2 text-[var(--color-text-muted)] sm:col-span-4">Aprobar sube el límite del cliente; luego la sucursal vende al crédito. El límite se cambia también en Créditos y entregas.</span>
                 </div>
               )}
 

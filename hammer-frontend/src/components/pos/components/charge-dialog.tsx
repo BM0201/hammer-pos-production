@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { PaymentComposer, type ComposedTender, type BankAccountOption } from "@/components/payments/payment-composer";
+import { PaymentComposer, type ComposedTender, type BankAccountOption, type PaymentExtras } from "@/components/payments/payment-composer";
 import { money } from "@/lib/format";
 import type { TicketLine } from "../types";
 
@@ -12,7 +12,7 @@ type ChargeDialogProps = {
   onClose: () => void;
   total: number;
   branchId: string;
-  onConfirm: (tenders: ComposedTender[]) => void;
+  onConfirm: (tenders: ComposedTender[], extras: PaymentExtras) => void;
   isSubmitting: boolean;
   /** prompt-caja-gastos-pos-cobro.md Commit 4 — el pedido, en solo lectura, al lado del pago en computadora. */
   ticketLines?: TicketLine[];
@@ -175,7 +175,7 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
         <div className="mt-3 grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <OrderReadOnlyPanel lines={ticketLines} total={total} transportAmount={transportAmount} onBack={onClose} />
           <div className="min-h-0 flex-1">
-            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onCardExtraChange={setCardExtra} />
+            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onCardExtraChange={setCardExtra} creditBranchId={branchId} />
           </div>
         </div>
       </div>

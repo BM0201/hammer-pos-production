@@ -800,6 +800,31 @@ model Customer {
   saleReturns    SaleReturn[]
   refunds        Refund[]
   creditNotes    CreditNote[]
+  creditCollections CustomerCreditCollection[]
+}
+
+/// Abono a una venta al crédito (2026-12-09). La deuda nunca se guarda: es el
+/// tender CREDIT de la venta menos la suma de estos abonos. Efectivo entra a la
+/// caja abierta (CashMovement CASH_IN); transferencia entra al banco (TreasuryEntry).
+model CustomerCreditCollection {
+  id              String   @id @default(cuid())
+  saleOrderId     String
+  customerId      String
+  branchId        String
+  amount          Decimal
+  method          String /// CASH | TRANSFER
+  cashMovementId  String?  @unique
+  bankAccountId   String?
+  reference       String?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  saleOrder SaleOrder @relation(fields: [saleOrderId], references: [id])
+  customer  Customer  @relation(fields: [customerId], references: [id])
+
+  @@index([saleOrderId])
+  @@index([customerId])
+  @@index([branchId, createdAt])
 }
 
 model CustomerBranchScope {
@@ -1752,6 +1777,7 @@ model SaleOrder {
   replacementForCancellations SaleCancellation[] @relation("SaleCancellationReplacementOrder")
   returns                     SaleReturn[]
   creditNotes                 CreditNote[]
+  creditCollections           CustomerCreditCollection[]
   dispatchTickets             DispatchTicket[]
   transportServices           TransportService[]
   documentPrintLogs           DocumentPrintLog[]

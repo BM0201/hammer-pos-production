@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { mapPosErrorToSpanish, type ApiErrorPayload } from "@/lib/pos-ui";
 import { apiFetch } from "@/lib/client/api";
-import type { ComposedTender } from "@/components/payments/payment-composer";
+import type { ComposedTender, PaymentExtras } from "@/components/payments/payment-composer";
 import type { TicketLine, TicketOrder } from "../types";
 
 type PrintableOrder = { id: string; orderNumber: string };
@@ -58,7 +58,7 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
     return null;
   }, [includeTransport, transportAmount]);
 
-  async function completeTicket(target: "QUEUE" | "DIRECT", tenders: ComposedTender[] | null = null) {
+  async function completeTicket(target: "QUEUE" | "DIRECT", tenders: ComposedTender[] | null = null, extras: PaymentExtras | null = null) {
     const {
       order,
       ticketLines,
@@ -118,6 +118,8 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
           // suman exacto al total (validado en la interfaz antes de llegar
           // acá). El backend deriva MIXED solo cuando hay más de un tender.
           tenders,
+          credit: extras?.credit ?? null,
+          pickupLater: extras?.pickupLater ?? false,
         };
         if (includeTransport) body.transportAmount = transportAmountValue;
 
@@ -143,10 +145,11 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
           return;
         }
 
-        const completionMsg =
-          branchConfig?.enableDispatch === false
-            ? "Venta completada y marcada como entregada automáticamente. ✓"
-            : "Venta completada. Pendiente de despacho. ✓";
+        const completionMsg = extras?.credit
+          ? `Venta al crédito registrada${extras.pickupLater ? "; el cliente retira después" : ""}. ✓`
+          : extras?.pickupLater || branchConfig?.enableDispatch !== false
+            ? "Venta completada. Queda pendiente de entrega. ✓"
+            : "Venta completada y marcada como entregada automáticamente. ✓";
         onNotice(completionMsg);
         toast.success(completionMsg);
         await autoPrintCompletedOrder(order);

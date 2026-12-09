@@ -20,6 +20,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { LoanRequestPanel } from "@/components/payroll/loan-request-panel";
 import { MaterialPurchasePanel } from "@/components/inventory/material-purchase-panel";
+import { BranchCreditPanel } from "@/components/credit/credit-panels";
 import { apiFetch, unwrapApiData, type ApiResponse } from "@/lib/client/api";
 import { money, fmtTimeShort, qty2 } from "@/lib/format";
 import { getActiveBranchId } from "@/lib/client/active-branch";
@@ -393,6 +394,9 @@ export default function BranchDayPage() {
         <SalesSection sales={data.sales} recent={data.recentSales} />
         <StockSection items={data.lowStock} paidCount={data.sales.paidCount} className="lg:col-span-2" />
       </div>
+
+      {/* Facturas al crédito por cobrar y facturas que el cliente retira después (se oculta si no hay). */}
+      <BranchCreditPanel branchId={branchId} />
 
       {/* Trámites con la caja: van al final, lo de arriba es lo que se mira en cada pasada. */}
       <div className="grid gap-4 md:grid-cols-2">

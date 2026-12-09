@@ -40,6 +40,7 @@ import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-card";
 import { AttendanceTodayCard } from "@/components/payroll/attendance-today-card";
 import { ApprovalsQueue } from "@/components/approvals/approvals-queue";
+import { MasterCreditSummaryCard } from "@/components/credit/credit-panels";
 
 const MANAGEMENT_LINKS: { href: string; label: string; description: string; icon: LucideIcon }[] = [
   { href: "/app/master/cash-closure-reports", label: "Cierres de Caja", description: "Revisar y aprobar cierres", icon: Wallet },
@@ -1647,6 +1648,8 @@ export default function MasterCommandCenterPage() {
       <AttentionStrip items={attentionItems.filter((i) => i.key !== "approvals")} />
       {/* ── Solicitudes de las sucursales (préstamos, precios, ajustes…): aprobar o rechazar aquí ── */}
       <ApprovalsQueue compact />
+      {/* ── Crédito de clientes y facturas que retiran después: resumen con enlace ── */}
+      <MasterCreditSummaryCard />
       {/* ── Planilla sugerida del mes + próximo pago (15 y 30): aprobar aquí, corregir en Planilla ── */}
       <PayrollSuggestedCard />
       {/* ── Asistencia de hoy: confirmar los pases sin ir a RRHH ── */}

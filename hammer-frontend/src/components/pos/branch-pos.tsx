@@ -566,7 +566,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
         onClose={() => setChargeDialogOpen(false)}
         total={displayedTotalAmount}
         branchId={branchId}
-        onConfirm={(tenders) => completeTicket("DIRECT", tenders)}
+        onConfirm={(tenders, extras) => completeTicket("DIRECT", tenders, extras)}
         isSubmitting={isSubmittingPayment}
         ticketLines={ticketLines}
         transportAmount={transportAmountValue}

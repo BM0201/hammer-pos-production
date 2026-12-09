@@ -30,9 +30,6 @@ async function handlePost(request: Request, { params }: { params: Promise<{ id: 
     }
 
     const body = parsedBody.data;
-    if (body.method === "CREDIT") {
-      return fail("CREDIT_DIRECT_SALE_UNSUPPORTED", "Credito no disponible en venta directa.", 400);
-    }
     const { id } = await params;
 
     const order = await prisma.saleOrder.findUnique({
@@ -69,6 +66,8 @@ async function handlePost(request: Request, { params }: { params: Promise<{ id: 
       transportAmount: body.transportAmount,
       referenceNumber: body.referenceNumber ?? null,
       tenders: body.tenders,
+      credit: body.credit,
+      pickupLater: body.pickupLater,
     });
 
     return ok(result);
