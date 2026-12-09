@@ -19,6 +19,7 @@ import { createInventoryMovement, listInventoryBalances, resolveStockAdjustmentM
 import { executeApprovedRetainedCashExpense } from "@/modules/treasury/service";
 import { applyApprovedPriceOverride } from "@/modules/pricing/branch-band-service";
 import { EMPLOYEE_LOAN_REFERENCE, executeApprovedEmployeeLoan } from "@/modules/payroll/employee-loan-requests-service";
+import { MATERIAL_PURCHASE_REFERENCE, executeApprovedMaterialPurchase } from "@/modules/inventory/material-purchase-requests-service";
 
 // Auditoría 2026-07-22, hallazgos C2+C3: la cola genérica solo actualizaba
 // ApprovalRequest.status — nunca ejecutaba la acción real (ajuste de
@@ -239,6 +240,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
           throw executionError;
         }
       }
+    } else if (approval.referenceType === MATERIAL_PURCHASE_REFERENCE) {
+      // Compra de material con caja: solo Master confirma la carga al inventario.
+      if (!isMaster(session)) {
+        return fail("FORBIDDEN", "Las compras de material las confirma o rechaza solo Master.", 403);
+      }
+      if (parsed.data.decision === "APPROVE") {
+        if (approval.status !== "REQUESTED" && approval.status !== "UNDER_REVIEW") throw new Error("APPROVAL_ALREADY_RESOLVED");
+        assertNoSelfApproval(approval.requestedByUserId, session.userId);
+        // Carga primero (idempotente): si falla, la solicitud sigue pendiente y Master puede reintentar o rechazar.
+        await executeApprovedMaterialPurchase({ requestId: id, branchId: approval.branchId, payloadJson: approval.payloadJson, actorUserId: session.userId });
+      }
+      data = await approvalService.resolveRequest({
+        requestId: id,
+        actorUserId: session.userId,
+        decision: parsed.data.decision,
+        resolutionNotes: parsed.data.resolutionNotes,
+      });
     } else if (approval.referenceType === "PRICE_OVERRIDE") {
       // Fase 4 (prompt-motor-precios-lote-herencia-gobierno.md) — aprobar
       // ejecuta el precio pedido; rechazar deja el precio como estaba (la

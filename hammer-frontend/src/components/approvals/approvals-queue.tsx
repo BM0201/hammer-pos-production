@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { apiFetch } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
-import { money as formatMoney } from "@/lib/format";
+import { money as formatMoney, qty2 } from "@/lib/format";
 
 type ApprovalApiError = { ok: false; error: { code: string; message: string } };
 
@@ -25,8 +25,17 @@ type EmployeeLoanPayload = {
   installmentFrequency?: "MONTHLY" | "BIWEEKLY";
   activeLoanBalance?: number;
 };
+/** Payload de una compra de material con caja (referenceType MATERIAL_PURCHASE). */
+type MaterialPurchasePayload = {
+  productName?: string;
+  unit?: string;
+  quantity?: number;
+  unitCost?: number;
+  supplierName?: string | null;
+};
 const REFERENCE_LABEL: Record<string, string> = {
   EMPLOYEE_LOAN: "Préstamo a empleado",
+  MATERIAL_PURCHASE: "Compra de material",
   PRICE_OVERRIDE: "Precio fuera de banda",
   STOCK_ADJUSTMENT: "Ajuste de inventario",
   DISPATCH_OVERRIDE: "Despacho forzado",
@@ -45,7 +54,7 @@ type ApprovalItem = {
   createdAt: string;
   requestedBy: { id: string; username: string; fullName: string };
   branch?: { id: string; code: string; name: string } | null;
-  payloadJson?: (PriceOverridePayload & EmployeeLoanPayload) | null;
+  payloadJson?: (PriceOverridePayload & EmployeeLoanPayload & MaterialPurchasePayload) | null;
 };
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatMoney(v));
@@ -147,6 +156,17 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
                     {item.payloadJson.installmentAmount ? (item.payloadJson.installmentFrequency === "BIWEEKLY" ? " por quincena" : " al mes") : ""}
                   </span>
                   <span>Ya debe: <strong className="text-[var(--color-text)]">{money(item.payloadJson.activeLoanBalance ?? 0)}</strong></span>
+                </div>
+              )}
+
+              {item.referenceType === "MATERIAL_PURCHASE" && item.payloadJson && (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-[var(--color-surface-alt)] p-3 text-xs sm:grid-cols-4">
+                  <span>Material: <strong className="text-[var(--color-text)]">{item.payloadJson.productName ?? "—"}</strong></span>
+                  <span>Cantidad: <strong className="text-[var(--color-text)]">{qty2(item.payloadJson.quantity ?? 0)} {item.payloadJson.unit ?? ""}</strong></span>
+                  <span>Pagó con caja: <strong className="text-[var(--color-text)]">{money(item.payloadJson.amount)}</strong></span>
+                  <span>Costo por {item.payloadJson.unit?.toLowerCase() ?? "unidad"}: <strong className="text-[var(--color-text)]">{money(item.payloadJson.unitCost)}</strong></span>
+                  {item.payloadJson.supplierName ? <span className="col-span-2">Proveedor: <strong className="text-[var(--color-text)]">{item.payloadJson.supplierName}</strong></span> : null}
+                  <span className="col-span-2 text-[var(--color-text-muted)] sm:col-span-4">El dinero ya salió de la caja. Aprobar carga el material al inventario de la sucursal con ese costo.</span>
                 </div>
               )}
 
