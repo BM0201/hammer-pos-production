@@ -133,5 +133,5 @@ test("el perfil permite cambiar precios: el general y el propio de cada sucursal
   const profile = read("components/catalog-inventory/product-360.tsx");
   assert.ok(profile.includes("JSON.stringify({ standardSalePrice: price"), "el precio general se guarda desde el perfil");
   assert.ok(profile.includes('raw?.error?.code === "PRICE_DEVIATES_FROM_FUSION"'), "el desvío de fusión se confirma, igual que en Fusiones");
-  assert.match(profile, /"Agregar motivo" : "Cambiar precio aquí"/, "una sucursal con precio propio también puede cambiarlo sin volver al general");
+  assert.match(profile, /"Agregar motivo" : "Cambiar precio"/, "una sucursal con precio propio también puede cambiarlo sin volver al general");
 });
