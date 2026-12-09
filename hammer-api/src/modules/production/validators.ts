@@ -16,6 +16,7 @@ const recipeTypeSchema = z.enum([
   "MIXING",
   "PACKAGING",
   "REPACKAGING",
+  "SALE_KIT", // venta rápida (sales/sale-kits.ts): se vende abierta en sus partes, no se produce
 ]);
 
 const recipeFamilySchema = z.enum([
