@@ -11,6 +11,7 @@ import { resolveCostChain } from "@/modules/catalog/effective-pricing";
 import { isWacDrivesCostChainEnabled } from "@/modules/catalog/cost-chain-config";
 import { getProductionDemandConfig } from "@/modules/production/production-demand-config";
 import { buildRecommendations, type EngineProductInput, type EngineRecipeInput } from "@/modules/production/recommendation-engine";
+import { SALE_KIT_RECIPE_TYPE } from "@/modules/sales/sale-kits";
 export type { ProductionRecommendation } from "@/modules/production/recommendation-engine";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
@@ -112,7 +113,7 @@ export async function getSaleStockAndCost(branchId: string, productId: string, d
 export async function getProductionRecommendationsForBranch(input: { branchId: string }, db: DbClient = prisma) {
   const [recipes, demandConfig] = await Promise.all([
     db.productionRecipe.findMany({
-      where: { isActive: true },
+      where: { isActive: true, recipeType: { not: SALE_KIT_RECIPE_TYPE } }, // la venta rápida no se produce
       include: {
         finishedProduct: { select: { id: true, sku: true, name: true } },
         inputs: { include: { inputProduct: { select: { id: true, sku: true, name: true } } } },

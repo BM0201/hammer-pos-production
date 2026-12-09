@@ -407,6 +407,7 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
                   <option value="MIXING">Mezcla</option>
                   <option value="PACKAGING">Empaque</option>
                   <option value="REPACKAGING">Reempaque</option>
+                  <option value="SALE_KIT">Venta rápida (atajo en Vender)</option>
                 </select>
               </div>
               <div>

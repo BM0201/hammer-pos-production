@@ -1,6 +1,8 @@
 import { getCurrentSession } from "@/modules/auth/service";
 import { assertAuthenticated } from "@/modules/auth/access";
-import { addSaleOrderLine } from "@/modules/sales/service";
+import { addSaleOrderLine, removeSaleOrderLine } from "@/modules/sales/service";
+import { getSaleKits } from "@/modules/sales/sale-kits";
+import { listProducts } from "@/modules/catalog/service";
 import { addSaleOrderLineSchema } from "@/modules/sales/validators";
 import { toHttpErrorResponse } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -60,52 +62,79 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return fail("FORBIDDEN", "Forbidden", 403);
     }
 
-    // ── Auto-apply active discounts ──
-    let discountAmount = parsed.data.discountAmount ?? 0;
-    let discountFromActiveCampaign = false;
-    if (parsed.data.discountPercent !== undefined && discountAmount === 0) {
-      const pricing = await getEffectiveProductPricing(prisma, { branchId: order.branchId, productId: parsed.data.productId });
-      const unitPrice = parsed.data.unitPrice ?? Number(pricing.effectivePrice);
-      discountAmount = unitPrice * parsed.data.quantity * (parsed.data.discountPercent / 100);
-    }
-    // Con precio manual no se aplica campaña: esa línea la responde quien vende.
-    if (discountAmount === 0 && parsed.data.unitPrice === undefined) {
-      try {
-        const product = await prisma.product.findUnique({
-          where: { id: parsed.data.productId },
-          select: { id: true, abcClassification: true, xyzClassification: true, standardSalePrice: true },
-        });
-        if (product) {
-          const activeDiscounts = await getActiveDiscountsForBranch(order.branchId);
-          const pricing = await getEffectiveProductPricing(prisma, { branchId: order.branchId, productId: parsed.data.productId });
-          const unitPrice = parsed.data.unitPrice ?? Number(pricing.effectivePrice);
-          discountAmount = calculateDiscountForProduct(product, unitPrice, activeDiscounts) * parsed.data.quantity;
-          // Toda campaña activa (Discount) exige assertMaster para crearse —
-          // ver C8: la autoridad de este descuento es quien la creó, no el
-          // cajero que la vende. addSaleOrderLine valida el riesgo con eso.
-          discountFromActiveCampaign = discountAmount > 0;
-        }
-      } catch {
-        // If discount calculation fails, proceed without discount
+    const addOne = async (line: typeof parsed.data) => {
+      // ── Auto-apply active discounts ──
+      let discountAmount = line.discountAmount ?? 0;
+      let discountFromActiveCampaign = false;
+      if (line.discountPercent !== undefined && discountAmount === 0) {
+        const pricing = await getEffectiveProductPricing(prisma, { branchId: order.branchId, productId: line.productId });
+        const unitPrice = line.unitPrice ?? Number(pricing.effectivePrice);
+        discountAmount = unitPrice * line.quantity * (line.discountPercent / 100);
       }
+      // Con precio manual no se aplica campaña: esa línea la responde quien vende.
+      if (discountAmount === 0 && line.unitPrice === undefined) {
+        try {
+          const product = await prisma.product.findUnique({
+            where: { id: line.productId },
+            select: { id: true, abcClassification: true, xyzClassification: true, standardSalePrice: true },
+          });
+          if (product) {
+            const activeDiscounts = await getActiveDiscountsForBranch(order.branchId);
+            const pricing = await getEffectiveProductPricing(prisma, { branchId: order.branchId, productId: line.productId });
+            const unitPrice = line.unitPrice ?? Number(pricing.effectivePrice);
+            discountAmount = calculateDiscountForProduct(product, unitPrice, activeDiscounts) * line.quantity;
+            // Toda campaña activa (Discount) exige assertMaster para crearse —
+            // ver C8: la autoridad de este descuento es quien la creó, no el
+            // cajero que la vende. addSaleOrderLine valida el riesgo con eso.
+            discountFromActiveCampaign = discountAmount > 0;
+          }
+        } catch {
+          // If discount calculation fails, proceed without discount
+        }
+      }
+
+      // El Master ya justificó este descuento al crear/activar la campaña (su
+      // nombre/descripción es esa justificación) — sin esto, validateDiscountForRole
+      // seguiría pidiendo una razón de override aunque el rol resuelto sea MASTER.
+      const overrideReason = line.overrideReason
+        ?? (discountFromActiveCampaign ? "Descuento aplicado por campaña activa (creada por Master)." : undefined);
+
+      return addSaleOrderLine({
+        ...line,
+        discountAmount,
+        discountFromActiveCampaign,
+        saleOrderId: id,
+        actorUserId: session.userId,
+        actorRole: session.roleCode,
+        overrideReason,
+      });
+    };
+
+    // Venta rápida (SACO DE ARENA = 2 latas + 1 saco): la venta lleva las partes, no el atajo.
+    const kit = (await getSaleKits([parsed.data.productId])).get(parsed.data.productId);
+    if (!kit) return created(await addOne(parsed.data));
+    if (parsed.data.unitPrice !== undefined || parsed.data.discountAmount || parsed.data.discountPercent !== undefined) {
+      return fail("VALIDATION_ERROR", "Este producto es una venta rápida: cambia el precio en cada una de sus partes.", 400);
     }
-
-    // El Master ya justificó este descuento al crear/activar la campaña (su
-    // nombre/descripción es esa justificación) — sin esto, validateDiscountForRole
-    // seguiría pidiendo una razón de override aunque el rol resuelto sea MASTER.
-    const overrideReason = parsed.data.overrideReason
-      ?? (discountFromActiveCampaign ? "Descuento aplicado por campaña activa (creada por Master)." : undefined);
-
-    const data = await addSaleOrderLine({
-      ...parsed.data,
-      discountAmount,
-      discountFromActiveCampaign,
-      saleOrderId: id,
-      actorUserId: session.userId,
-      actorRole: session.roleCode,
-      overrideReason,
-    });
-    return created(data);
+    const [kitRow] = (await listProducts({ ids: [kit.productId], branchId: order.branchId })) as Array<{ name: string; availableSaleStock?: number | null }>;
+    if ((kitRow?.availableSaleStock ?? 0) < parsed.data.quantity) {
+      return fail("INSUFFICIENT_STOCK", `No alcanza para ${parsed.data.quantity} ${kitRow?.name ?? "de este producto"}: falta alguna de sus partes en esta sucursal.`, 409);
+    }
+    const addedLineIds: string[] = [];
+    let last: Awaited<ReturnType<typeof addOne>> | null = null;
+    try {
+      for (const c of kit.components) {
+        last = await addOne({ ...parsed.data, productId: c.productId, quantity: Number((c.perUnit * parsed.data.quantity).toFixed(4)) });
+        addedLineIds.push(last.line.id);
+      }
+    } catch (error) {
+      // Todo o nada: si una parte no entra, se quitan las que ya entraron.
+      for (const lineId of addedLineIds) {
+        await removeSaleOrderLine({ saleOrderId: id, lineId, actorUserId: session.userId }).catch(() => undefined);
+      }
+      throw error;
+    }
+    return created(last);
   } catch (error) {
     const policyResponse = salePolicyError(error);
     if (policyResponse) return policyResponse;

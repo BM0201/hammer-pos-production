@@ -197,7 +197,7 @@ export default function RecipesPage() {
                       <p className="font-medium text-[var(--color-text)]">{recipe.finishedProduct?.name ?? "-"}</p>
                       <p className="text-xs text-[var(--color-text-muted)]">{recipe.finishedProduct?.sku ?? "-"}</p>
                     </td>
-                    <td className="px-4 py-3 text-center"><Badge variant="info">{recipe.recipeType ?? "MANUFACTURING"}</Badge></td>
+                    <td className="px-4 py-3 text-center"><Badge variant="info">{recipe.recipeType === "SALE_KIT" ? "Venta rápida" : recipe.recipeType ?? "MANUFACTURING"}</Badge></td>
                     <td className="px-4 py-3 text-center"><Badge variant="success">{recipe.recipeFamily ?? "GENERAL"}</Badge></td>
                     <td className="px-4 py-3 text-right">{recipe.expectedQuantity.toLocaleString("es-NI")}</td>
                     <td className="px-4 py-3 text-center">{recipe.expectedUnit}</td>

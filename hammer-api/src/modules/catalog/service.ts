@@ -17,6 +17,7 @@ import { getVisibleProductIdsForBranch } from "@/modules/catalog/branch-visible-
 import { refreshProductStateTx } from "@/modules/catalog-inventory/product-state-service";
 import { canonicalizePresentationUnit } from "@/modules/catalog/presentation-units";
 import { attachNewProductAsPresentationTx, type PresentationOfInput } from "@/modules/catalog/fusion-wizard-service";
+import { getSaleKits, saleKitUnitsAvailable, SALE_KIT_RECIPE_TYPE } from "@/modules/sales/sale-kits";
 
 /**
  * "el precio de venta no se mueva solo" — umbral de desvío contra el precio
@@ -504,6 +505,8 @@ export async function listProducts(params: { q?: string; ids?: string[]; isActiv
       OR: [
         { inventoryBalances: hasStock },
         { stockGroupMemberships: { some: { isActive: true, stockGroup: { products: { some: { isCanonical: true, product: { inventoryBalances: hasStock } } } } } } },
+        // Venta rápida: no tiene existencia propia, vale lo que alcancen sus partes (abajo).
+        { recipesAsOutput: { some: { isActive: true, recipeType: SALE_KIT_RECIPE_TYPE } } },
       ],
     });
   }
@@ -566,6 +569,25 @@ export async function listProducts(params: { q?: string; ids?: string[]; isActiv
   }
 
   const mapped = await batchMapProductsWithBranchInventory(products, params.branchId);
+  const kits = await getSaleKits(mapped.map((p) => p.id));
+  if (kits.size > 0) {
+    const partIds = [...new Set([...kits.values()].flatMap((k) => k.components.map((c) => c.productId)))];
+    const parts = await batchMapProductsWithBranchInventory(
+      await prisma.product.findMany({
+        where: { id: { in: partIds } },
+        include: {
+          branchProductSettings: { where: { branchId: params.branchId }, select: { branchId: true, branchPrice: true, branchCost: true } },
+          inventoryBalances: { where: { branchId: params.branchId }, select: { branchId: true, quantityOnHand: true, closedPackageQuantity: true, looseUnitQuantity: true, weightedAverageCost: true } },
+        },
+      }),
+      params.branchId,
+    );
+    const partStock = new Map(parts.map((p) => [p.id, p.availableSaleStock ?? 0]));
+    for (const p of mapped) {
+      const kit = kits.get(p.id);
+      if (kit) Object.assign(p, { availableSaleStock: saleKitUnitsAvailable(kit, partStock), availableStock: saleKitUnitsAvailable(kit, partStock) });
+    }
+  }
   if (!params.inStockOnly) return finalize(mapped);
 
   // Oculta del POS lo que no se puede vender hoy (sin stock) — el producto
