@@ -48,7 +48,7 @@ const EXPENSE_ITEMS: ExpenseItemDef[] = [
 /** "No es gasto" — no suma al gasto operativo. */
 const PURCHASE_ITEM = { icon: BrickWall, label: "Compra de mercadería o flete", examples: "bloques, cemento, viaje de material" };
 /** Arena, piedrín… pagados con caja: el mismo flujo que Mi día, entra al inventario cuando Master confirma. */
-const MATERIAL_ITEM = { icon: Package, label: "Arena, piedrín o material suelto", examples: "sale de la caja y entra al inventario cuando Master confirma" };
+const MATERIAL_ITEM = { icon: Package, label: "Arena, piedrín o material suelto", examples: "entra al inventario al confirmarse" };
 const LOOSE_MATERIAL_WORDS = /arena|piedr[ií]n|bol[oó]n|selecto/i;
 const CASH_OUT_ITEM = { icon: Banknote, label: "Retiro o envío de dinero", examples: "envío a Master o bóveda" };
 
@@ -536,7 +536,7 @@ export function CashMovementsPanel({
                     branchId={branchId}
                     embedded
                     onDone={() => {
-                      setSuccessMessage("Anotado en Compra de material: Master confirma la carga al inventario.");
+                      setSuccessMessage("Compra de material enviada a confirmación: entra al inventario al confirmarse.");
                       resetForm();
                       setOpen(false);
                       onRegistered?.();

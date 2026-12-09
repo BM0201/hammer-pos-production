@@ -26,8 +26,8 @@ type MaterialPurchaseContext = {
 type PaidFrom = "CASH_BOX" | "RETAINED";
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
-  REQUESTED: { label: "Esperando a Master", color: "var(--color-warning-700)" },
-  UNDER_REVIEW: { label: "Esperando a Master", color: "var(--color-warning-700)" },
+  REQUESTED: { label: "Esperando confirmación", color: "var(--color-warning-700)" },
+  UNDER_REVIEW: { label: "Esperando confirmación", color: "var(--color-warning-700)" },
   APPROVED: { label: "Cargado al inventario", color: "var(--color-success-700)" },
   EXECUTED: { label: "Cargado al inventario", color: "var(--color-success-700)" },
   REJECTED: { label: "Rechazado, no entró", color: "var(--color-danger-600)" },
@@ -108,7 +108,7 @@ export function MaterialPurchasePanel({ branchId, embedded = false, onDone }: {
         toast.error(errorMessage(raw, "No se pudo registrar la compra"));
         return;
       }
-      toast.success(paidFrom === "RETAINED" ? "Pagado con lo guardado. Master confirma la carga al inventario." : "Compra anotada en la caja. Master confirma la carga al inventario.");
+      toast.success(paidFrom === "RETAINED" ? "Pagado con lo guardado. Entra al inventario al confirmarse." : "Compra anotada en la caja. Entra al inventario al confirmarse.");
       setOpen(false);
       setProductId("");
       setQuantity("");
@@ -170,7 +170,7 @@ export function MaterialPurchasePanel({ branchId, embedded = false, onDone }: {
           </div>
           <Input label="Proveedor (opcional)" value={supplier} onChange={(e) => setSupplier(e.target.value)} maxLength={160} />
           <div className="flex gap-2">
-            <Button size="sm" loading={busy} onClick={submit}>Pagar y enviar a Master</Button>
+            <Button size="sm" loading={busy} onClick={submit}>Pagar y enviar a confirmación</Button>
             {!embedded ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancelar</Button> : null}
           </div>
         </div>

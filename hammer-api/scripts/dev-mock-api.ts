@@ -701,6 +701,13 @@ const server = http.createServer(async (req, res) => {
       requestedBy: { id: "sup-1", username: "supervisor", fullName: "Supervisor Central" },
       branch: { id: "br-central", code: "CEN", name: "Central" },
       payloadJson: { employeeId: "e2", employeeName: "Empleado B", amount: 3000, installmentAmount: 500, installmentFrequency: "BIWEEKLY", activeLoanBalance: 0 },
+    }, {
+      id: "apr-material-1", type: "OPERATION_OVERRIDE", status: "REQUESTED", branchId: "br-central",
+      reason: "Compra con dinero guardado: LATA DE ARENA", referenceType: "MATERIAL_PURCHASE", referenceId: "adj-1",
+      createdAt: new Date().toISOString(),
+      requestedBy: { id: "sup-1", username: "supervisor", fullName: "Supervisor Central" },
+      branch: { id: "br-central", code: "CEN", name: "Central" },
+      payloadJson: { paidFrom: "RETAINED", productName: "LATA DE ARENA", unit: "LATA", quantity: 40, amount: 4700, unitCost: 117.5, supplierName: "Arenera El Río" },
     }]);
   }
   if (path === "/api/payroll/loan-requests" && method === "GET") {
