@@ -133,6 +133,7 @@ type CatalogStockConversion = {
 function productWhere(params: Partial<CatalogInventoryQuery>): Prisma.ProductWhereInput {
   return {
     ...(params.categoryId ? { categoryId: params.categoryId } : {}),
+    ...(params.brand ? { brand: params.brand === "__NONE__" ? null : params.brand } : {}),
     ...(params.q
       ? buildProductSearchWhere<Prisma.ProductWhereInput>(params.q, ["sku", "name", "barcode", "barcodes.code", "category.name"])
       : {}),

@@ -4,6 +4,8 @@ export const catalogInventoryQuerySchema = z.object({
   q: z.string().trim().optional(),
   branchId: z.string().cuid().optional(),
   categoryId: z.string().cuid().optional(),
+  // Marca exacta; "__NONE__" = productos sin marca.
+  brand: z.string().trim().max(60).optional(),
   filter: z.enum(["LOW_STOCK", "ZERO_STOCK", "NEGATIVE_STOCK", "NO_COST", "NO_PRICE", "NO_BRANCH_PRICE", "NO_CODE"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(200).default(50),

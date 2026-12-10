@@ -468,6 +468,11 @@ export function CatalogInventoryAdmin() {
   const branchId = (scope.mode === "branch" ? scope.branchId : scope.branches[0]?.id) ?? "";
   const loadBranchId = scope.mode === "branch" ? branchId : "";
   const [categoryId, setCategoryId] = useState("");
+  const [brand, setBrand] = useState("");
+  const [brands, setBrands] = useState<string[]>([]);
+  useEffect(() => {
+    apiFetch("/api/catalog/brands").then(async (r) => (r.ok ? setBrands(unwrapApiData(await r.json()) as string[]) : undefined)).catch(() => {});
+  }, []);
   // Pendientes (Calidad) llega con ?filter=NO_COST ya en la URL.
   const [filter, setFilter] = useState(urlFilter);
   const [page, setPage] = useState(1);
@@ -502,6 +507,7 @@ export function CatalogInventoryAdmin() {
     if (q.trim()) params.set("q", q.trim());
     if (loadBranchId) params.set("branchId", loadBranchId);
     if (categoryId) params.set("categoryId", categoryId);
+    if (brand) params.set("brand", brand);
     if (filter) params.set("filter", filter);
     params.set("page", String(page));
     params.set("limit", "50");
@@ -510,7 +516,7 @@ export function CatalogInventoryAdmin() {
     if (!response.ok) throw new Error(raw.message ?? "No se pudo cargar Catalogo e Inventario.");
     setData(unwrapApiData(raw));
     setLoading(false);
-  }, [loadBranchId, categoryId, filter, q, page]);
+  }, [loadBranchId, categoryId, brand, filter, q, page]);
 
   useEffect(() => {
     load().catch((error) => {
@@ -828,6 +834,14 @@ export function CatalogInventoryAdmin() {
           <select id="cat-category" className="hm-input h-9" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setPage(1); }}>
             <option value="">Todas las categorías</option>
             {data?.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+          </select>
+        </div>
+        <div className="w-[180px]">
+          <label htmlFor="cat-brand" className="sr-only">Marca</label>
+          <select id="cat-brand" className="hm-input h-9" value={brand} onChange={(event) => { setBrand(event.target.value); setPage(1); }}>
+            <option value="">Todas las marcas</option>
+            <option value="__NONE__">Sin marca asignada</option>
+            {brands.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
         </div>
         {/* Lista: un filtro a la vez (el backend acepta uno), como chips —

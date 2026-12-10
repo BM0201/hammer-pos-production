@@ -17,6 +17,7 @@ export async function GET(request: Request) {
       q: searchParams.get("q") ?? undefined,
       branchId: searchParams.get("branchId") ?? undefined,
       categoryId: searchParams.get("categoryId") ?? undefined,
+      brand: searchParams.get("brand") ?? undefined,
       filter: searchParams.get("filter") ?? undefined,
       page: searchParams.get("page") ?? undefined,
       limit: searchParams.get("limit") ?? undefined,
