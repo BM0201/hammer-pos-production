@@ -27,6 +27,8 @@ export type IntakeLine = {
   quantity: number | null;
   /** branchId → cantidad explícita. null = ese campo está vacío (distinto de 0, que SÍ es un valor real en Conteo). */
   overrides: Record<string, number | null>;
+  /** Marca que llegó (opcional) — al vender se sabe cuál prefieren y cuál deja más. */
+  brand?: string;
   /** null = sin cambio de costo (usa el promedio/costo vigente). */
   unitCost: number | null;
   /** null = sin cambio de precio de venta ("para todas" — gana salePriceOverrides de esa sucursal, si existe). */
@@ -251,7 +253,7 @@ export function applySalePriceCellInput(line: IntakeLine, branchId: string, rawV
   return { ...line, salePriceOverrides: { ...line.salePriceOverrides, [branchId]: parsed } };
 }
 
-export type IntakeLinePayload = { productId: string; quantity: number; unit?: string; unitCost?: number; salePrice?: number; overrides?: Record<string, number>; salePriceOverrides?: Record<string, number>; confirmHighCost?: boolean };
+export type IntakeLinePayload = { productId: string; quantity: number; unit?: string; brand?: string; unitCost?: number; salePrice?: number; overrides?: Record<string, number>; salePriceOverrides?: Record<string, number>; confirmHighCost?: boolean };
 
 /** Productos cuya vista previa avisó "¿costo del paquete?" — al guardar (ya con "Revisé los avisos") viajan con confirmHighCost. */
 export function productIdsWithPackageCostWarning(lineMessages: Record<string, Array<{ code: string }>>): Set<string> {
@@ -279,6 +281,7 @@ export function buildIntakePayloadLines(lines: IntakeLine[], branchIds: string[]
         if (resolvedPrice !== null && resolvedPrice !== line.salePrice) salePriceOverrides[branchId] = resolvedPrice;
       }
       const payload: IntakeLinePayload = { productId: line.productId, quantity: line.quantity ?? 0, unit: line.unit };
+      if (line.brand?.trim()) payload.brand = line.brand.trim();
       if (line.unitCost !== null) payload.unitCost = line.unitCost;
       if (line.salePrice !== null) payload.salePrice = line.salePrice;
       if (Object.keys(overrides).length > 0) payload.overrides = overrides;

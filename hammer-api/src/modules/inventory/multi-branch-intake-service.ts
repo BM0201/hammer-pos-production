@@ -5,6 +5,8 @@ import { getSharedInventoryBalance } from "@/modules/inventory/unit-conversion";
 import { resolveInboundUnitCostBatch } from "@/modules/inventory/resolve-inbound-unit-cost";
 import { mapIntakeErrorToSpanish, buildIntakeErrorJson, type IntakeErrorJson, type IntakeErrorLine } from "@/modules/inventory/intake-error-messages";
 import { logAuditEvent } from "@/modules/audit/service";
+import { normalizeBrand } from "@/modules/catalog/brand-name";
+import { upsertBrandOption } from "@/modules/catalog/brand-options";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -60,6 +62,8 @@ type IntakeLineInput = {
   unit?: string;
   /** La vista previa avisó "¿costo del paquete?" y el usuario marcó "Revisé los avisos": el costo es por unidad (allowHighUnitCost). */
   confirmHighCost?: boolean;
+  /** Marca que llegó en esta compra (queda en linesJson; se agrega a las marcas del producto). */
+  brand?: string;
 };
 
 export type CreateIntakeInput = {
@@ -508,6 +512,8 @@ export async function createMultiBranchIntake(input: CreateIntakeInput, db: Pris
     if (duplicate) throw new PossibleDuplicateIntakeError(duplicate);
   }
 
+  // Marca normalizada (MAYÚSCULAS) en la línea guardada — el reporte por marca la lee de linesJson.
+  const lines = input.lines.map((l) => ({ ...l, brand: normalizeBrand(l.brand) ?? undefined }));
   let intake: { id: string; code: string; kind: MultiBranchIntakeKind; reason: string; notes: string | null };
   try {
     intake = await db.$transaction(async (tx) => {
@@ -515,10 +521,11 @@ export async function createMultiBranchIntake(input: CreateIntakeInput, db: Pris
       const created = await tx.multiBranchIntake.create({
         data: {
           code, sequence, clientRequestId: input.clientRequestId, kind: input.kind, reason: input.reason, notes: input.notes ?? null,
-          linesJson: input.lines as unknown as Prisma.InputJsonValue, createdByUserId: input.actorUserId,
+          linesJson: lines as unknown as Prisma.InputJsonValue, createdByUserId: input.actorUserId,
         },
       });
       await tx.multiBranchIntakeBranch.createMany({ data: input.branchIds.map((branchId) => ({ intakeId: created.id, branchId, status: "PENDING" as const })) });
+      for (const l of lines) if (l.brand) await upsertBrandOption(tx, { productId: l.productId, brand: l.brand });
       return { id: created.id, code: created.code, kind: created.kind, reason: created.reason, notes: created.notes };
     });
   } catch (error) {

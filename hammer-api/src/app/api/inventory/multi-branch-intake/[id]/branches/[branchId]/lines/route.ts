@@ -16,6 +16,7 @@ const lineSchema = z.object({
   salePrice: z.number().positive().optional(),
   unit: z.string().optional(),
   confirmHighCost: z.boolean().optional(),
+  brand: z.string().max(60).optional(),
 });
 
 const updateSchema = z.object({

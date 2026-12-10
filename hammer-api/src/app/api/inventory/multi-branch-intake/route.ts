@@ -27,6 +27,7 @@ const lineSchema = z.object({
   unit: z.string().optional(),
   // "¿Costo del paquete?" revisado con "Revisé los avisos" — el costo es por unidad.
   confirmHighCost: z.boolean().optional(),
+  brand: z.string().max(60).optional(),
 });
 
 const createSchema = z.object({

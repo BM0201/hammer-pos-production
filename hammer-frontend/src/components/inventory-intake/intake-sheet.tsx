@@ -54,6 +54,7 @@ import {
   type ScannedProductRef,
 } from "@/lib/inventory-intake-logic";
 import type { Branch, ProductRow, CenterData } from "@/components/catalog-inventory/catalog-inventory-admin";
+import { BrandInput } from "@/components/catalog-inventory/brand-input";
 
 /**
  * Fase 2 (prompt-entrada-inventario.md) — reemplaza OpeningBalanceModal.
@@ -1347,6 +1348,7 @@ function IntakeTableRow({ line, kind, branches, branchIds, cells, lineMessages, 
               <>
                 <Input type="number" min="0" step="0.01" className={`w-24 text-right ${costHasError ? "border-[var(--color-danger-400)]" : ""}`} value={line.unitCost || ""} onChange={(e) => onUpdate({ unitCost: e.target.value === "" ? null : Number(e.target.value) })} placeholder={kind === "OPENING_BALANCE" ? "obligatorio" : "sin cambio"} />
                 <Input type="number" min="0" step="0.01" className="mt-1 h-7 w-24 text-right text-xs" value={line.costTotal ?? ""} onChange={(e) => onUpdate({ costTotal: e.target.value === "" ? null : Number(e.target.value) })} placeholder="o total C$" aria-label={`Costo total de ${line.name}`} title="Lo que costó toda la línea; se divide entre la cantidad" />
+                {kind === "ADD_STOCK" ? <div className="mt-1 w-28"><BrandInput id={`brand-${line.productId}`} value={line.brand ?? ""} onChange={(brand) => onUpdate({ brand })} /></div> : null}
                 {!line.unitCost ? <CostHint cells={cells} branchIds={branchIds} branches={branches} productId={line.productId} /> : null}
                 {!line.unitCost ? <CostChips cell={singleBranchId ? cells.get(cellKey(line.productId, singleBranchId)) : lineCells[0]} principalCell={principalCell} principalCode={primaryBranch?.code} onPick={(value) => onUpdate({ unitCost: value })} /> : null}
               </>
@@ -1443,6 +1445,7 @@ function IntakeCardRow({ line, kind, branches, branchIds, cells, lineMessages, p
             <span className="mb-1 block text-[var(--color-text-muted)]">Costo de esta entrada</span>
             <Input type="number" min="0" step="0.01" className={`h-11 ${costHasError ? "border-[var(--color-danger-400)]" : ""}`} value={line.unitCost || ""} onChange={(e) => onUpdate({ unitCost: e.target.value === "" ? null : Number(e.target.value) })} placeholder={kind === "OPENING_BALANCE" ? "obligatorio" : "sin cambio"} />
             <Input type="number" min="0" step="0.01" className="mt-1 h-11" value={line.costTotal ?? ""} onChange={(e) => onUpdate({ costTotal: e.target.value === "" ? null : Number(e.target.value) })} placeholder="o total C$ (se divide entre la cantidad)" aria-label={`Costo total de ${line.name}`} />
+            {kind === "ADD_STOCK" ? <div className="mt-1"><span className="mb-1 block text-[var(--color-text-muted)]">Marca que llegó (opcional)</span><BrandInput id={`brand-m-${line.productId}`} value={line.brand ?? ""} onChange={(brand) => onUpdate({ brand })} /></div> : null}
             {!line.unitCost ? <CostHint cells={cells} branchIds={branchIds} branches={branches} productId={line.productId} /> : null}
             {!line.unitCost ? <CostChips cell={singleBranchId ? cells.get(cellKey(line.productId, singleBranchId)) : lineCells[0]} principalCell={principalCell} principalCode={primaryBranch?.code} onPick={(value) => onUpdate({ unitCost: value })} /> : null}
           </label>
