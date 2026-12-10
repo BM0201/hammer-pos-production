@@ -16,7 +16,7 @@ import { CreditCustomerPicker, creditTotalWithSurcharge, type CreditCustomer } f
  * Caso normal (casi todos los cobros): "¿Cómo paga?" con cuatro botones
  * grandes — Efectivo, Dólares, Tarjeta, Transferencia — y solo la pregunta de
  * ese método. El botón final dice lo que va a pasar ("Cobrar C$1,335 en
- * efectivo"). "Paga con dos formas" abre la lista de líneas para armar el pago
+ * efectivo"). "Paga con varias formas" abre la lista de líneas para armar el pago
  * hasta cubrir el total (PaymentTender / MIXED en el backend).
  *
  * Dólares: el cliente entrega US$, el vuelto sale en córdobas. Se manda como
@@ -134,6 +134,13 @@ export function retentionCharge(lines: readonly RetentionLine[], transportAmount
 }
 
 const RETENTION_CHOICES = [2, 3] as const;
+
+/** Varias formas: la línea de efectivo (C$) cubre lo que dejan las demás; "0" si ya no queda nada. */
+export function withCashCoveringRest<T extends { method: string; amountRaw: string }>(lines: readonly T[], total: number): T[] {
+  const others = round2(lines.reduce((sum, l) => sum + (l.method === "CASH" ? 0 : Number(l.amountRaw) || 0), 0));
+  const rest = round2(total - others);
+  return lines.map((l) => (l.method === "CASH" ? { ...l, amountRaw: rest > 0 ? rest.toFixed(2) : "0" } : l));
+}
 
 function nextId(existing: DraftLine[]) {
   return String(existing.reduce((max, l) => Math.max(max, Number(l.id) || 0), 0) + 1);
@@ -329,7 +336,10 @@ export function PaymentComposer({
     );
   }
 
-  const validations = useMemo(() => lines.map((l) => validateLine(l, accountsAvailable, usdRate)), [lines, accountsAvailable, usdRate]);
+  // Varias formas: el efectivo en córdobas cubre lo que falte; las demás se anotan.
+  // Así el orden en que se agregan no importa y nunca hay que cuadrar a mano.
+  const effectiveLines = useMemo(() => (mixed ? withCashCoveringRest(lines, payTotal) : lines), [lines, mixed, payTotal]);
+  const validations = useMemo(() => effectiveLines.map((l) => validateLine(l, accountsAvailable, usdRate)), [effectiveLines, accountsAvailable, usdRate]);
   const covered = useMemo(() => round2(validations.reduce((sum, v) => sum + v.amount, 0)), [validations]);
   const missing = round2(payTotal - covered);
   const exactMatch = Math.abs(missing) < 0.005;
@@ -362,7 +372,7 @@ export function PaymentComposer({
       prev.map((l) => {
         if (l.id !== id) return l;
         const next = { ...l, ...patch };
-        // En dos formas, lo que se aplica de los dólares es su equivalente: nunca hay vuelto en esa línea.
+        // En varias formas, lo que se aplica de los dólares es su equivalente: nunca hay vuelto en esa línea.
         if (mixed && next.method === "USD" && patch.usdRaw !== undefined) {
           const usd = Number(next.usdRaw) || 0;
           next.amountRaw = usdRate && usd > 0 ? usdToNio(usd, usdRate).toFixed(2) : "";
@@ -381,7 +391,9 @@ export function PaymentComposer({
   }
 
   function addLine(method: PayChoice) {
-    const line = newLine(method, method === "USD" ? 0 : Math.max(missing, 0), lines);
+    // Con efectivo en la lista, lo que falta lo cubre el efectivo: la forma nueva arranca vacía.
+    const hasCash = lines.some((l) => l.method === "CASH");
+    const line = newLine(method, method === "USD" || method === "CASH" || hasCash ? 0 : Math.max(missing, 0), lines);
     setLines((prev) => [...prev, line]);
     if (method === "TRANSFER" && accountsAvailable) setPickerLineId(line.id);
   }
@@ -400,7 +412,7 @@ export function PaymentComposer({
       setLines((prev) => prev.map((l) => ({ ...l, touched: true })));
       return;
     }
-    const tenders: ComposedTender[] = lines.flatMap((line, i): ComposedTender | ComposedTender[] => {
+    const tenders: ComposedTender[] = effectiveLines.flatMap((line, i): ComposedTender | ComposedTender[] => {
       const v = validations[i];
       const usdNio = line.method === "USD" && usdRate ? usdToNio(Number(line.usdRaw), usdRate) : 0;
       const split = splitUsdPlusCordobas(v.amount, usdNio, Number(line.nioRaw) || 0);
@@ -430,6 +442,11 @@ export function PaymentComposer({
     if (retentionInfo) tenders.push({ method: "RETENTION", amount: retentionInfo.retention });
     onSubmit(tenders, { credit: null, pickupLater, retentionPercent: retentionInfo ? retention : null });
   }
+
+  // Formas que se pueden agregar: efectivo y dólares una vez; el servidor acepta hasta 4 formas.
+  const addable = lines.length >= 4
+    ? []
+    : choices.filter((m) => (m === "CARD" || m === "TRANSFER" || !lines.some((l) => l.method === m)) && (m !== "USD" || usdRate));
 
   const pickerLine = pickerLineId ? lines.find((l) => l.id === pickerLineId) ?? null : null;
 
@@ -513,7 +530,7 @@ export function PaymentComposer({
 
       {/* ¿Cómo paga? — Alt+1..4 en computadora (ver ChargeDialog). */}
       <div className="mb-3 flex-none">
-        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{mixed ? "Paga con dos formas" : "¿Cómo paga?"}</p>
+        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{mixed ? "Paga con varias formas" : "¿Cómo paga?"}</p>
         <div className={mixed ? "hidden" : "grid grid-cols-2 gap-2 @md:grid-cols-4"} data-testid="payment-composer-tabs">
           {choices.map((m) => {
             const Meta = METHOD_META[m];
@@ -570,7 +587,7 @@ export function PaymentComposer({
             className="mt-2 text-xs font-semibold text-[var(--color-pay)] underline-offset-2 hover:underline pointer-coarse:py-2"
             data-testid="payment-composer-mixed"
           >
-            Paga con dos formas
+            Paga con varias formas (dólares, tarjeta, transferencia…)
           </button>
         ) : null}
       </div>
@@ -590,20 +607,51 @@ export function PaymentComposer({
               <span>Cubierto {money(covered)}</span>
               <span>{exactMatch ? "Completo" : missing > 0 ? `Falta ${money(missing)}` : `Sobra ${money(-missing)}`}</span>
             </div>
-            {lines.map((line, i) => (
-              <LineItem
-                key={line.id}
-                line={line}
-                validation={validations[i]}
-                removable={lines.length > 1}
-                bankAccounts={bankAccounts}
-                usdRate={usdRate}
-                onChange={(patch) => updateLine(line.id, patch)}
-                onTouch={() => touchLine(line.id)}
-                onRemove={() => removeLine(line.id)}
-                onOpenAccountPicker={() => setPickerLineId(line.id)}
-              />
-            ))}
+            {/* El efectivo va de último: cubre lo que dejan las demás. */}
+            {effectiveLines
+              .map((line, i) => ({ line, i }))
+              .sort((a, b) => Number(a.line.method === "CASH") - Number(b.line.method === "CASH"))
+              .map(({ line, i }) => (
+                <LineItem
+                  key={line.id}
+                  line={line}
+                  validation={validations[i]}
+                  removable={lines.length > 1}
+                  bankAccounts={bankAccounts}
+                  usdRate={usdRate}
+                  onChange={(patch) => updateLine(line.id, patch)}
+                  onTouch={() => touchLine(line.id)}
+                  onRemove={() => removeLine(line.id)}
+                  onOpenAccountPicker={() => setPickerLineId(line.id)}
+                />
+              ))}
+            {addable.length > 0 ? (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-xs font-semibold text-[var(--color-text-muted)]">
+                  {lines.length === 0 ? "Toca cada forma con la que paga" : "¿Paga con algo más?"}
+                </p>
+                <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">
+                  {addable.map((method) => {
+                    const Meta = METHOD_META[method];
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => addLine(method)}
+                        disabled={isSubmitting}
+                        data-testid={`payment-composer-add-${method}`}
+                        className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[var(--color-border)] px-2 text-sm font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-pay)] hover:text-[var(--color-pay)]"
+                      >
+                        <Plus className="h-4 w-4" /> <Meta.icon className="h-4 w-4" /> {Meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!lines.some((l) => l.method === "CASH") && choices.includes("CASH") ? (
+                  <p className="text-[0.6875rem] text-[var(--color-text-muted)]">Si completa con córdobas, agrega Efectivo: cubre lo que falte y calcula el vuelto.</p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : single ? (
           <MethodBody
@@ -627,21 +675,7 @@ export function PaymentComposer({
       {/* Pie fijo: agregar forma (solo en dos formas) + confirmar. */}
       <div className="flex-none space-y-2 pt-3">
         {mixed && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {choices
-              .filter((method) => !lines.some((l) => l.method === method) || method === "CARD" || method === "TRANSFER")
-              .filter((method) => method !== "USD" || usdRate)
-              .map((method) => (
-                <button
-                  key={method}
-                  type="button"
-                  onClick={() => addLine(method)}
-                  disabled={isSubmitting}
-                  className="flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--color-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-pay)] hover:text-[var(--color-pay)] pointer-coarse:py-2.5"
-                >
-                  <Plus className="h-3 w-3" /> {METHOD_META[method].label}
-                </button>
-              ))}
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => {
@@ -649,9 +683,9 @@ export function PaymentComposer({
                 setLines([]);
               }}
               disabled={isSubmitting}
-              className="ml-auto text-xs font-semibold text-[var(--color-text-muted)] hover:underline pointer-coarse:py-2.5"
+              className="text-xs font-semibold text-[var(--color-text-muted)] hover:underline pointer-coarse:py-2.5"
             >
-              Una sola forma
+              Volver a una sola forma
             </button>
           </div>
         )}
@@ -949,7 +983,7 @@ function ReferenceFields({
           onChange={(e) => onChange({ referenceNumber: e.target.value })}
           onBlur={onTouch}
           placeholder={line.method === "CARD" ? "Nro. de autorización" : "Nro. de transacción"}
-          autoFocus
+          autoFocus={line.amountRaw !== ""}
           data-testid="payment-composer-reference"
         />
         {line.touched && validation.needsReference ? (
@@ -961,7 +995,7 @@ function ReferenceFields({
   );
 }
 
-/** Una forma de pago dentro de "Paga con dos formas": método, cuánto cubre y su dato propio. */
+/** Una forma de pago dentro de "Paga con varias formas": método, cuánto cubre y su dato propio. */
 function LineItem({
   line, validation, removable, bankAccounts, usdRate, onChange, onTouch, onRemove, onOpenAccountPicker,
 }: {
@@ -977,12 +1011,17 @@ function LineItem({
 }) {
   const Meta = METHOD_META[line.method];
   const isUsd = line.method === "USD";
+  const isCash = line.method === "CASH";
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5">
       <div className="flex items-center gap-2">
         <Meta.icon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
         <span className="shrink-0 text-sm font-semibold text-[var(--color-text)]">{Meta.label}</span>
-        {isUsd ? (
+        {isCash ? (
+          <span className="ml-auto text-xs text-[var(--color-text-muted)]">
+            Cubre lo que falta <b className="text-sm tabular-nums text-[var(--color-text)]" data-testid="payment-composer-cash-rest">{money(validation.amount)}</b>
+          </span>
+        ) : isUsd ? (
           <span className="ml-auto text-sm font-semibold tabular-nums text-[var(--color-text)]">{money(validation.amount)}</span>
         ) : (
           <label className="ml-auto flex items-center gap-1 whitespace-nowrap text-xs text-[var(--color-text-muted)]">
@@ -994,6 +1033,7 @@ function LineItem({
               value={line.amountRaw}
               onChange={(e) => onChange({ amountRaw: e.target.value })}
               onBlur={onTouch}
+              autoFocus={line.amountRaw === ""}
               className="w-24 shrink-0 text-right"
               data-testid={`payment-composer-amount-${line.method}`}
             />
@@ -1007,7 +1047,9 @@ function LineItem({
       </div>
 
       <div className="mt-2">
-        {line.method === "CASH" ? (
+        {isCash && !(validation.amount > 0) ? (
+          <p className="text-xs text-[var(--color-danger-600)]">Lo demás ya cubre todo: quita el efectivo.</p>
+        ) : isCash ? (
           <div className="flex items-center gap-2">
             <label className="whitespace-nowrap text-xs text-[var(--color-text-muted)]">Entrega C$</label>
             <input
@@ -1040,7 +1082,12 @@ function LineItem({
             {usdRate ? <span className="text-[0.6875rem] text-[var(--color-text-muted)]">a {numFixed(usdRate, 4)} · sin vuelto en esta forma</span> : null}
           </div>
         ) : (
-          <ReferenceFields line={line} validation={validation} bankAccounts={bankAccounts} onChange={onChange} onTouch={onTouch} onOpenAccountPicker={onOpenAccountPicker} showCardCharge />
+          <>
+            {line.touched && !(validation.amount > 0) ? (
+              <p className="mb-1.5 text-xs text-[var(--color-danger-600)]">Anota cuánto paga {METHOD_META[line.method].action}.</p>
+            ) : null}
+            <ReferenceFields line={line} validation={validation} bankAccounts={bankAccounts} onChange={onChange} onTouch={onTouch} onOpenAccountPicker={onOpenAccountPicker} showCardCharge />
+          </>
         )}
       </div>
     </div>

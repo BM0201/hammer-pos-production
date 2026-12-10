@@ -20,7 +20,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { quickCashAmounts, quickUsdAmounts, splitUsdPlusCordobas, usdToNio, retentionCharge } from "@/components/payments/payment-composer";
+import { quickCashAmounts, quickUsdAmounts, splitUsdPlusCordobas, usdToNio, retentionCharge, withCashCoveringRest } from "@/components/payments/payment-composer";
 
 type TenderMethod = "CASH" | "CARD" | "TRANSFER";
 type DraftLine = { id: string; method: TenderMethod; amountRaw: string; receivedRaw: string; referenceNumber: string; bankAccountId: string };
@@ -305,4 +305,18 @@ it("retentionCharge: cada producto sube el %, el cliente retiene ese % y paga el
   assert.equal(r.invoice, 3935);
   assert.equal(r.retention, 118.05);
   assert.equal(r.toPay, 3816.95);
+});
+
+it("varias formas: el efectivo cubre lo que dejan dólares, tarjeta y transferencia, en cualquier orden", () => {
+  const lines = [
+    { method: "CASH", amountRaw: "" },
+    { method: "USD", amountRaw: "1831.22" },
+    { method: "CARD", amountRaw: "1000" },
+    { method: "TRANSFER", amountRaw: "1500" },
+  ];
+  assert.equal(withCashCoveringRest(lines, 4900)[0].amountRaw, "568.78");
+  // Si lo demás ya cubre todo, el efectivo queda en 0 (la pantalla pide quitarlo).
+  assert.equal(withCashCoveringRest([{ method: "CARD", amountRaw: "4900" }, { method: "CASH", amountRaw: "" }], 4900)[1].amountRaw, "0");
+  // Sin efectivo no cambia nada.
+  assert.deepEqual(withCashCoveringRest([{ method: "CARD", amountRaw: "100" }], 4900), [{ method: "CARD", amountRaw: "100" }]);
 });
