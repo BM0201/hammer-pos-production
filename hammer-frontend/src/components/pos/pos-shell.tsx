@@ -29,6 +29,7 @@ import { useAuthHeartbeat } from "@/hooks/use-auth-heartbeat";
 import { LogoutButton } from "@/components/navigation/logout-button";
 import type { SessionPayload } from "@/types/auth";
 import { getRoleColor } from "@/lib/role-colors";
+import { PAYMENT_QUEUE_SCREEN_ENABLED } from "@/lib/pos-ui";
 
 type ShellSession = Pick<
   SessionPayload,
@@ -51,7 +52,7 @@ function buildPosNav(session: ShellSession): NavSection[] {
   if (canInAnyAssignedBranch(session, CAPABILITIES.POS_VIEW)) {
     ventaItems.push({ href: "/app/branch/sales/orders", label: "Vender", icon: ShoppingCart });
   }
-  if (canInAnyAssignedBranch(session, CAPABILITIES.PAYMENT_QUEUE_VIEW)) {
+  if (PAYMENT_QUEUE_SCREEN_ENABLED && canInAnyAssignedBranch(session, CAPABILITIES.PAYMENT_QUEUE_VIEW)) {
     cajaItems.push({ href: "/app/branch/cashier/payments", label: "Cobros", icon: CreditCard });
   }
   if (

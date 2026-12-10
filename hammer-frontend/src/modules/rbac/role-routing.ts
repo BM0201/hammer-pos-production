@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { PAYMENT_QUEUE_SCREEN_ENABLED } from "@/lib/pos-ui";
 
 export type AppRoleCode =
   | "SYSTEM_ADMIN"
@@ -45,7 +46,8 @@ export function resolveRoleHome(roleCode: AppRoleCode, globalRoles: readonly str
   if (isAccountantRole(roleCode, globalRoles)) return "/app/master/finance";
   if (isViewerRole(roleCode, globalRoles)) return "/app/master";
   if (roleCode === "BRANCH_ADMIN" || roleCode === "SALES") return "/app/branch/sales/orders";
-  if (roleCode === "CASHIER") return "/app/branch/cashier/payments";
+  // Con Cobros apagado (PAYMENT_QUEUE_SCREEN_ENABLED), caja entra a su hoja de caja.
+  if (roleCode === "CASHIER") return PAYMENT_QUEUE_SCREEN_ENABLED ? "/app/branch/cashier/payments" : "/app/branch/cash";
   if (roleCode === "WAREHOUSE") return "/app/branch/warehouse/dispatch";
   return "/app/branch";
 }

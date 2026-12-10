@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { canInAnyAssignedBranch, canInBranch, CAPABILITIES } from "@/modules/rbac/policies";
 import { isMasterRole, isMasterOrAbove, isOwnerRole, isSystemAdminRole, isAccountantRole, isViewerRole, resolveRoleHome } from "@/modules/rbac/role-routing";
 import { getRoleColor } from "@/lib/role-colors";
+import { PAYMENT_QUEUE_SCREEN_ENABLED } from "@/lib/pos-ui";
 import { getEffectiveCapabilitySet, hasEffectiveCapability } from "@/lib/navigation/visible-modules";
 import type { SessionPayload } from "@/types/auth";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -294,7 +295,7 @@ function buildNavSections(
   if (hasAny(CAPABILITIES.PRICING_EDIT_BRANCH) && canInAnyAssignedBranch(session, CAPABILITIES.PRICING_EDIT_BRANCH)) {
     operationItems.push({ href: "/app/branch/pricing", label: "Precios", icon: DollarSign });
   }
-  if (hasAny(CAPABILITIES.CASH_PAYMENTS_VIEW, CAPABILITIES.CASH_VIEW) && canInAnyAssignedBranch(session, CAPABILITIES.CASH_PAYMENTS_VIEW)) {
+  if (PAYMENT_QUEUE_SCREEN_ENABLED && hasAny(CAPABILITIES.CASH_PAYMENTS_VIEW, CAPABILITIES.CASH_VIEW) && canInAnyAssignedBranch(session, CAPABILITIES.CASH_PAYMENTS_VIEW)) {
     operationItems.push({ href: "/app/branch/cashier/payments", label: "Cobros", icon: CreditCard });
   }
   if (hasAny(CAPABILITIES.DISPATCH_VIEW, CAPABILITIES.WAREHOUSE_VIEW) && canInAnyAssignedBranch(session, CAPABILITIES.DISPATCH_VIEW)) {

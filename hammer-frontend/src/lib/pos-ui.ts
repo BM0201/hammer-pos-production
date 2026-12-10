@@ -1,3 +1,6 @@
+/** Pantalla Cobros (ventas enviadas a caja): apagada por el dueño el 2026-12-10 hasta nuevo aviso. Las sucursales están en "Solo pago directo". */
+export const PAYMENT_QUEUE_SCREEN_ENABLED = false;
+
 export type ApiErrorPayload = {
   message?: string;
   reason?: string;

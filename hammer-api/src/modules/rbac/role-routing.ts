@@ -41,7 +41,8 @@ export function resolveRoleHome(roleCode: AppRoleCode, globalRoles: readonly str
   // Consulta: ve el Centro de operaciones (dinero, ventas, asistencia).
   if (roleCode === "VIEWER" || globalRoles.includes("VIEWER")) return "/app/master";
   if (roleCode === "BRANCH_ADMIN" || roleCode === "SALES") return "/app/branch/sales/orders";
-  if (roleCode === "CASHIER") return "/app/branch/cashier/payments";
+  // Cobros apagado por el dueño (2026-12-10, ver PAYMENT_QUEUE_SCREEN_ENABLED en el frontend): caja entra a su hoja de caja.
+  if (roleCode === "CASHIER") return "/app/branch/cash";
   if (roleCode === "WAREHOUSE") return "/app/branch/warehouse/dispatch";
   return "/app/branch";
 }
