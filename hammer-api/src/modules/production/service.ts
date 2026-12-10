@@ -14,6 +14,7 @@ import { resolveGlobalCostWriteTarget } from "@/modules/catalog/service";
 import { resolveCostChain } from "@/modules/catalog/effective-pricing";
 import { isWacDrivesCostChainEnabled } from "@/modules/catalog/cost-chain-config";
 import { calculateTargetMarginPrice, computeBatchCostSummary, applyWasteFactor } from "./calculations";
+import { getPricingConfig, recalcTimberSalePrice } from "@/modules/timber/pricing-config";
 import { reserveBatchInputsTx, releaseBatchInputsTx, getProductionReservedBaseQtyTx, type ReservationResult } from "./reservations";
 import type {
   CreateRecipeInput,
@@ -738,6 +739,24 @@ export function resolveProductionPricing(input: {
 }
 
 /**
+ * Madera: un lote NO recalcula el precio por margen (eso puso la regla 1x2x5 de
+ * MGA a C$100.335). Conserva el precio de la sucursal si ya tiene uno real (> C$1;
+ * C$1 es el relleno de "sin precio"); si no, usa la pulgada de la sucursal
+ * (pricing-config). null = no es madera → manda la política del lote.
+ */
+export async function timberBatchPrice(db: DbClient, branchId: string, productId: string, isTimber: boolean | undefined, branchPrice: Prisma.Decimal | null): Promise<Prisma.Decimal | null> {
+  if (!isTimber) return null;
+  const tp = await db.timberProduct.findUnique({ where: { productId } });
+  if (!tp) return null;
+  if (branchPrice && branchPrice.gt(1)) return branchPrice;
+  const { newPrice } = recalcTimberSalePrice(
+    { timberType: tp.timberType, thickness: tp.thickness.toNumber(), width: tp.width.toNumber(), varaLength: tp.varaLength },
+    await getPricingConfig(branchId),
+  );
+  return new Prisma.Decimal(newPrice);
+}
+
+/**
  * Escribe SIEMPRE los destinos del costo/precio del producto terminado — el
  * costo (WAC vía el movimiento, y branchCost) se actualiza incondicionalmente;
  * el precio (standardSalePrice/branchPrice) solo si la política lo permite.
@@ -765,7 +784,7 @@ export async function applyProductionCostsTx(
   },
 ): Promise<{ before: ProductionCostInjectionSnapshot; after: ProductionCostInjectionSnapshot; priceApprovalRequired: boolean }> {
   const [productBefore, branchSettingBefore] = await Promise.all([
-    tx.product.findUnique({ where: { id: input.finishedProductId }, select: { standardSalePrice: true } }),
+    tx.product.findUnique({ where: { id: input.finishedProductId }, select: { standardSalePrice: true, isTimber: true } }),
     tx.branchProductSetting.findUnique({
       where: { branchId_productId: { branchId: input.branchId, productId: input.finishedProductId } },
       select: { branchCost: true, branchPrice: true },
@@ -780,7 +799,8 @@ export async function applyProductionCostsTx(
   };
 
   const currentPrice = branchSettingBefore?.branchPrice ?? productBefore?.standardSalePrice ?? null;
-  const { nextPrice, priceApprovalRequired } = resolveProductionPricing({
+  const timberPrice = await timberBatchPrice(tx, input.branchId, input.finishedProductId, productBefore?.isTimber, branchSettingBefore?.branchPrice ?? null);
+  const { nextPrice, priceApprovalRequired } = timberPrice ? { nextPrice: timberPrice, priceApprovalRequired: false } : resolveProductionPricing({
     pricePolicy: input.pricePolicy,
     unitCost: input.unitCostSaleUnit,
     currentPrice,
@@ -790,7 +810,8 @@ export async function applyProductionCostsTx(
     priceOverrideReason: input.priceOverrideReason,
   });
 
-  if (!priceApprovalRequired) {
+  // Madera: el precio general no se toca (el lote es de una sola sucursal).
+  if (!priceApprovalRequired && !timberPrice) {
     await tx.product.update({
       where: { id: input.finishedProductId },
       data: { standardSalePrice: nextPrice },
@@ -841,7 +862,7 @@ export async function applyProductionCostsTx(
 
   const after: ProductionCostInjectionSnapshot = {
     unitCost: input.unitCostSaleUnit.toNumber(),
-    standardSalePrice: priceApprovalRequired ? before.standardSalePrice : nextPrice.toNumber(),
+    standardSalePrice: priceApprovalRequired || timberPrice ? before.standardSalePrice : nextPrice.toNumber(),
     branchCost: input.unitCostSaleUnit.toNumber(),
     branchPrice: priceApprovalRequired ? before.branchPrice : nextPrice.toNumber(),
   };
@@ -1017,7 +1038,7 @@ export async function buildProductionInjectionPreview(
 
   const pricingConfig = await getProductionPricingConfig(db);
   const [productBefore, branchSettingBefore] = await Promise.all([
-    db.product.findUnique({ where: { id: batch.recipe.finishedProductId }, select: { standardSalePrice: true } }),
+    db.product.findUnique({ where: { id: batch.recipe.finishedProductId }, select: { standardSalePrice: true, isTimber: true } }),
     db.branchProductSetting.findUnique({
       where: { branchId_productId: { branchId: batch.branchId, productId: batch.recipe.finishedProductId } },
       select: { branchCost: true, branchPrice: true },
@@ -1030,7 +1051,8 @@ export async function buildProductionInjectionPreview(
     branchPrice: branchSettingBefore?.branchPrice?.toNumber() ?? null,
   };
   const currentPrice = branchSettingBefore?.branchPrice ?? productBefore?.standardSalePrice ?? null;
-  const { nextPrice, priceApprovalRequired } = resolveProductionPricing({
+  const timberPrice = await timberBatchPrice(db, batch.branchId, batch.recipe.finishedProductId, productBefore?.isTimber, branchSettingBefore?.branchPrice ?? null);
+  const { nextPrice, priceApprovalRequired } = timberPrice ? { nextPrice: timberPrice, priceApprovalRequired: false } : resolveProductionPricing({
     pricePolicy: batch.pricePolicy,
     unitCost: summary.unitCost,
     currentPrice,
@@ -1040,7 +1062,7 @@ export async function buildProductionInjectionPreview(
   });
   const after: ProductionCostInjectionSnapshot = {
     unitCost: summary.unitCost.toNumber(),
-    standardSalePrice: priceApprovalRequired ? before.standardSalePrice : nextPrice.toNumber(),
+    standardSalePrice: priceApprovalRequired || timberPrice ? before.standardSalePrice : nextPrice.toNumber(),
     branchCost: summary.unitCost.toNumber(),
     branchPrice: priceApprovalRequired ? before.branchPrice : nextPrice.toNumber(),
   };

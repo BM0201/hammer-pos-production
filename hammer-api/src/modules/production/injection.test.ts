@@ -115,6 +115,28 @@ test("Test de inyección: KEEP_CURRENT actualiza el costo pero conserva el preci
   assert.equal(getBranchSetting()?.branchPrice?.toNumber(), 20);
 });
 
+test("Test de inyección: madera conserva su precio de sucursal (pulgada) y no toca el precio general, aun con RECALC_TARGET_MARGIN", async () => {
+  const { tx, getProduct, getBranchSetting } = createFakeTx({ standardSalePrice: 1, branchCost: 50, branchPrice: 140 });
+  const raw = tx as unknown as { product: { findUnique: () => Promise<unknown> }; timberProduct?: unknown };
+  raw.product.findUnique = async () => ({ standardSalePrice: getProduct().standardSalePrice, isTimber: true });
+  raw.timberProduct = { findUnique: async () => ({ timberType: "CUADRO", thickness: new Prisma.Decimal(1), width: new Prisma.Decimal(2), varaLength: 5 }) };
+
+  await applyProductionCostsTx(tx, {
+    actorUserId: "user-1",
+    branchId: BRANCH_ID,
+    finishedProductId: PRODUCT_ID,
+    unitCostSaleUnit: new Prisma.Decimal(70.23),
+    pricePolicy: "RECALC_TARGET_MARGIN",
+    targetMarginPct: new Prisma.Decimal(0.3),
+    roundingMultiple: new Prisma.Decimal(1),
+    priceApprovalDeltaPct: new Prisma.Decimal(0.15),
+  });
+
+  assert.equal(getBranchSetting()?.branchCost?.toNumber(), 70.23, "el costo sí se actualiza");
+  assert.equal(getBranchSetting()?.branchPrice?.toNumber(), 140, "precio de pulgada de la sucursal intacto");
+  assert.equal(getProduct().standardSalePrice?.toNumber(), 1, "precio general intacto");
+});
+
 test("Test de inyección: APPROVAL_IF_DELTA bloquea el precio si la desviación excede el umbral y no hay override", async () => {
   const { tx, getProduct, getBranchSetting } = createFakeTx({ standardSalePrice: 10, branchCost: 8, branchPrice: 10 });
 
