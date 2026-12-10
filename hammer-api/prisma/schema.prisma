@@ -76,6 +76,8 @@ enum PaymentMethod {
   TRANSFER
   CREDIT
   MIXED
+  /// Factura con retención: lo que el cliente retiene (constancia). No entra a caja ni banco.
+  RETENTION
 }
 
 enum PaymentStatus {
@@ -1722,6 +1724,9 @@ model SaleOrder {
   cardPriceAmount   Decimal         @default(0)
   /// Recargo del cliente por pagar al crédito (su % del perfil). Ya va dentro de grandTotal.
   creditSurchargeAmount Decimal   @default(0)
+  /// Factura con retención: % que retiene el cliente (cada producto sube ese %) y cuánto retuvo. Ya va dentro de grandTotal.
+  retentionPercent  Decimal         @default(0)
+  retentionAmount   Decimal         @default(0)
   notes             String?
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt

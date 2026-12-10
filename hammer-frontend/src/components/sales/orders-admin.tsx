@@ -378,7 +378,7 @@ function CancelModal({
 
 type DetailTab = "resumen" | "productos" | "pago" | "factura" | "auditoria";
 
-const METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia", MIXED: "Combinado" };
+const METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia", MIXED: "Combinado", RETENTION: "Retención" };
 const methodLabel = (m: string) => METHOD_LABEL[m] ?? m;
 
 type CorrectAccount = { id: string; bankName: string; accountAlias: string; currencyCode: string };

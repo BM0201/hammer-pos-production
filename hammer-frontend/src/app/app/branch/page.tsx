@@ -73,6 +73,7 @@ const METHOD_LABEL: Record<string, string> = {
   TRANSFER: "Transferencia",
   CREDIT: "Crédito",
   MIXED: "Mixto",
+  RETENTION: "Retención",
 };
 
 const linkButton = `${components.button.base} ${components.button.secondary} ${components.button.sizes.sm}`;

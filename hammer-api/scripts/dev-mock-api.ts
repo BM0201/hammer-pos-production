@@ -25,6 +25,8 @@
 import http from "node:http";
 import { resolveUsdTenders } from "../src/modules/payments/usd-tender";
 import { applyCardPrice } from "../src/modules/payments/card-price";
+import { raisedUnitPrice, retentionAmountFor } from "../src/modules/sales/line-surcharge";
+import { Prisma } from "@prisma/client";
 import { cashDifferenceMessage } from "../src/modules/operations/day-summary";
 import { randomUUID } from "node:crypto";
 import { handleReplenishmentMock, MockError, mockWarehouse } from "./dev-mock-replenishment";
@@ -1169,12 +1171,21 @@ const server = http.createServer(async (req, res) => {
   if (directSale && method === "POST") {
     const body = await readJson(req);
     if (body.credit || body.pickupLater) console.log("[mock] venta directa crédito/retira", JSON.stringify({ credit: body.credit, pickupLater: body.pickupLater }));
-    type T = { method: "CASH" | "CARD" | "TRANSFER"; amount: number; receivedAmount?: number | null; changeAmount?: number | null; receivedUsdAmount?: number | null };
+    type T = { method: "CASH" | "CARD" | "TRANSFER" | "RETENTION"; amount: number; receivedAmount?: number | null; changeAmount?: number | null; receivedUsdAmount?: number | null };
     let tenders: ReturnType<typeof resolveUsdTenders<T>>;
     try {
       tenders = resolveUsdTenders((body.tenders ?? []) as T[], MOCK_USD_RATE);
     } catch (error) {
       return send(res, 400, { ok: false, error: { code: (error as Error).message, message: (error as Error).message } });
+    }
+    // Factura con retención: misma cuenta que el servidor (line-surcharge.ts); rechaza si la pantalla calculó distinto.
+    if (body.retentionPercent) {
+      const pct = Number(body.retentionPercent);
+      const invoice = mockTicket.lines.reduce((t, l) => t.add(raisedUnitPrice(new Prisma.Decimal(l.unitPrice.toFixed(2)), pct).mul(l.quantity).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)), new Prisma.Decimal(0));
+      const expected = retentionAmountFor(invoice, pct);
+      const sent = tenders.find((t) => t.method === "RETENTION")?.amount ?? 0;
+      console.log("[mock] retención", pct, "% factura", invoice.toFixed(2), "retención esperada", expected.toFixed(2), "mandada", sent);
+      if (!expected.eq(sent)) return send(res, 400, { ok: false, error: { code: "INVALID_PAYMENT_AMOUNT", message: "INVALID_PAYMENT_AMOUNT" } });
     }
     // Igual que submitDirectSale: la parte con tarjeta pierde el 6% de descuento de contado.
     const cardPrice = applyCardPrice(tenders);

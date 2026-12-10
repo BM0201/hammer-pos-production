@@ -12,7 +12,7 @@ import { showToast } from "@/components/ui/toast";
 import { mapPosErrorToSpanish, type ApiErrorPayload } from "@/lib/pos-ui";
 import { apiFetch } from "@/lib/client/api";
 import { PrintModal } from "@/components/print/print-modal";
-import { PaymentComposer, type ComposedTender, type BankAccountOption, type PaymentExtras } from "@/components/payments/payment-composer";
+import { PaymentComposer, type ComposedTender, type BankAccountOption, type PaymentExtras, withRaisedPrices, type PaymentCharge } from "@/components/payments/payment-composer";
 import { unwrapApiData } from "@/lib/client/api";
 import "@/styles/responsive.css";
 
@@ -47,8 +47,8 @@ export function CashierPayments({ branchId }: { branchId: string }) {
   const { state: cashSessionState, cashBoxLabel, operatorRequired, requiresCashBoxSelection } = useCashSessionStatus(branchId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Lo que suma la tarjeta al total de la orden seleccionada (el composer lo informa; se remonta por orden).
-  const [cardExtra, setCardExtra] = useState(0);
-  useEffect(() => setCardExtra(0), [selectedOrderId]);
+  const [charge, setCharge] = useState<PaymentCharge | null>(null);
+  useEffect(() => setCharge(null), [selectedOrderId]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [bankAccounts, setBankAccounts] = useState<BankAccountOption[]>([]);
 
@@ -172,6 +172,7 @@ export function CashierPayments({ branchId }: { branchId: string }) {
           tenders,
           credit: extras.credit,
           pickupLater: extras.pickupLater,
+          retentionPercent: extras.retentionPercent ?? null,
         }),
       });
 
@@ -208,7 +209,9 @@ export function CashierPayments({ branchId }: { branchId: string }) {
   }, [cashSessionState, isSubmitting, load, operatorRequired, requiresCashBoxSelection, selected]);
 
   const transportAmt = selected ? Number(selected.transportAmount ?? 0) : 0;
-  const subtotalAmt = selected ? Number(selected.subtotal ?? 0) : 0;
+  // Con retención el detalle muestra cada producto ya con su %: así queda en la factura.
+  const shownLines = selected?.lines && charge?.linePercent ? withRaisedPrices(selected.lines, charge.linePercent) : selected?.lines ?? [];
+  const subtotalAmt = charge?.linePercent ? shownLines.reduce((sum, l) => sum + Number(l.lineSubtotal), 0) : selected ? Number(selected.subtotal ?? 0) : 0;
 
   return (
     <section className="space-y-4" data-testid="cashier-payments-root">
@@ -345,7 +348,7 @@ export function CashierPayments({ branchId }: { branchId: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {selected.lines.map((line) => (
+                  {shownLines.map((line) => (
                     <tr key={line.id} className="border-b border-[var(--color-border)] transition-colors hover:bg-[var(--color-surface-alt)]">
                       <td className="px-3 py-2">
                         <div className="font-medium text-[var(--color-text)]">{line.product?.name ?? "—"}</div>
@@ -371,8 +374,8 @@ export function CashierPayments({ branchId }: { branchId: string }) {
                   </div>
                 )}
                 <div className="mt-1 flex justify-between border-t border-[var(--color-border)] pt-1 text-base font-bold">
-                  <span>Total a cobrar</span>
-                  <span className="font-mono">C$ {Number(selected.grandTotal).toFixed(2)}</span>
+                  <span>{charge?.invoice != null ? "Total factura" : "Total a cobrar"}</span>
+                  <span className="font-mono">C$ {(charge?.invoice ?? Number(selected.grandTotal)).toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -393,8 +396,8 @@ export function CashierPayments({ branchId }: { branchId: string }) {
                 <div className="space-y-1 rounded-lg bg-[var(--color-surface-muted)] p-3">
                   <div className="text-xs text-[var(--color-text-muted)]">Orden</div>
                   <div className="text-sm font-semibold text-[var(--color-text)]">{selected.orderNumber}</div>
-                  <div className="mt-1 font-mono text-2xl font-bold text-[var(--color-pay)]">C$ {(Number(selected.grandTotal) + cardExtra).toFixed(2)}</div>
-                  {cardExtra > 0 && <div className="text-xs text-[var(--color-text-muted)]">Contado C$ {Number(selected.grandTotal).toFixed(2)} + C$ {cardExtra.toFixed(2)} con tarjeta</div>}
+                  <div className="mt-1 font-mono text-2xl font-bold text-[var(--color-pay)]">C$ {(charge?.total ?? Number(selected.grandTotal)).toFixed(2)}</div>
+                  {charge?.note ? <div className="text-xs text-[var(--color-text-muted)]">{charge.note}</div> : null}
                   {transportAmt > 0 && <div className="text-xs text-[var(--color-text-muted)]">Incluye transporte: C$ {transportAmt.toFixed(2)}</div>}
                 </div>
 
@@ -406,7 +409,9 @@ export function CashierPayments({ branchId }: { branchId: string }) {
                     onSubmit={(tenders, extras) => { void paySelected(tenders, extras); }}
                     creditBranchId={branchId}
                     bankAccounts={bankAccounts}
-                    onCardExtraChange={setCardExtra}
+                    onChargeChange={setCharge}
+                    retentionLines={selected.lines}
+                    transportAmount={transportAmt}
                   />
                 ) : (
                   <p className="text-center text-sm text-[var(--color-text-muted)]">

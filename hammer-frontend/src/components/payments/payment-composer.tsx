@@ -38,8 +38,8 @@ export type BankAccountOption = {
 };
 
 export type ComposedTender = {
-  /** CREDIT: la factura completa al crédito del cliente (nunca mezclada). */
-  method: TenderMethod | "CREDIT";
+  /** CREDIT: la factura completa al crédito del cliente (nunca mezclada). RETENTION: lo que retiene el cliente. */
+  method: TenderMethod | "CREDIT" | "RETENTION";
   amount: number;
   receivedAmount?: number;
   changeAmount?: number;
@@ -105,6 +105,34 @@ export function splitUsdPlusCordobas(total: number, usdNio: number, nio: number)
   const received = round2(usdNio + cordobas);
   return { usdCovers, cashCovers, cordobas, received, change: round2(received - total), short: round2(Math.max(total - received, 0)) };
 }
+
+/** Un producto de la factura, tal como viene del servidor. */
+export type RetentionLine = { quantity: number | string; unitPrice: number | string; discountAmount: number | string; lineSubtotal?: number | string };
+
+/**
+ * Factura con retención: cada producto sube el % (a centavos, .5 arriba), el
+ * cliente retiene ese % de la factura y paga el resto. Misma cuenta que el
+ * servidor (hammer-api/src/modules/sales/line-surcharge.ts), en centavos enteros.
+ */
+const toCents = (n: number | string) => Math.round(Number(n) * 100);
+
+/** Cada producto con su precio subido el % (centavos): lo que verá el cliente en la factura. */
+export function withRaisedPrices<T extends RetentionLine>(lines: readonly T[], percent: number): T[] {
+  const factor = Math.round((100 + percent) * 100);
+  return lines.map((l) => {
+    const unit = Math.round((toCents(l.unitPrice) * factor) / 10000);
+    const subtotal = Math.round(Number(l.quantity) * unit - toCents(l.discountAmount));
+    return { ...l, unitPrice: (unit / 100).toFixed(2), lineSubtotal: (subtotal / 100).toFixed(2) };
+  });
+}
+
+export function retentionCharge(lines: readonly RetentionLine[], transportAmount: number, percent: number) {
+  const invoice = withRaisedPrices(lines, percent).reduce((sum, l) => sum + toCents(l.lineSubtotal ?? 0), toCents(transportAmount));
+  const retention = Math.round((invoice * Math.round(percent * 100)) / 10000);
+  return { invoice: invoice / 100, retention: retention / 100, toPay: (invoice - retention) / 100 };
+}
+
+const RETENTION_CHOICES = [2, 3] as const;
 
 function nextId(existing: DraftLine[]) {
   return String(existing.reduce((max, l) => Math.max(max, Number(l.id) || 0), 0) + 1);
@@ -205,8 +233,11 @@ function validateLine(line: DraftLine, accountsAvailable: boolean, usdRate: numb
   return { ...base, valid: amount > 0 && !needsReference && !needsBankAccount, needsReference, needsBankAccount };
 }
 
-/** Lo que acompaña al pago: el cliente si va al crédito, y si retira después. */
-export type PaymentExtras = { credit: { customerId: string } | null; pickupLater: boolean };
+/** Lo que acompaña al pago: el cliente si va al crédito, si retira después y el % de retención. */
+export type PaymentExtras = { credit: { customerId: string } | null; pickupLater: boolean; retentionPercent?: number | null };
+
+/** Lo que se cobra de verdad. linePercent: los productos suben ese % (retención) y la factura queda en invoice. */
+export type PaymentCharge = { total: number; note: string | null; linePercent: number | null; invoice: number | null };
 
 export type PaymentComposerProps = {
   total: number;
@@ -218,8 +249,11 @@ export type PaymentComposerProps = {
   availableMethods?: TenderMethod[];
   /** Cuentas propias para "¿a qué cuenta entró?" en transferencias. Sin cuentas cargadas, no se pide. */
   bankAccounts?: BankAccountOption[];
-  /** Cuánto suma la tarjeta (el 6% de descuento de contado que se pierde), para que el encabezado muestre el total real. */
-  onCardExtraChange?: (extra: number) => void;
+  /** Lo que de verdad se cobra (tarjeta +6%, retención) y cómo se forma, para el encabezado. */
+  onChargeChange?: (charge: PaymentCharge) => void;
+  /** Productos de la factura: con ellos aparece "¿Factura con retención?". */
+  retentionLines?: readonly RetentionLine[];
+  transportAmount?: number;
 };
 
 export function PaymentComposer({
@@ -228,9 +262,16 @@ export function PaymentComposer({
   onSubmit,
   availableMethods = ["CASH", "CARD", "TRANSFER"],
   bankAccounts = [],
-  onCardExtraChange,
+  onChargeChange,
   creditBranchId,
+  retentionLines,
+  transportAmount = 0,
 }: PaymentComposerProps) {
+  // Factura con retención: null = no. El cliente paga la factura (productos +%) menos lo que retiene.
+  const [retention, setRetention] = useState<number | null>(null);
+  const [retentionOtherRaw, setRetentionOtherRaw] = useState("");
+  const retentionInfo = retention && retentionLines?.length ? retentionCharge(retentionLines, transportAmount, retention) : null;
+  const payTotal = retentionInfo ? retentionInfo.toPay : total;
   const [creditMode, setCreditMode] = useState(false);
   const [creditCustomer, setCreditCustomer] = useState<CreditCustomer | null>(null);
   const [pickupLater, setPickupLater] = useState(false);
@@ -250,7 +291,8 @@ export function PaymentComposer({
       alive = false;
     };
   }, []);
-  const choices: PayChoice[] = availableMethods.includes("CASH")
+  // Con retención: efectivo (córdobas), transferencia o tarjeta, de una sola forma.
+  const choices: PayChoice[] = availableMethods.includes("CASH") && !retentionInfo
     ? availableMethods.flatMap((m): PayChoice[] => (m === "CASH" ? ["CASH", "USD"] : [m]))
     : availableMethods;
   // Sin método elegido de entrada: el cajero tiene que decir cómo pagó. Antes arrancaba en
@@ -264,7 +306,7 @@ export function PaymentComposer({
   function choose(method: PayChoice) {
     setMixed(false);
     setCreditMode(false);
-    const line = newLine(method, total, []);
+    const line = newLine(method, payTotal, []);
     setLines([line]);
     if (method === "TRANSFER" && accountsAvailable) setPickerLineId(line.id);
   }
@@ -284,15 +326,31 @@ export function PaymentComposer({
 
   const validations = useMemo(() => lines.map((l) => validateLine(l, accountsAvailable, usdRate)), [lines, accountsAvailable, usdRate]);
   const covered = useMemo(() => round2(validations.reduce((sum, v) => sum + v.amount, 0)), [validations]);
-  const missing = round2(total - covered);
+  const missing = round2(payTotal - covered);
   const exactMatch = Math.abs(missing) < 0.005;
   const allLinesValid = validations.every((v) => v.valid);
   const canConfirm = !isSubmitting && lines.length > 0 && exactMatch && allLinesValid;
   const cardExtra = round2(lines.reduce((sum, l, i) => sum + (l.method === "CARD" ? cardCharge(validations[i].amount) - validations[i].amount : 0), 0));
   const chargeTotal = round2(covered + cardExtra);
+  const headerTotal = round2(payTotal + cardExtra);
+  const headerNote = retentionInfo
+    ? `Factura ${money(retentionInfo.invoice)} − retención ${retention}% ${money(retentionInfo.retention)}${cardExtra > 0 ? ` + ${money(cardExtra)} con tarjeta` : ""}`
+    : cardExtra > 0
+      ? `Contado ${money(total)} + ${money(cardExtra)} con tarjeta`
+      : null;
+  // Solo números en las dependencias: retentionInfo es un objeto nuevo en cada render.
+  const chargePercent = retentionInfo ? retention : null;
+  const chargeInvoice = retentionInfo?.invoice ?? null;
   useEffect(() => {
-    onCardExtraChange?.(cardExtra);
-  }, [cardExtra, onCardExtraChange]);
+    onChargeChange?.({ total: headerTotal, note: headerNote, linePercent: chargePercent, invoice: chargeInvoice });
+  }, [headerTotal, headerNote, chargePercent, chargeInvoice, onChargeChange]);
+
+  function chooseRetention(percent: number | null) {
+    setRetention(percent);
+    setLines([]);
+    setMixed(false);
+    setCreditMode(false);
+  }
   const single = lines[0];
 
   function updateLine(id: string, patch: Partial<DraftLine>) {
@@ -360,7 +418,8 @@ export function PaymentComposer({
         bankAccountId: line.method === "TRANSFER" ? line.bankAccountId || null : undefined,
       };
     });
-    onSubmit(tenders, { credit: null, pickupLater });
+    if (retentionInfo) tenders.push({ method: "RETENTION", amount: retentionInfo.retention });
+    onSubmit(tenders, { credit: null, pickupLater, retentionPercent: retentionInfo ? retention : null });
   }
 
   const pickerLine = pickerLineId ? lines.find((l) => l.id === pickerLineId) ?? null : null;
@@ -368,7 +427,7 @@ export function PaymentComposer({
   if (pickerLine) {
     return (
       <AccountPickerStep
-        total={pickerLine.amountRaw ? Number(pickerLine.amountRaw) || 0 : total}
+        total={pickerLine.amountRaw ? Number(pickerLine.amountRaw) || 0 : payTotal}
         accounts={bankAccounts}
         selectedId={pickerLine.bankAccountId}
         onPick={(accountId) => updateLine(pickerLine.id, { bankAccountId: accountId })}
@@ -389,12 +448,60 @@ export function PaymentComposer({
       ? "Elige cómo paga"
       : single.method === "USD" && validations[0]?.needsUsd
       ? "Anota cuántos dólares entrega"
-      : single.method === "USD" && usdRate && splitUsdPlusCordobas(total, usdToNio(Number(single.usdRaw), usdRate), Number(single.nioRaw) || 0).cordobas > 0
-      ? `Cobrar ${money(total)} en dólares y córdobas`
-      : `Cobrar ${money(single.method === "CARD" ? cardCharge(total) : total)} ${METHOD_META[single.method].action}`;
+      : single.method === "USD" && usdRate && splitUsdPlusCordobas(payTotal, usdToNio(Number(single.usdRaw), usdRate), Number(single.nioRaw) || 0).cordobas > 0
+      ? `Cobrar ${money(payTotal)} en dólares y córdobas`
+      : `Cobrar ${money(single.method === "CARD" ? cardCharge(payTotal) : payTotal)} ${METHOD_META[single.method].action}`;
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
+      {/* Retención, cómo paga y su pregunta: una sola área con scroll (el pie queda fijo). */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+      {retentionLines?.length && !mixed && !creditMode ? (
+        <div className="mb-3 flex-none space-y-2" data-testid="payment-composer-retention">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">¿Factura con retención?</p>
+          <div className="grid grid-cols-2 gap-2">
+            {([["No", null], ["Sí", retention ?? 2]] as const).map(([label, value]) => {
+              const active = label === "No" ? retention === null : retention !== null;
+              return (
+                <button key={label} type="button" aria-pressed={active} disabled={isSubmitting} onClick={() => chooseRetention(value)}
+                  data-testid={`payment-composer-retention-${label === "No" ? "no" : "yes"}`}
+                  className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-colors ${active ? "border-[var(--color-pay)] bg-[var(--color-pay)]/10 text-[var(--color-pay)]" : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-pay)]"}`}>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {retention !== null ? (
+            <div className="grid grid-cols-3 gap-2">
+              {RETENTION_CHOICES.map((p) => (
+                <button key={p} type="button" aria-pressed={retention === p && !retentionOtherRaw} disabled={isSubmitting}
+                  onClick={() => { setRetentionOtherRaw(""); chooseRetention(p); }}
+                  className={`min-h-11 rounded-xl border-2 text-sm font-semibold ${retention === p && !retentionOtherRaw ? "border-[var(--color-pay)] bg-[var(--color-pay)]/10 text-[var(--color-pay)]" : "border-[var(--color-border)] text-[var(--color-text-secondary)]"}`}>
+                  {p}%
+                </button>
+              ))}
+              <input
+                type="text" inputMode="decimal" aria-label="Otro % de retención" placeholder="Otro %" value={retentionOtherRaw} disabled={isSubmitting}
+                onChange={(e) => {
+                  setRetentionOtherRaw(e.target.value);
+                  const p = Number(e.target.value.replace(",", "."));
+                  if (p > 0 && p <= 10) chooseRetention(p);
+                }}
+                className="hm-input min-h-11 text-center"
+              />
+            </div>
+          ) : null}
+          {retentionInfo ? (
+            <dl className="space-y-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3 text-sm" data-testid="payment-composer-retention-summary">
+              <div className="flex justify-between"><dt className="text-[var(--color-text-secondary)]">Factura (cada producto +{retention}%)</dt><dd className="tabular-nums">{money(retentionInfo.invoice)}</dd></div>
+              <div className="flex justify-between"><dt className="text-[var(--color-text-secondary)]">Retención {retention}% (la retiene el cliente)</dt><dd className="tabular-nums">−{money(retentionInfo.retention)}</dd></div>
+              {cardExtra > 0 ? <div className="flex justify-between"><dt className="text-[var(--color-text-secondary)]">Tarjeta +6%</dt><dd className="tabular-nums">+{money(cardExtra)}</dd></div> : null}
+              <div className="flex justify-between border-t border-[var(--color-border)] pt-1 font-bold"><dt>Total a pagar</dt><dd className="tabular-nums text-[var(--color-pay)]">{money(headerTotal)}</dd></div>
+            </dl>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* ¿Cómo paga? — Alt+1..4 en computadora (ver ChargeDialog). */}
       <div className="mb-3 flex-none">
         <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{mixed ? "Paga con dos formas" : "¿Cómo paga?"}</p>
@@ -429,7 +536,7 @@ export function PaymentComposer({
         {!mixed && choices.includes("USD") && !usdRate ? (
           <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">Dólares: Master debe fijar el tipo de cambio en Tesorería.</p>
         ) : null}
-        {!mixed && creditBranchId ? (
+        {!mixed && creditBranchId && !retentionInfo ? (
           <button
             type="button"
             onClick={() => { setCreditMode(true); setLines([]); }}
@@ -446,7 +553,7 @@ export function PaymentComposer({
             <NotebookPen className="h-4 w-4" aria-hidden /> Al crédito · paga después
           </button>
         ) : null}
-        {!mixed && !creditMode && choices.length > 1 ? (
+        {!mixed && !creditMode && !retentionInfo && choices.length > 1 ? (
           <button
             type="button"
             onClick={startMixed}
@@ -459,8 +566,6 @@ export function PaymentComposer({
         ) : null}
       </div>
 
-      {/* Cuerpo — única área con scroll. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
         {creditMode && creditBranchId ? (
           <CreditCustomerPicker branchId={creditBranchId} total={total} selected={creditCustomer} onSelect={setCreditCustomer} />
         ) : mixed ? (
@@ -496,7 +601,7 @@ export function PaymentComposer({
             key={single.id + single.method}
             line={single}
             validation={validations[0]}
-            total={total}
+            total={payTotal}
             bankAccounts={bankAccounts}
             usdRate={usdRate}
             onChange={(patch) => updateLine(single.id, patch)}

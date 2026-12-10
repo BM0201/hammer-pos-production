@@ -28,7 +28,7 @@ export type PrintModalProps = {
 type ModalStep = "options" | "manual-invoice";
 type DocKey = "ticket" | "entrega" | "recibo";
 
-const METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia", CREDIT: "Al crédito" };
+const METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia", CREDIT: "Al crédito", RETENTION: "Retención" };
 
 export function PrintModal({ orderId, orderNumber, tenders, onClose }: PrintModalProps) {
   const [step, setStep] = useState<ModalStep>("options");

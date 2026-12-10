@@ -2,14 +2,20 @@ import { Prisma } from "@prisma/client";
 import { aggregateOrderTotals, calculateLineSubtotal } from "@/modules/sales/totals";
 
 /**
- * Recargo que sube el precio de CADA producto (crédito): el
+ * Recargos que suben el precio de CADA producto (crédito, retención): el
  * cliente ve el recargo dentro del precio en su factura, no como fila aparte.
+ * El frontend repite estas cuentas (payment-composer retentionCharge): mismo redondeo.
  */
 
 /** precio × (1 + %), a 2 decimales (.5 hacia arriba). Pura. */
 export function raisedUnitPrice(unitPrice: Prisma.Decimal, percent: number): Prisma.Decimal {
   if (!(percent > 0)) return unitPrice;
   return unitPrice.mul(new Prisma.Decimal(100).add(percent)).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+/** Lo que el cliente retiene de la factura: total × %, a 2 decimales. Pura. */
+export function retentionAmountFor(invoice: Prisma.Decimal, percent: number): Prisma.Decimal {
+  return invoice.mul(percent).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
 
 /** Sube cada producto de la orden por `percent` y rehace sus totales. Devuelve cuánto subió y el total nuevo. */

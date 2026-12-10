@@ -185,11 +185,16 @@ export function calculateRefundableAmount(input: {
   /** Venta con tarjeta: se devuelve lo que pagó, con su parte del 6% (grandTotal ya lo incluye). */
   grandTotal?: Prisma.Decimal;
   cardPriceAmount?: Prisma.Decimal;
+  /** Factura con retención: el cliente no pagó lo que retuvo, eso no se le devuelve. */
+  retentionAmount?: Prisma.Decimal;
 }): Prisma.Decimal {
   if (input.originalQuantity.lte(0)) throw new Error("INVALID_ORIGINAL_QUANTITY");
   const base = input.lineSubtotal.mul(input.quantity).div(input.originalQuantity);
-  if (!input.grandTotal || !input.cardPriceAmount?.gt(0)) return base;
-  return base.mul(input.grandTotal).div(input.grandTotal.sub(input.cardPriceAmount)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const card = input.cardPriceAmount ?? new Prisma.Decimal(0);
+  const retention = input.retentionAmount ?? new Prisma.Decimal(0);
+  if (!input.grandTotal || (!card.gt(0) && !retention.gt(0))) return base;
+  // Lo pagado de verdad (total − retención) sobre el precio de los productos (total − 6% de tarjeta).
+  return base.mul(input.grandTotal.sub(retention)).div(input.grandTotal.sub(card)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
 
 /**
@@ -321,6 +326,7 @@ export async function requestSaleReturn(input: RequestSaleReturnInput, actor: Ac
         lineSubtotal: line.lineSubtotal,
         grandTotal: order.grandTotal,
         cardPriceAmount: order.cardPriceAmount,
+        retentionAmount: order.retentionAmount,
       });
       return {
         saleOrderLineId: line.id,

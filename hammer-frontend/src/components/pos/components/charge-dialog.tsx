@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { PaymentComposer, type ComposedTender, type BankAccountOption, type PaymentExtras } from "@/components/payments/payment-composer";
+import { PaymentComposer, type ComposedTender, type BankAccountOption, type PaymentExtras, withRaisedPrices, type PaymentCharge } from "@/components/payments/payment-composer";
 import { money } from "@/lib/format";
 import type { TicketLine } from "../types";
 
@@ -88,7 +88,10 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
   const [bankAccounts, setBankAccounts] = useState<BankAccountOption[]>([]);
   const dialogRef = useRef<HTMLDivElement>(null);
   // Lo que suma la tarjeta (sin descuento de contado); 0 si no paga con tarjeta.
-  const [cardExtra, setCardExtra] = useState(0);
+  const [charge, setCharge] = useState<PaymentCharge | null>(null);
+  // Con retención el pedido muestra cada producto ya con su %: así queda en la factura.
+  const shownLines = charge?.linePercent ? withRaisedPrices(ticketLines, charge.linePercent) : ticketLines;
+  const shownTotal = charge?.invoice ?? total;
 
   useEffect(() => {
     if (!open) return;
@@ -154,10 +157,8 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
         <div className="mb-4 flex flex-none items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-[var(--color-text)]">Total a cobrar</h2>
-            <p className="text-xl font-bold tabular-nums text-[var(--color-pay)]" data-testid="charge-dialog-total">{money(total + cardExtra)}</p>
-            {cardExtra > 0 ? (
-              <p className="text-xs text-[var(--color-text-muted)]">Contado {money(total)} + {money(cardExtra)} con tarjeta</p>
-            ) : null}
+            <p className="text-xl font-bold tabular-nums text-[var(--color-pay)]" data-testid="charge-dialog-total">{money(charge?.total ?? total)}</p>
+            {charge?.note ? <p className="text-xs text-[var(--color-text-muted)]">{charge.note}</p> : null}
           </div>
           <button
             onClick={onClose}
@@ -169,13 +170,13 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
           </button>
         </div>
 
-        <OrderSummaryLine lines={ticketLines} total={total} transportAmount={transportAmount} />
+        <OrderSummaryLine lines={shownLines} total={shownTotal} transportAmount={transportAmount} />
 
         {/* key=open fuerza reset del composer cada vez que se abre el diálogo */}
         <div className="mt-3 grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          <OrderReadOnlyPanel lines={ticketLines} total={total} transportAmount={transportAmount} onBack={onClose} />
+          <OrderReadOnlyPanel lines={shownLines} total={shownTotal} transportAmount={transportAmount} onBack={onClose} />
           <div className="min-h-0 flex-1">
-            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onCardExtraChange={setCardExtra} creditBranchId={branchId} />
+            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onChargeChange={setCharge} creditBranchId={branchId} retentionLines={ticketLines} transportAmount={transportAmount} />
           </div>
         </div>
       </div>

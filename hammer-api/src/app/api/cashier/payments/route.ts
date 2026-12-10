@@ -40,6 +40,7 @@ export async function POST(request: Request) {
       tenders: parsed.data.tenders,
       credit: parsed.data.credit,
       pickupLater: parsed.data.pickupLater,
+      retentionPercent: parsed.data.retentionPercent,
     });
 
     return created(data);

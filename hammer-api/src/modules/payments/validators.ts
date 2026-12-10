@@ -39,4 +39,6 @@ export const postPaymentSchema = z.object({
   tenders: z.array(paymentTenderSchema).min(1).max(4).optional(),
   credit: creditCustomerSchema.optional().nullable(),
   pickupLater: z.boolean().optional(),
+  /** Factura con retención: % que retiene el cliente (0.5 a 10). */
+  retentionPercent: z.coerce.number().min(0).max(10).optional().nullable(),
 });

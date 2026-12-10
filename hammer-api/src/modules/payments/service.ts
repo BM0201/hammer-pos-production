@@ -19,6 +19,7 @@ import { syncCashSessionSnapshotTx, userCanOperateCashSessionTx } from "@/module
 import { bumpBankAccountUsageTx, getLatestUsdToNioRate, recordSaleTenderEntriesTx } from "@/modules/treasury/service";
 import { resolveUsdTenders } from "@/modules/payments/usd-tender";
 import { applyCardPrice } from "@/modules/payments/card-price";
+import { prepareRetentionTx } from "@/modules/payments/retention";
 
 type PaymentTenderInput = {
   method: PaymentMethod;
@@ -288,6 +289,8 @@ export async function postSaleOrderPayment(input: {
   credit?: CreditCustomerInput | null;
   /** El cliente retira el material después: la venta queda pendiente de entrega. */
   pickupLater?: boolean;
+  /** Factura con retención: % que retiene el cliente (sube cada producto). */
+  retentionPercent?: number | null;
 }) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -328,7 +331,9 @@ export async function postSaleOrderPayment(input: {
         });
       }
 
-      const orderTotal = new Prisma.Decimal(order.grandTotal);
+      // Factura con retención: sube los productos y el total antes de validar el monto.
+      const retention = await prepareRetentionTx(tx, { saleOrderId: order.id, percent: input.retentionPercent, tenders: input.tenders ?? [] });
+      const orderTotal = retention ? retention.grandTotal : new Prisma.Decimal(order.grandTotal);
       const usdRate = input.tenders?.some((t) => t.receivedUsdAmount != null) ? await getLatestUsdToNioRate() : null;
       const tenderSummary = normalizeTenders({ ...input, tenders: input.tenders && resolveUsdTenders(input.tenders, usdRate) });
       const requestedAmount = tenderSummary.total;

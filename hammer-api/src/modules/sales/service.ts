@@ -19,6 +19,7 @@ import { resolveCancellationCashPlan, type CashRefundHandling } from "@/modules/
 import { bumpBankAccountUsageTx, getLatestUsdToNioRate, recordSaleTenderEntriesTx } from "@/modules/treasury/service";
 import { resolveUsdTenders } from "@/modules/payments/usd-tender";
 import { applyCardPrice } from "@/modules/payments/card-price";
+import { prepareRetentionTx } from "@/modules/payments/retention";
 
 type DirectSaleTenderInput = {
   method: PaymentMethod;
@@ -834,6 +835,8 @@ export async function submitDirectSale(input: {
   credit?: CreditCustomerInput | null;
   /** El cliente retira el material después: la venta queda pendiente de entrega. */
   pickupLater?: boolean;
+  /** Factura con retención: % que retiene el cliente (sube cada producto). */
+  retentionPercent?: number | null;
 }) {
   const branchConfig = await getBranchModuleConfig(
     (await prisma.saleOrder.findUniqueOrThrow({ where: { id: input.saleOrderId }, select: { branchId: true } })).branchId,
@@ -888,8 +891,11 @@ export async function submitDirectSale(input: {
     const transportAmt = input.requiresTransport && typeof input.transportAmount === "number" && input.transportAmount > 0
       ? new Prisma.Decimal(input.transportAmount)
       : new Prisma.Decimal(0);
+    // Factura con retención: sube los productos antes de sumar la orden.
+    const retention = await prepareRetentionTx(tx, { saleOrderId: order.id, percent: input.retentionPercent, transportAmount: transportAmt, tenders: input.tenders ?? [] });
+    const totalsLines = retention ? await tx.saleOrderLine.findMany({ where: { saleOrderId: order.id } }) : order.lines;
     const totals = aggregateOrderTotals(
-      order.lines.map((line) => ({ lineSubtotal: line.lineSubtotal, discountAmount: line.discountAmount })),
+      totalsLines.map((line) => ({ lineSubtotal: line.lineSubtotal, discountAmount: line.discountAmount })),
       transportAmt,
     );
     const grandTotal = totals.grandTotal;

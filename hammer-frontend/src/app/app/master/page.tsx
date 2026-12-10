@@ -263,7 +263,7 @@ function localDateTime(iso: string): string {
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia",
-  CREDIT: "Crédito", CHECK: "Cheque", MIXED: "Mixto", OTHER: "Otro",
+  CREDIT: "Crédito", CHECK: "Cheque", MIXED: "Mixto", RETENTION: "Retención", OTHER: "Otro",
 };
 const paymentMethodLabel = (m: string) => PAYMENT_METHOD_LABELS[m] ?? m;
 

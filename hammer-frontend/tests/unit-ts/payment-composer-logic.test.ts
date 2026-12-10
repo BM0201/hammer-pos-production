@@ -20,7 +20,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { quickCashAmounts, quickUsdAmounts, splitUsdPlusCordobas, usdToNio } from "@/components/payments/payment-composer";
+import { quickCashAmounts, quickUsdAmounts, splitUsdPlusCordobas, usdToNio, retentionCharge } from "@/components/payments/payment-composer";
 
 type TenderMethod = "CASH" | "CARD" | "TRANSFER";
 type DraftLine = { id: string; method: TenderMethod; amountRaw: string; receivedRaw: string; referenceNumber: string; bankAccountId: string };
@@ -292,4 +292,15 @@ describe("Dólares + córdobas en un mismo cobro (2026-12-09)", () => {
     assert.equal(s.cordobas, 0);
     assert.equal(s.change, 660);
   });
+});
+
+// Factura con retención: misma cuenta que el servidor (hammer-api retention.test.ts).
+it("retentionCharge: cada producto sube el %, el cliente retiene ese % y paga el resto", () => {
+  // 1 cemento C$440 al 2% → C$448.80; retiene C$8.98; paga C$439.82.
+  assert.deepEqual(retentionCharge([{ quantity: "1", unitPrice: "440", discountAmount: "0" }], 0, 2), { invoice: 448.8, retention: 8.98, toPay: 439.82 });
+  // 250 ladrillos C$14.50 al 3% → C$14.94 c/u (14.935 sube) = C$3,735; transporte C$200 no sube.
+  const r = retentionCharge([{ quantity: 250, unitPrice: 14.5, discountAmount: 0 }], 200, 3);
+  assert.equal(r.invoice, 3935);
+  assert.equal(r.retention, 118.05);
+  assert.equal(r.toPay, 3816.95);
 });

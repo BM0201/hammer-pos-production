@@ -120,6 +120,7 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
           tenders,
           credit: extras?.credit ?? null,
           pickupLater: extras?.pickupLater ?? false,
+          retentionPercent: extras?.retentionPercent ?? null,
         };
         if (includeTransport) body.transportAmount = transportAmountValue;
 
