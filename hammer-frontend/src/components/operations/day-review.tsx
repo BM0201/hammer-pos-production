@@ -45,6 +45,8 @@ export type DaySummary = {
   cardTenderTotal?: number | null;
   transferTenderTotal?: number | null;
   otherTenderTotal?: number | null;
+  creditTenderTotal?: number | null;
+  retentionTenderTotal?: number | null;
   usdSales?: UsdSales | null;
   refunds?: { total: number; count: number } | null;
   cashMovements?: { inflows: number; outflows: number; expenses: number } | null;
@@ -136,6 +138,8 @@ export function DayReview({ summary, checklist, tolerance, onConfirm }: Props) {
     { label: "Tarjeta", value: num(summary.cardTenderTotal) },
     { label: "Transferencia", value: num(summary.transferTenderTotal) },
     ...(num(summary.otherTenderTotal) > 0 ? [{ label: "Otros", value: num(summary.otherTenderTotal) }] : []),
+    ...(num(summary.creditTenderTotal) > 0 ? [{ label: "Al crédito (no entró a caja)", value: num(summary.creditTenderTotal) }] : []),
+    ...(num(summary.retentionTenderTotal) > 0 ? [{ label: "Retención (constancia)", value: num(summary.retentionTenderTotal) }] : []),
   ];
   const extras = [
     num(summary.pendingPaymentCount) > 0 && `${summary.pendingPaymentCount} por cobrar (${money(summary.pendingPaymentTotal)})`,

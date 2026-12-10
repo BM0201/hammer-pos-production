@@ -85,6 +85,8 @@ type BranchBlock = {
   cardTenderTotal: number;
   transferTenderTotal: number;
   otherTenderTotal: number;
+  creditTenderTotal?: number;
+  retentionTenderTotal?: number;
   estimatedCostOfGoodsSold: number | null;
   estimatedGrossProfit: number | null;
   activeCashSessionIds: string[];
@@ -147,6 +149,8 @@ type CommandCenter = {
     cardTenderTotal: number;
     transferTenderTotal: number;
     otherTenderTotal: number;
+    creditTenderTotal?: number;
+    retentionTenderTotal?: number;
     usdSales?: UsdSales | null;
   };
   attention: {
@@ -514,6 +518,7 @@ function TodayHero({
         </p>
         <p className="text-[12.5px] text-[var(--color-text-secondary)]">
           {totals.paidSalesCount} venta(s) cobrada(s)
+          {(totals.creditTenderTotal ?? 0) > 0 ? <> · <strong className="tabular-nums text-[var(--color-warning-700)]">{money(totals.creditTenderTotal ?? 0)}</strong> al crédito, aún no entra a caja</> : null}
           {profit !== null ? <> · utilidad estimada <strong className="tabular-nums">{money(profit)}</strong></> : null}
           {totals.pendingPaymentCount > 0 ? <> · {totals.pendingPaymentCount} por cobrar</> : null}
         </p>
@@ -610,11 +615,15 @@ function PaymentMethodsStrip({ totals }: { totals: CommandCenter["totals"] }) {
     { label: "Efectivo", value: totals.cashTenderNetTotal, color: "var(--color-success-600)" },
     { label: "Tarjeta", value: totals.cardTenderTotal, color: "var(--color-master-600)" },
     { label: "Transferencia", value: totals.transferTenderTotal, color: "var(--color-info-600)" },
-    { label: "Otros", value: totals.otherTenderTotal, color: "var(--color-text-soft)" },
+    ...(totals.otherTenderTotal > 0 ? [{ label: "Otros", value: totals.otherTenderTotal, color: "var(--color-text-soft)" }] : []),
     { label: "Pendiente", value: totals.pendingPaymentTotal, color: "var(--color-warning-600)", warn: true },
+    // Crédito y retención: la mercadería salió pero el dinero no entró a caja ni banco.
+    ...((totals.creditTenderTotal ?? 0) > 0 ? [{ label: "Al crédito · no ha entrado", value: totals.creditTenderTotal ?? 0, color: "var(--color-danger-500)", warn: true }] : []),
+    ...((totals.retentionTenderTotal ?? 0) > 0 ? [{ label: "Retención · constancia", value: totals.retentionTenderTotal ?? 0, color: "var(--color-text-soft)" }] : []),
   ];
+  const notCollected = (totals.creditTenderTotal ?? 0) + (totals.retentionTenderTotal ?? 0);
   const collectedTotal = totals.cashTenderNetTotal + totals.cardTenderTotal + totals.transferTenderTotal + totals.otherTenderTotal;
-  const barTotal = collectedTotal + totals.pendingPaymentTotal;
+  const barTotal = collectedTotal + totals.pendingPaymentTotal + notCollected;
 
   return (
     <div

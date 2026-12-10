@@ -200,8 +200,13 @@ export async function calculateOperationalSummaryTx(
   const transferTenderTotalDecimal = effectiveTenders
     .filter((tender) => tender.method === PaymentMethod.TRANSFER)
     .reduce((sum, tender) => sum.add(tender.amount), d(0));
+  // Crédito y retención no son dinero recibido: van aparte, no en "Otros".
+  const notCollected: string[] = [PaymentMethod.CREDIT, PaymentMethod.RETENTION];
+  const sumMethod = (method: string) => effectiveTenders.filter((tender) => tender.method === method).reduce((sum, tender) => sum.add(tender.amount), d(0));
+  const creditTenderTotalDecimal = sumMethod(PaymentMethod.CREDIT);
+  const retentionTenderTotalDecimal = sumMethod(PaymentMethod.RETENTION);
   const otherTenderTotalDecimal = effectiveTenders
-    .filter((tender) => tender.method !== PaymentMethod.CASH && tender.method !== PaymentMethod.CARD && tender.method !== PaymentMethod.TRANSFER)
+    .filter((tender) => tender.method !== PaymentMethod.CASH && tender.method !== PaymentMethod.CARD && tender.method !== PaymentMethod.TRANSFER && !notCollected.includes(tender.method))
     .reduce((sum, tender) => sum.add(tender.amount), d(0));
   const cashMovementsNetDecimal = cashMovementsNetTotalDecimal(cashMovements);
   const cashExpensesTotalDecimal = cashMovements
@@ -314,6 +319,8 @@ export async function calculateOperationalSummaryTx(
     cardTenderTotal: cardTenderTotalDecimal.toNumber(),
     transferTenderTotal: transferTenderTotalDecimal.toNumber(),
     otherTenderTotal: otherTenderTotalDecimal.toNumber(),
+    creditTenderTotal: creditTenderTotalDecimal.toNumber(),
+    retentionTenderTotal: retentionTenderTotalDecimal.toNumber(),
     openCashSessionsCount,
     autoClosedPendingReviewCount,
     pendingDispatchCount,

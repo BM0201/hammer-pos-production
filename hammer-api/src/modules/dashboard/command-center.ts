@@ -263,6 +263,10 @@ export async function getCommandCenterSnapshot() {
       cardTenderTotal: number;
       transferTenderTotal: number;
       otherTenderTotal: number;
+      /** Al crédito: la mercadería salió pero el dinero NO entró (ni caja ni banco). */
+      creditTenderTotal: number;
+      /** Retención (constancia): tampoco es dinero recibido. */
+      retentionTenderTotal: number;
       activeCashSessionIds: string[];
     }
   >();
@@ -280,6 +284,8 @@ export async function getCommandCenterSnapshot() {
       cardTenderTotal: 0,
       transferTenderTotal: 0,
       otherTenderTotal: 0,
+      creditTenderTotal: 0,
+      retentionTenderTotal: 0,
       activeCashSessionIds: [],
     };
     cashByBranch.set(branchId, initial);
@@ -306,6 +312,10 @@ export async function getCommandCenterSnapshot() {
       totals.cardTenderTotal += amount;
     } else if (tender.method === PaymentMethod.TRANSFER) {
       totals.transferTenderTotal += amount;
+    } else if (tender.method === PaymentMethod.CREDIT) {
+      totals.creditTenderTotal += amount;
+    } else if (tender.method === PaymentMethod.RETENTION) {
+      totals.retentionTenderTotal += amount;
     } else {
       totals.otherTenderTotal += amount;
     }
@@ -363,6 +373,8 @@ export async function getCommandCenterSnapshot() {
       cardTenderTotal: cash.cardTenderTotal,
       transferTenderTotal: cash.transferTenderTotal,
       otherTenderTotal: cash.otherTenderTotal,
+      creditTenderTotal: cash.creditTenderTotal,
+      retentionTenderTotal: cash.retentionTenderTotal,
       estimatedCostOfGoodsSold: null,
       estimatedGrossProfit: null,
       activeCashSessionIds: cash.activeCashSessionIds,
@@ -404,6 +416,8 @@ export async function getCommandCenterSnapshot() {
     cardTenderTotal: byBranch.reduce((acc, b) => acc + b.cardTenderTotal, 0),
     transferTenderTotal: byBranch.reduce((acc, b) => acc + b.transferTenderTotal, 0),
     otherTenderTotal: byBranch.reduce((acc, b) => acc + b.otherTenderTotal, 0),
+    creditTenderTotal: byBranch.reduce((acc, b) => acc + b.creditTenderTotal, 0),
+    retentionTenderTotal: byBranch.reduce((acc, b) => acc + b.retentionTenderTotal, 0),
     usdSales: byBranch.reduce<{ count: number; usd: number; nio: number } | null>(
       (acc, b) => (b.usdSales ? { count: (acc?.count ?? 0) + b.usdSales.count, usd: (acc?.usd ?? 0) + b.usdSales.usd, nio: (acc?.nio ?? 0) + b.usdSales.nio } : acc),
       null,
