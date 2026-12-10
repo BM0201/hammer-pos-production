@@ -28,20 +28,22 @@ export async function GET(request: Request) {
       prisma.saleOrderLine.groupBy({ by: ["productId", "brand"], where: { brand: { not: null }, saleOrder: orderWhere }, _sum: { quantity: true } }),
       prisma.multiBranchIntake.findMany({
         where: { kind: "ADD_STOCK", branches: { some: { status: "DONE", ...(branchId ? { branchId } : {}) } } },
-        select: { linesJson: true, branches: { where: { status: "DONE", ...(branchId ? { branchId } : {}) }, select: { branchId: true } } },
+        select: { linesJson: true, branches: { where: { status: "DONE", ...(branchId ? { branchId } : {}) }, select: { branchId: true, processedLines: true, linesOverrideJson: true } } },
       }),
     ]);
 
-    // shortcut: lee linesJson (lo pedido), no linesOverrideJson de una sucursal corregida; cambiar si se corrigen marcas desde esa pantalla.
+    type Line = { productId: string; quantity: number; overrides?: Record<string, number>; unitCost?: number; brand?: string };
     const rawPurchases: Array<Omit<BrandPurchase, "productName">> = [];
+    const push = (l: Line, quantity: number) => { if (l.brand && quantity > 0) rawPurchases.push({ productId: l.productId, brand: l.brand, quantity, unitCost: l.unitCost ?? null }); };
     for (const intake of intakes) {
-      const lines = (Array.isArray(intake.linesJson) ? intake.linesJson : []) as Array<{ productId: string; quantity: number; overrides?: Record<string, number>; unitCost?: number; brand?: string }>;
-      for (const line of lines) {
-        if (!line.brand) continue;
-        for (const b of intake.branches) {
-          const quantity = line.overrides?.[b.branchId] ?? line.quantity;
-          if (quantity > 0) rawPurchases.push({ productId: line.productId, brand: line.brand, quantity, unitCost: line.unitCost ?? null });
-        }
+      const lines = (Array.isArray(intake.linesJson) ? intake.linesJson : []) as Line[];
+      for (const b of intake.branches) {
+        // Por sucursal, lo que de verdad entró: las líneas del pedido en la cantidad de esa sucursal.
+        const forBranch = lines.map((l) => ({ ...l, quantity: l.overrides?.[b.branchId] ?? l.quantity })).filter((l) => l.quantity > 0);
+        const override = Array.isArray(b.linesOverrideJson) ? (b.linesOverrideJson as unknown as Line[]) : null;
+        // Sucursal corregida tras fallar: las primeras N líneas del pedido ya estaban aplicadas y el resto vino de la corrección (processedLines = N + corregidas).
+        const applied = override ? [...forBranch.slice(0, Math.max(0, b.processedLines - override.length)), ...override] : forBranch;
+        for (const l of applied) push(l, l.quantity);
       }
     }
     const names = new Map((await prisma.product.findMany({ where: { id: { in: [...new Set(rawPurchases.map((p) => p.productId))] } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));

@@ -153,7 +153,7 @@ async function nextIntakeCodeTx(tx: Prisma.TransactionClient): Promise<{ code: s
   return { code: `IM-${String(sequence).padStart(6, "0")}`, sequence };
 }
 
-type ResolvedLine = { productId: string; quantity: number; unitCost?: number; salePrice?: number; unit?: string; confirmHighCost?: boolean };
+type ResolvedLine = { productId: string; quantity: number; unitCost?: number; salePrice?: number; unit?: string; confirmHighCost?: boolean; brand?: string };
 
 /** Un error al aplicar UNA línea, con el producto — para que el mensaje de la sucursal diga cuál fue (antes iba sin producto). */
 class IntakeLineError extends Error {
@@ -620,6 +620,8 @@ export type UpdateBranchLinesInput = {
  */
 export async function updateMultiBranchIntakeBranchLines(input: UpdateBranchLinesInput, db: PrismaClient = prisma): Promise<{ revision: number; processedLines: number; totalLines: number }> {
   if (input.lines.length === 0) throw new Error("VALIDATION_ERROR: Agregá al menos un producto.");
+  // Misma regla que al crear: marca en MAYÚSCULAS y registrada en el producto.
+  const lines = input.lines.map((l) => ({ ...l, brand: normalizeBrand(l.brand) ?? undefined }));
 
   const before = await db.multiBranchIntakeBranch.findUnique({ where: { intakeId_branchId: { intakeId: input.intakeId, branchId: input.branchId } } });
   if (!before) throw new Error("NOT_FOUND: Sucursal del ingreso no encontrada.");
@@ -637,9 +639,10 @@ export async function updateMultiBranchIntakeBranchLines(input: UpdateBranchLine
 
     const claim = await tx.multiBranchIntakeBranch.updateMany({
       where: { intakeId: input.intakeId, branchId: input.branchId, status: "FAILED", revision: input.expectedRevision },
-      data: { linesOverrideJson: input.lines as unknown as Prisma.InputJsonValue, revision: input.expectedRevision + 1 },
+      data: { linesOverrideJson: lines as unknown as Prisma.InputJsonValue, revision: input.expectedRevision + 1 },
     });
     if (claim.count === 0) throw new Error("CONFLICT: La entrada cambió; recargá.");
+    for (const l of lines) if (l.brand) await upsertBrandOption(tx, { productId: l.productId, brand: l.brand });
 
     return tx.multiBranchIntakeBranch.findUniqueOrThrow({ where: { intakeId_branchId: { intakeId: input.intakeId, branchId: input.branchId } } });
   });
@@ -652,7 +655,7 @@ export async function updateMultiBranchIntakeBranchLines(input: UpdateBranchLine
     action: "MULTI_BRANCH_INTAKE_BRANCH_LINES_EDITED",
     entityType: "MultiBranchIntakeBranch",
     entityId: updated.id,
-    metadataJson: { before: before.linesOverrideJson ?? null, after: input.lines, revision: updated.revision },
+    metadataJson: { before: before.linesOverrideJson ?? null, after: lines, revision: updated.revision },
   });
 
   return { revision: updated.revision, processedLines: updated.processedLines, totalLines: updated.totalLines };
