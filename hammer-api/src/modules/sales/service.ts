@@ -1,4 +1,4 @@
-import { assertCreditTenders, prepareCreditSaleTx, type CreditCustomerInput } from "@/modules/credit/service";
+import { addCreditSurcharge, assertCreditTenders, prepareCreditSaleTx, type CreditCustomerInput } from "@/modules/credit/service";
 import { BrainDecisionCategory, BrainDecisionSeverity, CashMovementType, DispatchStatus, Prisma, PrismaClient, SaleOrderStatus, InventoryMovementType, PaymentMethod, PaymentStatus, CashSessionStatus, SaleCancellationStatus, SaleReturnStatus, ApprovalStatus } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -987,12 +987,17 @@ export async function submitDirectSale(input: {
 
     // Con tarjeta el cliente pierde el 6% de descuento de contado (mismo criterio que postSaleOrderPayment).
     const cardPrice = applyCardPrice(tenderSummary.tenders);
-    const chargedAmount = grandTotal.add(cardPrice.extra);
+    let chargedAmount = grandTotal.add(cardPrice.extra);
+    let chargedTenders = cardPrice.tenders;
+    // Al crédito: el cliente paga además su recargo % (perfil de crédito).
+    let creditSurcharge = new Prisma.Decimal(0);
     if (assertCreditTenders(tenderSummary.tenders)) {
-      await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount), credit: input.credit });
+      creditSurcharge = (await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount), credit: input.credit })).surcharge;
+      chargedAmount = chargedAmount.add(creditSurcharge);
+      chargedTenders = addCreditSurcharge(chargedTenders, creditSurcharge);
     }
-    if (cardPrice.extra.gt(0)) {
-      updatedOrder = await tx.saleOrder.update({ where: { id: order.id }, data: { cardPriceAmount: cardPrice.extra, grandTotal: chargedAmount } });
+    if (cardPrice.extra.gt(0) || creditSurcharge.gt(0)) {
+      updatedOrder = await tx.saleOrder.update({ where: { id: order.id }, data: { cardPriceAmount: cardPrice.extra, creditSurchargeAmount: creditSurcharge, grandTotal: chargedAmount } });
     }
 
     // El cobro es del día de la caja que recibe el dinero (ver postSaleOrderPayment).
@@ -1015,7 +1020,7 @@ export async function submitDirectSale(input: {
       },
     });
     await tx.paymentTender.createMany({
-      data: cardPrice.tenders.map((tender) => ({
+      data: chargedTenders.map((tender) => ({
         paymentId: payment.id,
         operationalDayId: directSaleOperationalDayId,
         method: tender.method,

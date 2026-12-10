@@ -229,16 +229,19 @@ function CustomerEditor({ customer, onDone, onCancel }: { customer: CreditCustom
   const [form, setForm] = useState({
     name: customer?.name ?? "", taxId: customer?.taxId ?? "", phone: customer?.phone ?? "",
     creditLimit: customer ? String(customer.limit) : "", termsDays: customer?.termsDays ?? 30,
+    surchargePercent: customer?.surchargePercent ? String(customer.surchargePercent) : "",
   });
   const [busy, setBusy] = useState(false);
   async function save() {
     if (form.name.trim().length < 2) { toast.error("Escribe el nombre"); return; }
     const limit = Number(form.creditLimit);
     if (!(limit >= 0)) { toast.error("Escribe el límite de crédito"); return; }
+    const surchargePercent = Number(form.surchargePercent || 0);
+    if (!(surchargePercent >= 0 && surchargePercent <= 50)) { toast.error("El recargo va de 0% a 50%"); return; }
     setBusy(true);
     try {
       const { ok, raw } = await postJson("/api/master/credits", {
-        customerId: customer?.id, name: form.name, taxId: form.taxId || null, phone: form.phone || null, creditLimit: limit, termsDays: form.termsDays,
+        customerId: customer?.id, name: form.name, taxId: form.taxId || null, phone: form.phone || null, creditLimit: limit, termsDays: form.termsDays, surchargePercent,
       });
       if (!ok) { toast.error(errorMessage(raw, "No se pudo guardar")); return; }
       toast.success("Cliente guardado");
@@ -257,6 +260,7 @@ function CustomerEditor({ customer, onDone, onCancel }: { customer: CreditCustom
         <Input label="Teléfono" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={40} />
         <Input label="Límite de crédito (C$)" inputMode="decimal" value={form.creditLimit} onChange={(e) => setForm({ ...form, creditLimit: e.target.value })} />
         <Input label="Paga en (días)" inputMode="numeric" value={String(form.termsDays)} onChange={(e) => setForm({ ...form, termsDays: Number(e.target.value) || 0 })} />
+        <Input label="Recargo al crédito (%)" inputMode="decimal" placeholder="0" value={form.surchargePercent} onChange={(e) => setForm({ ...form, surchargePercent: e.target.value })} />
       </div>
       <div className="flex gap-2">
         <Button size="sm" loading={busy} onClick={() => void save()}>Guardar</Button>
@@ -347,7 +351,7 @@ export function MasterCreditOverview() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[var(--color-text)]">{c.name}</p>
-                      <p className="text-xs text-[var(--color-text-muted)]">{[c.taxId, c.phone].filter(Boolean).join(" · ") || "—"} · paga en {c.termsDays} días</p>
+                      <p className="text-xs text-[var(--color-text-muted)]">{[c.taxId, c.phone].filter(Boolean).join(" · ") || "—"} · paga en {c.termsDays} días{c.surchargePercent > 0 ? ` · recargo ${c.surchargePercent}%` : ""}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3 text-right">
                       <span className="text-xs text-[var(--color-text-secondary)]">Debe <strong className="text-[var(--color-text)]">{money(c.outstanding)}</strong><br />de {money(c.limit)}</span>

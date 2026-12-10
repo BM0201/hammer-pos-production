@@ -1,4 +1,4 @@
-import { assertCreditTenders, prepareCreditSaleTx, type CreditCustomerInput } from "@/modules/credit/service";
+import { addCreditSurcharge, assertCreditTenders, prepareCreditSaleTx, type CreditCustomerInput } from "@/modules/credit/service";
 import {
   CashSessionStatus,
   DispatchStatus,
@@ -350,9 +350,14 @@ export async function postSaleOrderPayment(input: {
 
       // Con tarjeta el cliente pierde el 6% de descuento de contado: la línea de tarjeta y la orden suben por esa diferencia.
       const cardPrice = applyCardPrice(tenderSummary.tenders);
-      const chargedAmount = requestedAmount.add(cardPrice.extra);
+      let chargedAmount = requestedAmount.add(cardPrice.extra);
+      let chargedTenders = cardPrice.tenders;
+      // Al crédito: el cliente paga además su recargo % (perfil de crédito).
+      let creditSurcharge = new Prisma.Decimal(0);
       if (assertCreditTenders(tenderSummary.tenders)) {
-        await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount), credit: input.credit });
+        creditSurcharge = (await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount), credit: input.credit })).surcharge;
+        chargedAmount = chargedAmount.add(creditSurcharge);
+        chargedTenders = addCreditSurcharge(chargedTenders, creditSurcharge);
       }
 
       const session = await validateCashSessionForOrderTx(tx, {
@@ -478,7 +483,7 @@ export async function postSaleOrderPayment(input: {
           },
         });
         await tx.paymentTender.createMany({
-          data: cardPrice.tenders.map((tender) => ({
+          data: chargedTenders.map((tender) => ({
             paymentId: payment.id,
             operationalDayId: paymentOperationalDayId,
             method: tender.method,
@@ -520,7 +525,7 @@ export async function postSaleOrderPayment(input: {
 
       const updatedOrder = await tx.saleOrder.update({
         where: { id: order.id },
-        data: { status: nextStatus, ...(cardPrice.extra.gt(0) ? { cardPriceAmount: cardPrice.extra, grandTotal: chargedAmount } : {}) },
+        data: { status: nextStatus, ...(cardPrice.extra.gt(0) || creditSurcharge.gt(0) ? { cardPriceAmount: cardPrice.extra, creditSurchargeAmount: creditSurcharge, grandTotal: chargedAmount } : {}) },
       });
 
       await tx.auditLog.create({

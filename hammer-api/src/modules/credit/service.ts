@@ -1,4 +1,5 @@
 import { CashMovementType, PaymentMethod, PaymentStatus, Prisma, SaleOrderStatus } from "@prisma/client";
+import { raiseOrderLinePricesTx } from "@/modules/sales/line-surcharge";
 import { prisma } from "@/lib/prisma";
 import type { SessionPayload } from "@/types/auth";
 import { canInBranch, CAPABILITIES } from "@/modules/rbac/policies";
@@ -114,14 +115,24 @@ export async function prepareCreditSaleTx(tx: Prisma.TransactionClient, input: {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`customer-credit:${customer.id}`}))`;
   const profile = await creditProfileTx(tx, customer.id);
   const outstanding = await customerOutstandingTx(tx, customer.id);
-  const check = creditLimitCheck({ limit: Number(profile?.creditLimit ?? 0), outstanding, amount: input.amount });
+  // El recargo % del cliente sube el precio de cada producto y cuenta contra su límite.
+  const surchargePercent = Number(profile?.surchargePercent ?? 0);
+  const surcharge = surchargePercent > 0 ? (await raiseOrderLinePricesTx(tx, input.saleOrderId, surchargePercent)).increase : new Prisma.Decimal(0);
+  if (surcharge.gt(0)) await tx.saleOrder.update({ where: { id: input.saleOrderId }, data: { creditSurchargeAmount: surcharge } });
+  const check = creditLimitCheck({ limit: Number(profile?.creditLimit ?? 0), outstanding, amount: round2(input.amount + surcharge.toNumber()) });
   if (!check.ok) {
     throw new Error(
       `CREDIT_LIMIT_EXCEEDED: ${customer.displayName} tiene disponible C$${check.available.toFixed(2)} de crédito. Pide a Master que suba el límite.`,
     );
   }
   await tx.saleOrder.update({ where: { id: input.saleOrderId }, data: { customerId: customer.id } });
-  return customer;
+  return { customer, surcharge, surchargePercent };
+}
+
+/** Sube la línea CREDIT por el recargo del cliente (al crédito va sola). Pura. */
+export function addCreditSurcharge<T extends { method: PaymentMethod; amount: number }>(tenders: readonly T[], surcharge: Prisma.Decimal): T[] {
+  if (!surcharge.gt(0)) return [...tenders];
+  return tenders.map((t) => (t.method === PaymentMethod.CREDIT ? { ...t, amount: new Prisma.Decimal(t.amount).add(surcharge).toNumber() } : t));
 }
 
 /** Una venta solo puede ir al crédito completa (sin mezclar con otros métodos). */
@@ -151,32 +162,39 @@ export async function searchCreditCustomers(q: string) {
       id: c.id, name: c.displayName, taxId: c.taxId, phone: c.phone,
       limit, outstanding, available: Math.max(0, round2(limit - outstanding)),
       termsDays: c.creditProfiles[0]?.paymentTermsDays ?? DEFAULT_TERMS_DAYS,
+      surchargePercent: Number(c.creditProfiles[0]?.surchargePercent ?? 0),
     };
   }));
 }
 
 /** Master: crea un cliente con su límite y plazo, o cambia los de uno existente. */
 export async function upsertCreditCustomer(
-  input: { customerId?: string; name: string; taxId?: string | null; phone?: string | null; creditLimit: number; termsDays: number },
+  input: { customerId?: string; name: string; taxId?: string | null; phone?: string | null; creditLimit: number; termsDays: number; surchargePercent?: number },
   session: SessionPayload,
 ) {
   if (!isMaster(session)) throw new Error("FORBIDDEN: Solo Master define el crédito de los clientes.");
   if (!(input.creditLimit >= 0)) throw new Error("VALIDATION_ERROR: El límite no puede ser negativo.");
+  const surchargePercent = input.surchargePercent ?? 0;
+  if (!(surchargePercent >= 0 && surchargePercent <= 50)) throw new Error("VALIDATION_ERROR: El recargo va de 0% a 50%.");
   const result = await prisma.$transaction(async (tx) => {
-    if (!input.customerId) return createCustomerTx(tx, input);
+    if (!input.customerId) {
+      const created = await createCustomerTx(tx, input);
+      if (surchargePercent > 0) await tx.customerCreditProfile.updateMany({ where: { customerId: created.id, scope: "UNIVERSAL" }, data: { surchargePercent: new Prisma.Decimal(surchargePercent) } });
+      return created;
+    }
     const customer = await tx.customer.update({
       where: { id: input.customerId },
       data: { displayName: input.name.trim(), legalName: input.name.trim(), taxId: input.taxId?.trim() || null, phone: input.phone?.trim() || null },
     });
     const profile = await creditProfileTx(tx, customer.id);
-    const data = { creditLimit: new Prisma.Decimal(input.creditLimit), paymentTermsDays: Math.max(1, Math.round(input.termsDays)) };
+    const data = { creditLimit: new Prisma.Decimal(input.creditLimit), paymentTermsDays: Math.max(1, Math.round(input.termsDays)), surchargePercent: new Prisma.Decimal(surchargePercent) };
     if (profile) await tx.customerCreditProfile.update({ where: { id: profile.id }, data });
     else await tx.customerCreditProfile.create({ data: { customerId: customer.id, scope: "UNIVERSAL", isActive: true, ...data } });
     return customer;
   });
   await logAuditEvent({
     actorUserId: session.userId, module: "credit", action: "CUSTOMER_CREDIT_SET", entityType: "Customer", entityId: result.id,
-    metadataJson: { creditLimit: input.creditLimit, termsDays: input.termsDays },
+    metadataJson: { creditLimit: input.creditLimit, termsDays: input.termsDays, surchargePercent },
   });
   return { customerId: result.id };
 }

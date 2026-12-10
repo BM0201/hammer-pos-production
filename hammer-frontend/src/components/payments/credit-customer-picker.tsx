@@ -17,7 +17,15 @@ export type CreditCustomer = {
   outstanding: number;
   available: number;
   termsDays: number;
+  /** Recargo % por pagar al crédito (0 = ninguno). El servidor lo suma al cobrar. */
+  surchargePercent: number;
 };
+
+/** Aproximado de lo que queda debiendo: el servidor sube cada producto y redondea por línea. */
+export function creditTotalWithSurcharge(total: number, percent: number) {
+  const surcharge = percent > 0 ? Math.round(total * percent) / 100 : 0;
+  return { surcharge, total: Math.round((total + surcharge) * 100) / 100 };
+}
 
 function errorMessage(raw: unknown, fallback: string) {
   return (raw as { error?: { message?: string } } | null)?.error?.message ?? fallback;
@@ -119,7 +127,8 @@ export function CreditCustomerPicker({ branchId, total, selected, onSelect }: {
   }
 
   if (selected) {
-    const enough = selected.available + 0.005 >= total;
+    const credit = creditTotalWithSurcharge(total, selected.surchargePercent);
+    const enough = selected.available + 0.005 >= credit.total;
     return (
       <div className="space-y-2">
         <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3">
@@ -133,11 +142,16 @@ export function CreditCustomerPicker({ branchId, total, selected, onSelect }: {
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
             Debe {money(selected.outstanding)} · le queda <strong className="text-[var(--color-text)]">{money(selected.available)}</strong> de {money(selected.limit)}
           </p>
+          {credit.surcharge > 0 ? (
+            <p className="mt-1 text-sm text-[var(--color-text-secondary)]" data-testid="credit-surcharge">
+              Al crédito cada producto sube {selected.surchargePercent}% (+{money(credit.surcharge)}) · queda debiendo ≈ <strong className="text-[var(--color-text)]">{money(credit.total)}</strong>
+            </p>
+          ) : null}
         </div>
         {!enough ? (
           <div className="space-y-2 rounded-xl border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] p-3 text-sm" role="alert">
-            <p className="text-[var(--color-danger-600)]">No le alcanza el crédito para {money(total)}.</p>
-            <Button size="sm" loading={busy} onClick={() => void askMaster({ customerId: selected.id }, selected.name)}>Enviar a confirmación</Button>
+            <p className="text-[var(--color-danger-600)]">No le alcanza el crédito para {money(credit.total)}.</p>
+            <Button size="sm" loading={busy} onClick={() => void askMaster({ customerId: selected.id, amount: credit.total }, selected.name)}>Enviar a confirmación</Button>
           </div>
         ) : null}
       </div>

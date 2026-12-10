@@ -32,6 +32,7 @@ const customerSchema = z.object({
   phone: z.string().trim().max(40).optional().nullable(),
   creditLimit: z.coerce.number().min(0),
   termsDays: z.coerce.number().int().min(1).max(120),
+  surchargePercent: z.coerce.number().min(0).max(50).optional(),
 });
 
 /** POST /api/master/credits — crea un cliente o cambia su límite y plazo. */
