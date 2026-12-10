@@ -176,6 +176,7 @@ const employees: MockEmployee[] = [
   { id: "emp-carolina", fullName: "Carolina Méndez", position: "Vendedor", branchId: "br-central", monthlySalary: "10000", startDate: "2026-01-04T00:00:00.000Z", endDate: null, isActive: true, applyIrRetention: false, inssSalary: "6519.58", nationalId: "401-070390-0001A", lastLiquidationAt: null },
   { id: "emp-harry", fullName: "Harry López", position: "Supervisor", branchId: "br-central", monthlySalary: "12000", startDate: "2026-01-04T00:00:00.000Z", endDate: null, isActive: true, applyIrRetention: false, inssSalary: "6519.58", nationalId: "401-150988-0002B", lastLiquidationAt: null },
   { id: "emp-marvin", fullName: "Marvin Ruiz", position: "Bodeguero", branchId: "br-central", monthlySalary: "9500", startDate: "2026-03-15T00:00:00.000Z", endDate: null, isActive: true, applyIrRetention: false, inssSalary: "6519.58", nationalId: "401-220595-0003C", lastLiquidationAt: null },
+  { id: "emp-cpf", fullName: "Julio Téllez", position: "CPF (guarda / cuidador)", branchId: "br-central", monthlySalary: "9500", startDate: "2026-03-15T00:00:00.000Z", endDate: null, isActive: true, applyIrRetention: false, inssSalary: "6519.58", nationalId: "401-010180-0004D", lastLiquidationAt: null },
   // Demo de tramos Art. 45 — mismo salario que Carolina para ver que cuestan distinto.
   // Diana además CON retención de IR, para ver la variación por trabajador:
   { id: "emp-diana", fullName: "Diana Castillo (4a 5m)", position: "Administrador", branchId: "br-demo", monthlySalary: "10000", startDate: "2022-02-01T00:00:00.000Z", endDate: null, isActive: true, applyIrRetention: true, inssSalary: null, nationalId: null, lastLiquidationAt: null },
@@ -241,7 +242,7 @@ type MockRollCall = {
 };
 const rollCalls: MockRollCall[] = [];
 
-type MockAttendanceMark = { id: string; rollCallId: string; employeeId: string; status: string; arrivalAt: string | null; notes: string | null };
+type MockAttendanceMark = { id: string; rollCallId: string; employeeId: string; status: string; arrivalAt: string | null; departureAt?: string | null; notes: string | null };
 /** PRESENT y PRESENT_LATE cuentan como "vino" — no generan falta. */
 function attended(status: string): boolean {
   return status === "PRESENT" || status === "PRESENT_LATE";
@@ -1508,7 +1509,7 @@ const server = http.createServer(async (req, res) => {
     const branchId = url.searchParams.get("branchId") ?? "";
     const date = `${url.searchParams.get("date")}T00:00:00.000Z`;
     const roster = employees
-      .filter((e) => e.isActive && e.branchId === branchId)
+      .filter((e) => e.isActive && e.branchId === branchId && !/^cpf/i.test(e.position))
       .map((e) => ({ id: e.id, fullName: e.fullName, position: e.position }));
     const rc = rollCalls.find((r) => r.branchId === branchId && r.date === date);
     const marks = absences
@@ -1565,6 +1566,39 @@ const server = http.createServer(async (req, res) => {
       else attendanceMarks.push(mark);
     }
     return ok(res, { rollCall: rc, presentCount: present, absentCount: absent });
+  }
+
+  // Turno de noche (CPF): llegada en la tarde, retiro en la mañana.
+  if (path === "/api/payroll/attendance/night" && method === "GET") {
+    const branchId = url.searchParams.get("branchId") ?? "";
+    const staff = employees
+      .filter((e) => e.isActive && e.branchId === branchId && /^cpf/i.test(e.position))
+      .map((e) => {
+        const mine = attendanceMarks.filter((m) => m.employeeId === e.id && m.arrivalAt).reverse();
+        const open = mine.find((m) => !m.departureAt);
+        const last = mine.find((m) => m.departureAt);
+        return { id: e.id, fullName: e.fullName, position: e.position, openSince: open?.arrivalAt ?? null, last: last ? { arrivalAt: last.arrivalAt, departureAt: last.departureAt } : null };
+      });
+    return ok(res, { staff });
+  }
+  if (path === "/api/payroll/attendance/night" && method === "POST") {
+    const body = await readJson(req);
+    const branchId = String(body.branchId ?? "");
+    const date = `${String(body.date)}T00:00:00.000Z`;
+    const open = attendanceMarks.find((m) => m.employeeId === body.employeeId && m.arrivalAt && !m.departureAt);
+    if (body.action === "LEAVE") {
+      if (!open) return send(res, 400, { ok: false, error: { code: "VALIDATION_ERROR", message: "no tiene un turno abierto (no marcó llegada)" } });
+      open.departureAt = new Date().toISOString();
+    } else {
+      if (open) return send(res, 400, { ok: false, error: { code: "VALIDATION_ERROR", message: "ya está en turno; marque primero el retiro" } });
+      let rc = rollCalls.find((r) => r.branchId === branchId && r.date === date);
+      if (!rc) {
+        rc = { id: `rc-${randomUUID().slice(0, 8)}`, branchId, date, presentCount: 0, absentCount: 0, reviewStatus: "PENDING", reviewedByUserId: null, reviewedAt: null };
+        rollCalls.push(rc);
+      }
+      attendanceMarks.push({ id: `mark-${randomUUID().slice(0, 8)}`, rollCallId: rc.id, employeeId: String(body.employeeId), status: "PRESENT", arrivalAt: new Date().toISOString(), departureAt: null, notes: null });
+    }
+    return ok(res, { ok: true });
   }
 
   // Pases pendientes de confirmar por Master (anti "buddy punching").

@@ -104,6 +104,107 @@ function attendedStatus(status: RollCallStatus): boolean {
   return status === "PRESENT" || status === "PRESENT_LATE";
 }
 
+/* ── Turno de noche (CPF) ─────────────────────────────────────────────────── */
+
+// shortcut: el turno sale del puesto ("CPF…"); si hay más puestos de noche, pasar a un campo en Employee.
+const NIGHT_SHIFT = { position: { startsWith: "CPF", mode: "insensitive" as const } };
+/** El pase de la mañana es solo para el personal de día: el CPF entra de noche. */
+const DAY_SHIFT = { NOT: NIGHT_SHIFT };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type NightMark = { arrivalAt: Date | null; departureAt: Date | null; date: Date };
+
+/** Turno abierto (llegó y no se ha retirado) y el último turno completo. Puro. */
+export function nightShiftState(marks: NightMark[]) {
+  const sorted = [...marks].sort((a, b) => b.date.getTime() - a.date.getTime());
+  const open = sorted.find((m) => m.arrivalAt && !m.departureAt) ?? null;
+  const last = sorted.find((m) => m.arrivalAt && m.departureAt) ?? null;
+  return {
+    openSince: open?.arrivalAt?.toISOString() ?? null,
+    last: last ? { arrivalAt: last.arrivalAt!.toISOString(), departureAt: last.departureAt!.toISOString() } : null,
+  };
+}
+
+/** Personal de noche de la sucursal con su turno de anoche/hoy. */
+export async function getNightShift(branchId: string, dateIso: string) {
+  const date = absenceDate(dateIso);
+  const staff = await prisma.employee.findMany({
+    where: { branchId, isActive: true, ...NIGHT_SHIFT },
+    select: { id: true, fullName: true, position: true },
+    orderBy: { fullName: "asc" },
+  });
+  const marks = await prisma.attendanceMark.findMany({
+    where: { employeeId: { in: staff.map((e) => e.id) }, rollCall: { branchId, date: { gte: new Date(date.getTime() - DAY_MS), lte: date } } },
+    select: { employeeId: true, arrivalAt: true, departureAt: true, rollCall: { select: { date: true } } },
+  });
+  return staff.map((e) => ({
+    ...e,
+    ...nightShiftState(marks.filter((m) => m.employeeId === e.id).map((m) => ({ ...m, date: m.rollCall.date }))),
+  }));
+}
+
+/**
+ * Marca la llegada (tarde, cuenta para el día de hoy) o el retiro (mañana
+ * siguiente, cierra el turno abierto de anoche). La llegada queda como marca
+ * PRESENT del pase de ese día: sale en el calendario y Master la ve.
+ */
+export async function markNightShift(
+  input: { branchId: string; date: string; employeeId: string; action: "ARRIVE" | "LEAVE" },
+  actorUserId?: string,
+) {
+  const date = absenceDate(input.date);
+  if (date > new Date()) throw new Error("INVALID_INPUT: no se marca turno en fechas futuras");
+  const employee = await prisma.employee.findFirst({
+    where: { id: input.employeeId, branchId: input.branchId, isActive: true, ...NIGHT_SHIFT },
+    select: { id: true },
+  });
+  if (!employee) throw new Error("INVALID_INPUT: el trabajador no es del turno de noche de esta sucursal");
+
+  const open = await prisma.attendanceMark.findFirst({
+    where: {
+      employeeId: input.employeeId,
+      arrivalAt: { not: null },
+      departureAt: null,
+      rollCall: { branchId: input.branchId, date: { gte: new Date(date.getTime() - DAY_MS), lte: date } },
+    },
+    select: { id: true },
+  });
+  const now = new Date();
+
+  let markId: string;
+  if (input.action === "LEAVE") {
+    if (!open) throw new Error("INVALID_INPUT: no tiene un turno abierto (no marcó llegada)");
+    await prisma.attendanceMark.update({ where: { id: open.id }, data: { departureAt: now } });
+    markId = open.id;
+  } else {
+    if (open) throw new Error("INVALID_INPUT: ya está en turno; marque primero el retiro");
+    // El pase de la mañana normalmente ya existe; si no, se crea vacío (sus conteos son del personal de día).
+    const rollCall = await prisma.attendanceRollCall.upsert({
+      where: { branchId_date: { branchId: input.branchId, date } },
+      create: { branchId: input.branchId, date, takenByUserId: actorUserId ?? null, reviewStatus: "PENDING" },
+      update: {},
+    });
+    const mark = await prisma.attendanceMark.upsert({
+      where: { rollCallId_employeeId: { rollCallId: rollCall.id, employeeId: input.employeeId } },
+      create: { rollCallId: rollCall.id, employeeId: input.employeeId, status: "PRESENT", arrivalAt: now },
+      update: { status: "PRESENT", arrivalAt: now, departureAt: null },
+    });
+    await prisma.employeeAbsence.deleteMany({ where: { employeeId: input.employeeId, date } });
+    markId = mark.id;
+  }
+
+  await logAuditEvent({
+    actorUserId: actorUserId ?? undefined,
+    branchId: input.branchId,
+    module: "payroll",
+    action: input.action === "ARRIVE" ? "attendance_night.arrived" : "attendance_night.left",
+    entityType: "AttendanceMark",
+    entityId: markId,
+    metadataJson: { date: input.date, employeeId: input.employeeId },
+  });
+  return { ok: true };
+}
+
 /**
  * Estado del pase de hoy para una sucursal: si ya se tomó, el personal ACTIVO
  * de la sucursal (con su puesto) y las marcas del día (para corregir).
@@ -114,7 +215,7 @@ export async function getRollCall(branchId: string, dateIso: string) {
   const [rollCall, roster] = await Promise.all([
     prisma.attendanceRollCall.findUnique({ where: { branchId_date: { branchId, date } } }),
     prisma.employee.findMany({
-      where: { branchId, isActive: true },
+      where: { branchId, isActive: true, ...DAY_SHIFT },
       select: { id: true, fullName: true, position: true },
       orderBy: { fullName: "asc" },
     }),
@@ -156,7 +257,7 @@ export async function takeRollCall(
   }
   // Solo personal ACTIVO de ESTA sucursal (nadie marca faltas de otra).
   const roster = await prisma.employee.findMany({
-    where: { branchId: input.branchId, isActive: true },
+    where: { branchId: input.branchId, isActive: true, ...DAY_SHIFT },
     select: { id: true },
   });
   const rosterIds = new Set(roster.map((e) => e.id));
@@ -355,6 +456,7 @@ export async function listAttendanceCalendar(branchId: string, year: number, mon
     position: m.employee.position,
     status: m.status,
     arrivalAt: m.arrivalAt?.toISOString() ?? null,
+    departureAt: m.departureAt?.toISOString() ?? null,
     notes: m.notes,
   }));
 }

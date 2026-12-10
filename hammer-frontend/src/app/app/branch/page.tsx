@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { LoanRequestPanel } from "@/components/payroll/loan-request-panel";
+import { NightShiftPanel } from "@/components/payroll/night-shift-panel";
 import { MaterialPurchasePanel } from "@/components/inventory/material-purchase-panel";
 import { BranchCreditPanel } from "@/components/credit/credit-panels";
 import { apiFetch, unwrapApiData, type ApiResponse } from "@/lib/client/api";
@@ -390,6 +391,9 @@ export default function BranchDayPage() {
       </header>
 
       <TurnSection sessions={data.cashSessions} pending={data.pending} />
+
+      {/* CPF / guarda: llega en la tarde, se retira en la mañana (se oculta si no hay). */}
+      <NightShiftPanel branchId={branchId} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <SalesSection sales={data.sales} recent={data.recentSales} />

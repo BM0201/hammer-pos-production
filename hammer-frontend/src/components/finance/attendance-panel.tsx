@@ -42,6 +42,7 @@ type RollCallMark = {
   employeeId: string;
   status: RollCallMarkStatus;
   arrivalAt: string | null;
+  departureAt?: string | null;
   notes: string | null;
   employee: { id: string; fullName: string; position: string };
 };
@@ -193,6 +194,7 @@ function PendingAttendanceReview() {
                         <p className="text-xs text-[var(--color-text-muted)]">
                           {mark.employee.position}
                           {mark.arrivalAt ? ` · llegó ${fmtTime(mark.arrivalAt)}` : ""}
+                          {mark.departureAt ? ` · se retiró ${fmtTime(mark.departureAt)}` : ""}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={`Asistencia de ${mark.employee.fullName}`}>

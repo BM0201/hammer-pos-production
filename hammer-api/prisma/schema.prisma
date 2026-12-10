@@ -2832,6 +2832,8 @@ model AttendanceMark {
   status     String /// PRESENT | UNJUSTIFIED | JUSTIFIED
   /// Hora en que se tomó el pase (se guarda para PRESENT como "hora de llegada").
   arrivalAt  DateTime?
+  /// Turno de noche (CPF): hora en que se retiró a la mañana siguiente.
+  departureAt DateTime?
   notes      String?
   createdAt  DateTime  @default(now())
 
