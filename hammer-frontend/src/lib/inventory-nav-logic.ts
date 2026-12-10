@@ -54,6 +54,7 @@ export const INVENTORY_GROUPS: InventoryGroup[] = [
       { key: "categories", label: "Categorías", path: "/app/master/catalog-inventory", tab: "categories" },
       { key: "barcodes", label: "Códigos de barra", path: "/app/master/catalog/barcodes" },
       { key: "presentations", label: "Presentaciones", path: "/app/master/inventory-fusion" },
+      { key: "brands", label: "Por marca", path: "/app/master/catalog/brands" },
     ],
   },
   {
@@ -228,6 +229,7 @@ const SECTION_SEARCH_ENTRIES: Array<{ keywords: string[]; label: string; href: s
   { keywords: ["categoria", "categorías", "categorias"], label: "Categorías", href: "/app/master/catalog-inventory?tab=categories" },
   { keywords: ["codigo", "códigos", "codigos", "barra"], label: "Códigos de barra", href: "/app/master/catalog/barcodes" },
   { keywords: ["presentacion", "presentaciones", "fusion", "fusión"], label: "Presentaciones", href: "/app/master/inventory-fusion" },
+  { keywords: ["marca", "marcas"], label: "Por marca", href: "/app/master/catalog/brands" },
   { keywords: ["stock", "existencia", "existencias"], label: "Stock por sucursal", href: "/app/master/catalog-inventory?tab=stock" },
   { keywords: ["consultar", "escaneo", "escanear"], label: "Consultar existencias", href: "/app/master/inventory-lookup" },
   { keywords: ["entrada", "entradas"], label: "Entradas", href: "/app/master/catalog-inventory?tab=intakes" },
