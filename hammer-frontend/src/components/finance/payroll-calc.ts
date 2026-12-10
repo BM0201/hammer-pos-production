@@ -171,14 +171,49 @@ function aguinaldoPaymentDeadline(at: Date = new Date()): Date {
   return new Date(Date.UTC(aguinaldoPeriodStart(at).getUTCFullYear() + 1, 11, 10));
 }
 
-/** Aguinaldo acumulado del período dic→nov (día `at` inclusive); EXENTO de todo. */
-export function aguinaldoAccrued(monthlySalary: number, startDate: Date | string, at: Date = new Date()): number {
+/** Suma meses; si el día no existe en el mes destino queda en su último día (31-ago + 3 = 30-nov). */
+function addMonthsClampedUTC(date: Date, months: number): Date {
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(date.getUTCDate(), lastDay)));
+}
+
+function wholeMonthsBetween(from: Date, to: Date): number {
+  let n = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
+  while (n > 0 && addMonthsClampedUTC(from, n) > to) n--;
+  return Math.max(n, 0);
+}
+
+/** Años, meses y días entre dos fechas, contados como delepesoasuspesos.com (moment.diff). */
+export function diffYearsMonthsDays(from: Date | string, to: Date | string): { years: number; months: number; days: number } {
+  const start = from instanceof Date ? from : new Date(from);
+  const end = to instanceof Date ? to : new Date(to);
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) return { years: 0, months: 0, days: 0 };
+  const years = Math.floor(wholeMonthsBetween(start, end) / 12);
+  const afterYears = addMonthsClampedUTC(start, years * 12);
+  const months = wholeMonthsBetween(afterYears, end);
+  const days = Math.floor((end.getTime() - addMonthsClampedUTC(afterYears, months).getTime()) / MS_PER_DAY);
+  return { years, months, days };
+}
+
+/**
+ * Aguinaldo del período dic→nov a la fecha `at` (inclusive), igual que
+ * delepesoasuspesos.com: año completo = un salario; si no, salario/12 por mes
+ * + salario/360 por día. EXENTO de todo. Espejo de prestaciones-sociales.ts.
+ */
+export function aguinaldoBreakdown(monthlySalary: number, startDate: Date | string, at: Date = new Date()) {
   const salary = Math.max(0, monthlySalary);
   const periodStart = aguinaldoPeriodStart(at);
   const start = startDate instanceof Date ? startDate : new Date(startDate);
   const from = start > periodStart ? start : periodStart;
-  const months = Math.min(monthsBetween(from, new Date(at.getTime() + MS_PER_DAY)), 12);
-  return round2((salary * months) / 12);
+  const { years, months, days } = diffYearsMonthsDays(from, new Date(at.getTime() + MS_PER_DAY));
+  if (years >= 1) return { from, months: 12, days: 0, amount: round2(salary) };
+  return { from, months, days, amount: round2((salary / 12) * months + (salary / 12 / 30) * days) };
+}
+
+export function aguinaldoAccrued(monthlySalary: number, startDate: Date | string, at: Date = new Date()): number {
+  return aguinaldoBreakdown(monthlySalary, startDate, at).amount;
 }
 
 /** Días de vacación por mes trabajado (2.5 = 15 por semestre, Art. 76 CT). */

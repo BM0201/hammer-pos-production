@@ -12,9 +12,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   aguinaldoAccrued,
+  aguinaldoBreakdown,
   aguinaldoPaymentDeadline,
   aguinaldoPeriodStart,
   currentVacationPeriod,
+  diffYearsMonthsDays,
   indemnizacionAccrualRate,
   indemnizacionAccruedTotal,
   indemnizacionPayout,
@@ -134,6 +136,32 @@ describe("aguinaldoAccrued (período dic→nov, exento de todo)", () => {
   it("fecha límite de pago: 10-dic al cierre del período", () => {
     assert.equal(aguinaldoPaymentDeadline(utc(2026, 7, 13)).toISOString().slice(0, 10), "2026-12-10");
   });
+});
+
+// Casos copiados de delepesoasuspesos.com/calcular-aguinaldo-nicaragua (corte
+// 30-nov-2026, leídos de la página el 2026-12-10):
+// [salario, ingreso, antigüedad que muestra la página, meses, días, monto].
+describe("aguinaldo igual que delepesoasuspesos.com", () => {
+  const cut = utc(2026, 11, 30);
+  const cases: Array<[number, Date, string, number, number, number]> = [
+    [10_000, utc(2026, 3, 15), "0-8-16", 8, 16, 7_111.11],
+    [10_000, utc(2026, 1, 31), "0-10-1", 10, 1, 8_361.11],
+    [12_500, utc(2020, 1, 1), "6-11-0", 12, 0, 12_500],
+    [9_500, utc(2026, 6, 20), "0-5-11", 5, 11, 4_248.61], // variable: el más alto de jun–nov
+    [10_000, utc(2025, 12, 2), "0-11-29", 11, 29, 9_972.22],
+    [10_000, utc(2025, 12, 1), "1-0-0", 12, 0, 10_000],
+    [10_000, utc(2026, 11, 30), "0-0-1", 0, 1, 27.78],
+    [8_500.5, utc(2024, 2, 29), "2-9-3", 12, 0, 8_500.5],
+    [9_000, utc(2026, 8, 31), "0-3-1", 3, 1, 2_275],
+  ];
+  for (const [salary, start, seniority, months, days, amount] of cases) {
+    it(`${salary} desde ${start.toISOString().slice(0, 10)} → ${amount}`, () => {
+      const s = diffYearsMonthsDays(start, utc(2026, 12, 1));
+      assert.equal(`${s.years}-${s.months}-${s.days}`, seniority);
+      const b = aguinaldoBreakdown(salary, start, cut);
+      assert.deepEqual([b.months, b.days, b.amount], [months, days, amount]);
+    });
+  }
 });
 
 // ── Vacaciones (Arts. 76–82 CT) ───────────────────────────────────────────────

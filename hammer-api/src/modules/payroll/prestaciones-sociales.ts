@@ -137,25 +137,57 @@ export function aguinaldoPaymentDeadline(at: Date = new Date()): Date {
   return new Date(Date.UTC(periodStart.getUTCFullYear() + 1, 11, 10));
 }
 
+/** Suma meses; si el día no existe en el mes destino queda en su último día (31-ago + 3 = 30-nov). */
+function addMonthsClampedUTC(date: Date, months: number): Date {
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(date.getUTCDate(), lastDay)));
+}
+
+function wholeMonthsBetween(from: Date, to: Date): number {
+  let n = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
+  while (n > 0 && addMonthsClampedUTC(from, n) > to) n--;
+  return Math.max(n, 0);
+}
+
 /**
- * Aguinaldo acumulado del período dic→nov vigente: 1/12 del salario por mes
- * trabajado desde max(startDate, 1-dic anterior). Meses fraccionados por
- * días/30 (empleado que entró el 15 de marzo acumula desde el 15 de marzo).
- * El día `at` cuenta como TRABAJADO (conteo inclusivo): al 30-nov el período
- * completo devenga 12/12 exactos — a diferencia de monthsOfService, donde la
- * antigüedad se cumple al terminar el día anterior.
- * Base: último salario mensual ordinario (si el salario fuera variable, la ley
- * manda el más alto de los últimos 6 meses; el sistema maneja salario fijo).
+ * Años, meses y días entre dos fechas, contados como la calculadora de
+ * delepesoasuspesos.com (moment.diff): primero años, luego meses y lo que
+ * sobra en días.
+ */
+export function diffYearsMonthsDays(from: Date | string, to: Date | string): { years: number; months: number; days: number } {
+  const start = toDate(from);
+  const end = toDate(to);
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) return { years: 0, months: 0, days: 0 };
+  const years = Math.floor(wholeMonthsBetween(start, end) / 12);
+  const afterYears = addMonthsClampedUTC(start, years * 12);
+  const months = wholeMonthsBetween(afterYears, end);
+  const days = Math.floor((end.getTime() - addMonthsClampedUTC(afterYears, months).getTime()) / MS_PER_DAY);
+  return { years, months, days };
+}
+
+/**
+ * Aguinaldo del período dic→nov vigente a la fecha `at`, con el mismo cálculo
+ * de delepesoasuspesos.com/calcular-aguinaldo-nicaragua: se cuenta desde
+ * max(startDate, 1-dic anterior) hasta `at` inclusive; un año completo = un
+ * salario, si no salario/12 por mes + salario/360 por día.
+ * Base: salario mensual (si es variable, la página usa el MÁS ALTO de jun–nov).
  * EXENTO de INSS/IR/deducciones — neto del aguinaldo === bruto (Art. 97).
  */
-export function aguinaldoAccrued(monthlySalary: number, startDate: Date | string, at: Date = new Date()): number {
+export function aguinaldoBreakdown(monthlySalary: number, startDate: Date | string, at: Date = new Date()) {
   const salary = Math.max(0, monthlySalary);
   const periodStart = aguinaldoPeriodStart(at);
   const start = toDate(startDate);
   const from = start > periodStart ? start : periodStart;
-  const inclusiveEnd = new Date(at.getTime() + MS_PER_DAY);
-  const months = Math.min(monthsBetween(from, inclusiveEnd), 12);
-  return round2((salary * months) / 12);
+  const { years, months, days } = diffYearsMonthsDays(from, new Date(at.getTime() + MS_PER_DAY));
+  if (years >= 1) return { from, months: 12, days: 0, amount: round2(salary) };
+  return { from, months, days, amount: round2((salary / 12) * months + (salary / 12 / 30) * days) };
+}
+
+/** Monto del aguinaldo acumulado a la fecha (ver aguinaldoBreakdown). */
+export function aguinaldoAccrued(monthlySalary: number, startDate: Date | string, at: Date = new Date()): number {
+  return aguinaldoBreakdown(monthlySalary, startDate, at).amount;
 }
 
 /* ── Vacaciones (Arts. 76–82 CT) ────────────────────────────────────────────── */

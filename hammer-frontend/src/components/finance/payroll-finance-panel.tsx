@@ -12,6 +12,7 @@ import {
   Download,
   DollarSign,
   Edit2,
+  Gift,
   History,
   Info,
   Loader2,
@@ -26,6 +27,7 @@ import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { money } from "@/lib/format";
 import { EmployeeManager } from "@/components/payroll/employee-manager";
 import { BiweeklyCutsPanel } from "@/components/payroll/biweekly-cuts-panel";
+import { AguinaldoCalculator } from "@/components/payroll/aguinaldo-calculator";
 import { EmployeeProfileDrawer } from "@/components/payroll/employee-profile-drawer";
 import { PayrollCostHero, type PayrollHeroTotals } from "./payroll-cost-hero";
 import {
@@ -79,7 +81,7 @@ type EmployeeRow = {
   payrollRates?: PayrollRates;
 };
 
-type PanelTab = "employees" | "payroll" | "cuts" | "loans" | "history";
+type PanelTab = "employees" | "payroll" | "cuts" | "loans" | "history" | "aguinaldo";
 type SortKey = "name" | "salary" | "start";
 
 const BANNER_DISMISS_KEY = "hammer.finance.payrollBanner.dismissed";
@@ -725,6 +727,7 @@ export function PayrollFinancePanel() {
           { key: "cuts" as const, label: "Cortes Quincenales", icon: CalendarClock },
           { key: "loans" as const, label: "Préstamos", icon: DollarSign },
           { key: "history" as const, label: "Historial", icon: History },
+          { key: "aguinaldo" as const, label: "Aguinaldo", icon: Gift },
         ] as const).map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} className={tab === t.key ? "active" : ""}>
             <t.icon className="h-3.5 w-3.5" /> {t.label}
@@ -739,6 +742,8 @@ export function PayrollFinancePanel() {
 
       {/* Corte consolidado: el ÚNICO flujo para pagar quincenas. */}
       {tab === "cuts" && <BiweeklyCutsPanel />}
+
+      {tab === "aguinaldo" && <AguinaldoCalculator employees={employees} />}
 
       {tab === "employees" && (
         <>
