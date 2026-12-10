@@ -936,8 +936,8 @@ const server = http.createServer(async (req, res) => {
   // Crédito de clientes y facturas que retiran después (modules/credit).
   if (path === "/api/branch/credit-customers") {
     return ok(res, [
-      { id: "cus-1", name: "Constructora El Pino", taxId: "J0310000012345", phone: "8888-1234", limit: 50000, outstanding: 18500, available: 31500, termsDays: 30 },
-      { id: "cus-2", name: "Juan Pérez", taxId: null, phone: "8765-4321", limit: 5000, outstanding: 4200, available: 800, termsDays: 15 },
+      { id: "cus-1", name: "Constructora El Pino", taxId: "J0310000012345", phone: "8888-1234", limit: 50000, outstanding: 18500, available: 31500, termsDays: 30, surchargePercent: 3 },
+      { id: "cus-2", name: "Juan Pérez", taxId: null, phone: "8765-4321", limit: 5000, outstanding: 4200, available: 800, termsDays: 15, surchargePercent: 0 },
     ]);
   }
   if (path === "/api/branch/credits/limit-request" || path === "/api/branch/credits/collect" || path === "/api/branch/credits/deliver") {
@@ -1171,7 +1171,7 @@ const server = http.createServer(async (req, res) => {
   if (directSale && method === "POST") {
     const body = await readJson(req);
     if (body.credit || body.pickupLater) console.log("[mock] venta directa crédito/retira", JSON.stringify({ credit: body.credit, pickupLater: body.pickupLater }));
-    type T = { method: "CASH" | "CARD" | "TRANSFER" | "RETENTION"; amount: number; receivedAmount?: number | null; changeAmount?: number | null; receivedUsdAmount?: number | null };
+    type T = { method: "CASH" | "CARD" | "TRANSFER" | "RETENTION" | "CREDIT"; amount: number; receivedAmount?: number | null; changeAmount?: number | null; receivedUsdAmount?: number | null };
     let tenders: ReturnType<typeof resolveUsdTenders<T>>;
     try {
       tenders = resolveUsdTenders((body.tenders ?? []) as T[], MOCK_USD_RATE);
@@ -1181,7 +1181,9 @@ const server = http.createServer(async (req, res) => {
     // Factura con retención: misma cuenta que el servidor (line-surcharge.ts); rechaza si la pantalla calculó distinto.
     if (body.retentionPercent) {
       const pct = Number(body.retentionPercent);
-      const invoice = mockTicket.lines.reduce((t, l) => t.add(raisedUnitPrice(new Prisma.Decimal(l.unitPrice.toFixed(2)), pct).mul(l.quantity).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)), new Prisma.Decimal(0));
+      // Al crédito se suma el recargo del cliente (mismo dato que /api/branch/credit-customers).
+      const creditPct = (body.credit as { customerId?: string } | undefined)?.customerId === "cus-1" ? 3 : 0;
+      const invoice = mockTicket.lines.reduce((t, l) => t.add(raisedUnitPrice(new Prisma.Decimal(l.unitPrice.toFixed(2)), pct + creditPct).mul(l.quantity).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)), new Prisma.Decimal(0));
       const expected = retentionAmountFor(invoice, pct);
       const sent = tenders.find((t) => t.method === "RETENTION")?.amount ?? 0;
       console.log("[mock] retención", pct, "% factura", invoice.toFixed(2), "retención esperada", expected.toFixed(2), "mandada", sent);

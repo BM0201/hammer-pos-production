@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { money, numFixed, usdMoney } from "@/lib/format";
 import toast from "react-hot-toast";
-import { CreditCustomerPicker, type CreditCustomer } from "@/components/payments/credit-customer-picker";
+import { CreditCustomerPicker, creditTotalWithSurcharge, type CreditCustomer } from "@/components/payments/credit-customer-picker";
 
 /**
  * Composición de pago compartida entre el diálogo de cobro del POS
@@ -126,8 +126,9 @@ export function withRaisedPrices<T extends RetentionLine>(lines: readonly T[], p
   });
 }
 
-export function retentionCharge(lines: readonly RetentionLine[], transportAmount: number, percent: number) {
-  const invoice = withRaisedPrices(lines, percent).reduce((sum, l) => sum + toCents(l.lineSubtotal ?? 0), toCents(transportAmount));
+/** creditPercent: al crédito, cada producto sube además el recargo del cliente (se suman los %). */
+export function retentionCharge(lines: readonly RetentionLine[], transportAmount: number, percent: number, creditPercent = 0) {
+  const invoice = withRaisedPrices(lines, percent + creditPercent).reduce((sum, l) => sum + toCents(l.lineSubtotal ?? 0), toCents(transportAmount));
   const retention = Math.round((invoice * Math.round(percent * 100)) / 10000);
   return { invoice: invoice / 100, retention: retention / 100, toPay: (invoice - retention) / 100 };
 }
@@ -270,12 +271,16 @@ export function PaymentComposer({
   // Factura con retención: null = no. El cliente paga la factura (productos +%) menos lo que retiene.
   const [retention, setRetention] = useState<number | null>(null);
   const [retentionOtherRaw, setRetentionOtherRaw] = useState("");
-  const retentionInfo = retention && retentionLines?.length ? retentionCharge(retentionLines, transportAmount, retention) : null;
-  const payTotal = retentionInfo ? retentionInfo.toPay : total;
   const [creditMode, setCreditMode] = useState(false);
   const [creditCustomer, setCreditCustomer] = useState<CreditCustomer | null>(null);
+  // Retención al crédito: los productos suben retención % + recargo de crédito % del cliente.
+  const creditPercent = creditMode && retention ? creditCustomer?.surchargePercent ?? 0 : 0;
+  const raisePercent = (retention ?? 0) + creditPercent;
+  const retentionInfo = retention && retentionLines?.length ? retentionCharge(retentionLines, transportAmount, retention, creditPercent) : null;
+  const payTotal = retentionInfo ? retentionInfo.toPay : total;
   const [pickupLater, setPickupLater] = useState(false);
-  const creditReady = creditMode && creditCustomer !== null && creditCustomer.available + 0.005 >= total;
+  const creditOwed = retentionInfo ? retentionInfo.toPay : creditTotalWithSurcharge(total, creditCustomer?.surchargePercent ?? 0).total;
+  const creditReady = creditMode && creditCustomer !== null && creditCustomer.available + 0.005 >= creditOwed;
   // Tasa USD→NIO que fijó Master en Tesorería; sin tasa no se cobra en dólares.
   const [usdRate, setUsdRate] = useState<number | null>(null);
   useEffect(() => {
@@ -339,7 +344,7 @@ export function PaymentComposer({
       ? `Contado ${money(total)} + ${money(cardExtra)} con tarjeta`
       : null;
   // Solo números en las dependencias: retentionInfo es un objeto nuevo en cada render.
-  const chargePercent = retentionInfo ? retention : null;
+  const chargePercent = retentionInfo ? raisePercent : null;
   const chargeInvoice = retentionInfo?.invoice ?? null;
   useEffect(() => {
     onChargeChange?.({ total: headerTotal, note: headerNote, linePercent: chargePercent, invoice: chargeInvoice });
@@ -349,7 +354,6 @@ export function PaymentComposer({
     setRetention(percent);
     setLines([]);
     setMixed(false);
-    setCreditMode(false);
   }
   const single = lines[0];
 
@@ -384,7 +388,12 @@ export function PaymentComposer({
 
   function confirm() {
     if (creditMode) {
-      if (creditReady && !isSubmitting) onSubmit([{ method: "CREDIT", amount: total }], { credit: { customerId: creditCustomer!.id }, pickupLater });
+      if (!creditReady || isSubmitting) return;
+      // Con retención el crédito ya trae el recargo; sin retención el servidor lo suma.
+      const creditTenders: ComposedTender[] = retentionInfo
+        ? [{ method: "CREDIT", amount: retentionInfo.toPay }, { method: "RETENTION", amount: retentionInfo.retention }]
+        : [{ method: "CREDIT", amount: total }];
+      onSubmit(creditTenders, { credit: { customerId: creditCustomer!.id }, pickupLater, retentionPercent: retentionInfo ? retention : null });
       return;
     }
     if (!canConfirm) {
@@ -437,7 +446,7 @@ export function PaymentComposer({
   }
 
   const submitText = creditMode
-    ? creditCustomer ? `Vender al crédito ${money(total)}` : "Elige el cliente"
+    ? creditCustomer ? `Vender al crédito ${money(retentionInfo ? retentionInfo.toPay : total)}` : "Elige el cliente"
     : mixed
     ? exactMatch
       ? `Cobrar ${money(chargeTotal)} en ${lines.length} formas`
@@ -456,7 +465,7 @@ export function PaymentComposer({
     <div className="@container flex h-full min-h-0 flex-col">
       {/* Retención, cómo paga y su pregunta: una sola área con scroll (el pie queda fijo). */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-      {retentionLines?.length && !mixed && !creditMode ? (
+      {retentionLines?.length && !mixed ? (
         <div className="mb-3 flex-none space-y-2" data-testid="payment-composer-retention">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">¿Factura con retención?</p>
           <div className="grid grid-cols-2 gap-2">
@@ -493,7 +502,7 @@ export function PaymentComposer({
           ) : null}
           {retentionInfo ? (
             <dl className="space-y-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-3 text-sm" data-testid="payment-composer-retention-summary">
-              <div className="flex justify-between"><dt className="text-[var(--color-text-secondary)]">Factura (cada producto +{retention}%)</dt><dd className="tabular-nums">{money(retentionInfo.invoice)}</dd></div>
+              <div className="flex justify-between"><dt className="text-[var(--color-text-secondary)]">Factura (cada producto +{raisePercent}%{creditPercent > 0 ? ` = retención ${retention}% + crédito ${creditPercent}%` : ""})</dt><dd className="tabular-nums">{money(retentionInfo.invoice)}</dd></div>
               <div className="flex justify-between"><dt className="text-[var(--color-text-secondary)]">Retención {retention}% (la retiene el cliente)</dt><dd className="tabular-nums">−{money(retentionInfo.retention)}</dd></div>
               {cardExtra > 0 ? <div className="flex justify-between"><dt className="text-[var(--color-text-secondary)]">Tarjeta +6%</dt><dd className="tabular-nums">+{money(cardExtra)}</dd></div> : null}
               <div className="flex justify-between border-t border-[var(--color-border)] pt-1 font-bold"><dt>Total a pagar</dt><dd className="tabular-nums text-[var(--color-pay)]">{money(headerTotal)}</dd></div>
@@ -536,7 +545,7 @@ export function PaymentComposer({
         {!mixed && choices.includes("USD") && !usdRate ? (
           <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">Dólares: Master debe fijar el tipo de cambio en Tesorería.</p>
         ) : null}
-        {!mixed && creditBranchId && !retentionInfo ? (
+        {!mixed && creditBranchId ? (
           <button
             type="button"
             onClick={() => { setCreditMode(true); setLines([]); }}
@@ -567,7 +576,7 @@ export function PaymentComposer({
       </div>
 
         {creditMode && creditBranchId ? (
-          <CreditCustomerPicker branchId={creditBranchId} total={total} selected={creditCustomer} onSelect={setCreditCustomer} />
+          <CreditCustomerPicker branchId={creditBranchId} total={retentionInfo ? retentionInfo.toPay : total} surchargeIncluded={Boolean(retentionInfo)} selected={creditCustomer} onSelect={setCreditCustomer} />
         ) : mixed ? (
           <div className="space-y-2">
             <div

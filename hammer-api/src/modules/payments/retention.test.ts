@@ -28,7 +28,9 @@ test("assertRetentionTenders: retención + una sola forma de pago", () => {
   assert.throws(() => assertRetentionTenders(null, [ret]), /necesita su porcentaje/);
   assert.throws(() => assertRetentionTenders(2, [cash]), /una sola forma/);
   assert.throws(() => assertRetentionTenders(2, [cash, { method: PaymentMethod.TRANSFER }, ret]), /una sola forma/);
-  assert.throws(() => assertRetentionTenders(2, [{ method: PaymentMethod.CREDIT }, ret]), /efectivo/);
+  // Al crédito con retención: el cliente queda debiendo la factura menos la retención.
+  assert.equal(assertRetentionTenders(2, [{ method: PaymentMethod.CREDIT }, ret]), true);
+  assert.throws(() => assertRetentionTenders(2, [{ method: PaymentMethod.MIXED }, ret]), /efectivo/);
   assert.throws(() => assertRetentionTenders(2, [{ method: PaymentMethod.CASH, receivedUsdAmount: 100 }, ret]), /córdobas/);
   assert.throws(() => assertRetentionTenders(15, [cash, ret]), /0.5% a 10%/);
 });

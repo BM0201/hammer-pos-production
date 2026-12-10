@@ -106,7 +106,16 @@ async function createCustomerTx(db: Db, input: { name: string; taxId?: string | 
  * Dentro del cobro: resuelve el cliente (o lo crea), valida el límite y deja
  * la orden ligada a él. Lanza CREDIT_LIMIT_EXCEEDED con lo disponible.
  */
-export async function prepareCreditSaleTx(tx: Prisma.TransactionClient, input: { saleOrderId: string; amount: number; credit: CreditCustomerInput | null | undefined }) {
+/** El recargo % de crédito del cliente (0 si no tiene). */
+export async function creditSurchargePercentTx(db: Db, customerId: string) {
+  return Number((await creditProfileTx(db, customerId))?.surchargePercent ?? 0);
+}
+
+/**
+ * surchargeApplied: la factura con retención ya subió los productos con el
+ * recargo de crédito (retention.ts); aquí solo se anota, no se sube otra vez.
+ */
+export async function prepareCreditSaleTx(tx: Prisma.TransactionClient, input: { saleOrderId: string; amount: number; credit: CreditCustomerInput | null | undefined; surchargeApplied?: Prisma.Decimal }) {
   if (!input.credit?.customerId) throw new Error("VALIDATION_ERROR: Para vender al crédito elige el cliente.");
   const customer = await tx.customer.findFirst({ where: { id: input.credit.customerId, isActive: true } });
   if (!customer) throw new Error("VALIDATION_ERROR: El cliente no existe o está inactivo.");
@@ -117,8 +126,9 @@ export async function prepareCreditSaleTx(tx: Prisma.TransactionClient, input: {
   const outstanding = await customerOutstandingTx(tx, customer.id);
   // El recargo % del cliente sube el precio de cada producto y cuenta contra su límite.
   const surchargePercent = Number(profile?.surchargePercent ?? 0);
-  const surcharge = surchargePercent > 0 ? (await raiseOrderLinePricesTx(tx, input.saleOrderId, surchargePercent)).increase : new Prisma.Decimal(0);
-  if (surcharge.gt(0)) await tx.saleOrder.update({ where: { id: input.saleOrderId }, data: { creditSurchargeAmount: surcharge } });
+  const surcharge = surchargePercent > 0 && !input.surchargeApplied ? (await raiseOrderLinePricesTx(tx, input.saleOrderId, surchargePercent)).increase : new Prisma.Decimal(0);
+  const recorded = input.surchargeApplied ?? surcharge;
+  if (recorded.gt(0)) await tx.saleOrder.update({ where: { id: input.saleOrderId }, data: { creditSurchargeAmount: recorded } });
   const check = creditLimitCheck({ limit: Number(profile?.creditLimit ?? 0), outstanding, amount: round2(input.amount + surcharge.toNumber()) });
   if (!check.ok) {
     throw new Error(
@@ -135,10 +145,12 @@ export function addCreditSurcharge<T extends { method: PaymentMethod; amount: nu
   return tenders.map((t) => (t.method === PaymentMethod.CREDIT ? { ...t, amount: new Prisma.Decimal(t.amount).add(surcharge).toNumber() } : t));
 }
 
-/** Una venta solo puede ir al crédito completa (sin mezclar con otros métodos). */
+/** Una venta solo puede ir al crédito completa (sin mezclar con otros métodos); la retención sí puede ir al lado. */
 export function assertCreditTenders(tenders: ReadonlyArray<{ method: PaymentMethod }>) {
-  const hasCredit = tenders.some((t) => t.method === PaymentMethod.CREDIT);
-  if (hasCredit && tenders.length > 1) throw new Error("VALIDATION_ERROR: Al crédito va la factura completa, sin mezclar con otro pago.");
+  const credits = tenders.filter((t) => t.method === PaymentMethod.CREDIT).length;
+  const hasCredit = credits > 0;
+  const others = tenders.filter((t) => t.method !== PaymentMethod.CREDIT && t.method !== PaymentMethod.RETENTION).length;
+  if (hasCredit && (credits > 1 || others > 0)) throw new Error("VALIDATION_ERROR: Al crédito va la factura completa, sin mezclar con otro pago.");
   return hasCredit;
 }
 

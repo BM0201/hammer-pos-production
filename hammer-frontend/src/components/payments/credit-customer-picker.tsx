@@ -36,9 +36,11 @@ function errorMessage(raw: unknown, fallback: string) {
  * Si no le alcanza (o es nuevo), se pide a Master y la venta espera; nunca se
  * vende al crédito por encima del límite.
  */
-export function CreditCustomerPicker({ branchId, total, selected, onSelect }: {
+/** surchargeIncluded: el total ya trae el recargo de crédito (factura con retención). */
+export function CreditCustomerPicker({ branchId, total, selected, onSelect, surchargeIncluded = false }: {
   branchId: string;
   total: number;
+  surchargeIncluded?: boolean;
   selected: CreditCustomer | null;
   onSelect: (customer: CreditCustomer | null) => void;
 }) {
@@ -127,7 +129,7 @@ export function CreditCustomerPicker({ branchId, total, selected, onSelect }: {
   }
 
   if (selected) {
-    const credit = creditTotalWithSurcharge(total, selected.surchargePercent);
+    const credit = surchargeIncluded ? { surcharge: 0, total } : creditTotalWithSurcharge(total, selected.surchargePercent);
     const enough = selected.available + 0.005 >= credit.total;
     return (
       <div className="space-y-2">

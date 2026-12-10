@@ -129,7 +129,8 @@ export function PrintModal({ orderId, orderNumber, tenders, onClose }: PrintModa
 
   // La tarjeta se cobró sin el 6% de descuento de contado (el servidor guardó ese monto).
   const charged = (t: { method: string; amount: number }) => (t.method === "CARD" ? cardCharge(t.amount) : t.amount);
-  const total = tenders && tenders.length > 0 ? tenders.reduce((sum, t) => sum + charged(t), 0) : null;
+  // La retención la guarda el cliente: no es cobrado ni deuda (sale aparte en el desglose).
+  const total = tenders && tenders.length > 0 ? tenders.filter((t) => t.method !== "RETENTION").reduce((sum, t) => sum + charged(t), 0) : null;
   const change = tenders?.find((t) => t.method === "CASH")?.changeAmount ?? 0;
   const breakdown = tenders && tenders.length > 0
     ? tenders.map((t) => (t.receivedUsdAmount ? `Dólares ${usdMoney(t.receivedUsdAmount)} = ${money(t.receivedAmount)}` : `${METHOD_LABEL[t.method] ?? t.method} ${money(charged(t))}`)).join(" · ")

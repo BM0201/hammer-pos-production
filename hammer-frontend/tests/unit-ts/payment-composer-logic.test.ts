@@ -296,6 +296,8 @@ describe("Dólares + córdobas en un mismo cobro (2026-12-09)", () => {
 
 // Factura con retención: misma cuenta que el servidor (hammer-api retention.test.ts).
 it("retentionCharge: cada producto sube el %, el cliente retiene ese % y paga el resto", () => {
+  // Al crédito: retención 2% + recargo del cliente 3% = cada producto +5%; retiene 2% de la factura.
+  assert.deepEqual(retentionCharge([{ quantity: 1, unitPrice: 440, discountAmount: 0 }], 0, 2, 3), { invoice: 462, retention: 9.24, toPay: 452.76 });
   // 1 cemento C$440 al 2% → C$448.80; retiene C$8.98; paga C$439.82.
   assert.deepEqual(retentionCharge([{ quantity: "1", unitPrice: "440", discountAmount: "0" }], 0, 2), { invoice: 448.8, retention: 8.98, toPay: 439.82 });
   // 250 ladrillos C$14.50 al 3% → C$14.94 c/u (14.935 sube) = C$3,735; transporte C$200 no sube.

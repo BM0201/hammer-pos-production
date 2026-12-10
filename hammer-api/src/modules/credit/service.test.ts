@@ -14,6 +14,9 @@ test("assertCreditTenders: el crédito va solo, nunca mezclado", () => {
   assert.equal(assertCreditTenders([{ method: PaymentMethod.CASH }]), false);
   assert.equal(assertCreditTenders([{ method: PaymentMethod.CREDIT }]), true);
   assert.throws(() => assertCreditTenders([{ method: PaymentMethod.CREDIT }, { method: PaymentMethod.CASH }]), /sin mezclar/);
+  // La retención sí va al lado del crédito.
+  assert.equal(assertCreditTenders([{ method: PaymentMethod.CREDIT }, { method: PaymentMethod.RETENTION }]), true);
+  assert.throws(() => assertCreditTenders([{ method: PaymentMethod.CREDIT }, { method: PaymentMethod.CREDIT }]), /sin mezclar/);
 });
 
 test("addCreditSurcharge: sube solo la línea al crédito", () => {

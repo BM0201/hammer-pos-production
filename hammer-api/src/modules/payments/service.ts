@@ -332,7 +332,7 @@ export async function postSaleOrderPayment(input: {
       }
 
       // Factura con retención: sube los productos y el total antes de validar el monto.
-      const retention = await prepareRetentionTx(tx, { saleOrderId: order.id, percent: input.retentionPercent, tenders: input.tenders ?? [] });
+      const retention = await prepareRetentionTx(tx, { saleOrderId: order.id, percent: input.retentionPercent, creditCustomerId: input.credit?.customerId, tenders: input.tenders ?? [] });
       const orderTotal = retention ? retention.grandTotal : new Prisma.Decimal(order.grandTotal);
       const usdRate = input.tenders?.some((t) => t.receivedUsdAmount != null) ? await getLatestUsdToNioRate() : null;
       const tenderSummary = normalizeTenders({ ...input, tenders: input.tenders && resolveUsdTenders(input.tenders, usdRate) });
@@ -360,7 +360,7 @@ export async function postSaleOrderPayment(input: {
       // Al crédito: el cliente paga además su recargo % (perfil de crédito).
       let creditSurcharge = new Prisma.Decimal(0);
       if (assertCreditTenders(tenderSummary.tenders)) {
-        creditSurcharge = (await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount), credit: input.credit })).surcharge;
+        creditSurcharge = (await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount.sub(retention?.retentionAmount ?? 0)), credit: input.credit, surchargeApplied: retention?.creditSurcharge })).surcharge;
         chargedAmount = chargedAmount.add(creditSurcharge);
         chargedTenders = addCreditSurcharge(chargedTenders, creditSurcharge);
       }
