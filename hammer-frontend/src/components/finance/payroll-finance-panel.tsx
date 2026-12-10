@@ -25,7 +25,7 @@ import {
 import toast from "react-hot-toast";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { money } from "@/lib/format";
-import { EmployeeManager } from "@/components/payroll/employee-manager";
+import { EmployeeManager, POSITIONS } from "@/components/payroll/employee-manager";
 import { BiweeklyCutsPanel } from "@/components/payroll/biweekly-cuts-panel";
 import { AguinaldoCalculator } from "@/components/payroll/aguinaldo-calculator";
 import { EmployeeProfileDrawer } from "@/components/payroll/employee-profile-drawer";
@@ -85,7 +85,6 @@ type PanelTab = "employees" | "payroll" | "cuts" | "loans" | "history" | "aguina
 type SortKey = "name" | "salary" | "start";
 
 const BANNER_DISMISS_KEY = "hammer.finance.payrollBanner.dismissed";
-const POSITIONS = ["Supervisor", "Vendedor", "Cajero", "Bodeguero", "Administrador", "Auxiliar", "Otro"];
 
 /** Ciclo de acentos por sucursal (dot) y avatar (fondo/texto) — solo tokens. */
 const BRANCH_ACCENTS = ["info", "owner", "sales", "success", "warning", "master"] as const;

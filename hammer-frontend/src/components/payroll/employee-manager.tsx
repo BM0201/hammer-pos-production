@@ -141,7 +141,12 @@ type ActiveTab = "employees" | "attendance" | "calendar" | "payroll" | "loans" |
 /** Clave de persistencia del tab activo de planilla (sobrevive recargas). */
 const PAYROLL_TAB_STORAGE_KEY = "hammer.payroll.activeTab";
 
-const POSITIONS = ["Supervisor", "Vendedor", "Cajero", "Bodeguero", "Administrador", "Auxiliar", "Otro"];
+/** "CPF…" es el turno de noche (guarda): marca llegada en la tarde y retiro en la mañana desde Mi día. */
+export const POSITIONS = [
+  "Supervisor", "Vendedor", "Cajero", "Bodeguero", "Administrador", "Auxiliar",
+  "CPF (guarda / cuidador)", "Chofer / Conductor", "Ayudante / Cargador", "Despachador", "Conserje / Limpieza", "Contador",
+  "Otro",
+];
 const LOAN_STATUS_LABELS: Record<string, string> = {
   ACTIVE: "Activo",
   PAID: "Pagado",
