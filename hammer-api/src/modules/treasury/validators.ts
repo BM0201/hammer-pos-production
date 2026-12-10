@@ -8,6 +8,7 @@ export const createBankAccountSchema = z.object({
   accountNumber: z.string().min(1).max(50),
   currencyCode: currencyCodeSchema.optional(),
   branchId: z.string().cuid().optional().nullable(),
+  branchIds: z.array(z.string().min(1)).max(20).optional(),
   owner: z.string().max(150).optional().nullable(),
   acceptsCustomerPayments: z.boolean().optional(),
   /** BANK por defecto — Master solo crea SAFE a mano (§6.5); SETTLEMENT y
@@ -21,6 +22,7 @@ export const updateBankAccountSchema = z.object({
   accountNumber: z.string().min(1).max(50).optional(),
   currencyCode: currencyCodeSchema.optional(),
   branchId: z.string().cuid().optional().nullable(),
+  branchIds: z.array(z.string().min(1)).max(20).optional(),
   isActive: z.boolean().optional(),
   owner: z.string().max(150).optional().nullable(),
   acceptsCustomerPayments: z.boolean().optional(),

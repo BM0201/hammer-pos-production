@@ -25,6 +25,7 @@ export async function createBankAccount(input: {
   accountNumber: string;
   currencyCode?: CurrencyCode;
   branchId?: string | null;
+  branchIds?: string[];
   owner?: string | null;
   acceptsCustomerPayments?: boolean;
   type?: TreasuryAccountType;
@@ -37,6 +38,7 @@ export async function createBankAccount(input: {
       accountNumber: input.accountNumber,
       currencyCode: input.currencyCode ?? "NIO",
       branchId: input.branchId ?? null,
+      branchIds: input.branchIds ?? [],
       owner: input.owner ?? null,
       acceptsCustomerPayments: input.acceptsCustomerPayments ?? true,
       type: input.type ?? "BANK",
@@ -60,6 +62,7 @@ export async function updateBankAccount(id: string, input: {
   accountNumber?: string;
   currencyCode?: CurrencyCode;
   branchId?: string | null;
+  branchIds?: string[];
   isActive?: boolean;
   owner?: string | null;
   acceptsCustomerPayments?: boolean;
@@ -73,6 +76,7 @@ export async function updateBankAccount(id: string, input: {
       accountNumber: input.accountNumber,
       currencyCode: input.currencyCode,
       branchId: input.branchId,
+      branchIds: input.branchIds,
       isActive: input.isActive,
       owner: input.owner,
       acceptsCustomerPayments: input.acceptsCustomerPayments,
@@ -119,6 +123,11 @@ export async function setOpeningBalance(input: { accountId: string; openingBalan
   return account;
 }
 
+/** Cuentas que puede usar una sucursal: las marcadas para ella (branchIds o branchId) + las de todas (ninguna marcada). */
+export function accountsForBranchWhere(branchId: string) {
+  return { OR: [{ branchIds: { has: branchId } }, { branchId }, { branchId: null, branchIds: { isEmpty: true } }] };
+}
+
 /**
  * branchId: cuentas de esa sucursal + centrales (branchId null). Sin
  * branchId: todas (vista admin). `forPayments`: filtra a
@@ -131,7 +140,7 @@ export async function listBankAccounts(branchId?: string | null, forPayments = f
   return prisma.treasuryAccount.findMany({
     where: {
       isActive: true,
-      ...(branchId ? { OR: [{ branchId }, { branchId: null }] } : {}),
+      ...(branchId ? accountsForBranchWhere(branchId) : {}),
       ...(forPayments ? { acceptsCustomerPayments: true, type: "BANK" } : {}),
     },
     orderBy: forPayments
@@ -153,7 +162,7 @@ export async function listBankAccounts(branchId?: string | null, forPayments = f
  */
 export async function listBankAccountsForCashier(branchId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
   return db.treasuryAccount.findMany({
-    where: { isActive: true, type: "BANK", OR: [{ branchId }, { branchId: null }] },
+    where: { isActive: true, type: "BANK", ...accountsForBranchWhere(branchId) },
     select: { id: true, bankName: true, accountAlias: true, accountNumber: true, currencyCode: true },
     orderBy: [{ bankName: "asc" }, { accountAlias: "asc" }],
   });
@@ -1858,7 +1867,7 @@ export async function declareCashDestination(input: DeclareCashDestinationInput)
   // queda "opcional" (prompt-pantallas-recorrido-dinero.md §3).
   if (input.depositAmount > 0 && !input.depositBankAccountId) {
     const accountsAvailable = await prisma.treasuryAccount.count({
-      where: { isActive: true, type: "BANK", OR: [{ branchId: input.branchId }, { branchId: null }] },
+      where: { isActive: true, type: "BANK", ...accountsForBranchWhere(input.branchId) },
     });
     if (accountsAvailable > 0) {
       throw new Error("VALIDATION_ERROR: falta la cuenta destino del depósito");

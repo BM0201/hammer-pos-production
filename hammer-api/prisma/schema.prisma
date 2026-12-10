@@ -4507,6 +4507,9 @@ model TreasuryAccount {
   accountNumber           String
   currencyCode            CurrencyCode        @default(NIO)
   branchId                String?
+  /// BANK: sucursales que cobran/depositan a esta cuenta (una o varias).
+  /// Vacío = se usa branchId; si también es null, la ven todas.
+  branchIds               String[]            @default([])
   /// Solo type=CUSTODY: de quién es este bolsillo.
   holderUserId            String?
   isActive                Boolean             @default(true)

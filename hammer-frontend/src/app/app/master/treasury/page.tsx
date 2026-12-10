@@ -60,6 +60,8 @@ type BankAccount = {
   accountNumber: string;
   currencyCode: string;
   branchId: string | null;
+  /** Sucursales que cobran/depositan a esta cuenta; vacío = según branchId (null = todas). */
+  branchIds?: string[];
   isActive: boolean;
   owner: string | null;
   acceptsCustomerPayments: boolean;
@@ -259,6 +261,8 @@ export default function TreasuryPage() {
   }
 
   const branchName = (id: string | null) => (id ? branches.find((b) => b.id === id)?.name ?? id : "Todas las sucursales (central)");
+  const accountBranchesLabel = (a: BankAccount) =>
+    a.branchIds?.length ? a.branchIds.map((id) => branches.find((b) => b.id === id)?.name ?? id).join(", ") : branchName(a.branchId);
   const bankAccountsOnly = accounts.filter((a) => a.type === "BANK");
   const otherAccounts = accounts.filter((a) => a.type !== "BANK");
 
@@ -362,7 +366,7 @@ export default function TreasuryPage() {
                       <Badge variant={a.currencyCode === "USD" ? "success" : "info"}>{a.currencyCode === "USD" ? "Dólares" : "Córdobas"}</Badge>
                       {!a.isActive && <Badge variant="neutral">Inactiva</Badge>}
                     </div>
-                    <p className="truncate text-xs text-[var(--color-text-muted)]">{a.owner ?? a.accountAlias} · <span className="font-mono">{a.accountNumber}</span> · {branchName(a.branchId)}</p>
+                    <p className="truncate text-xs text-[var(--color-text-muted)]">{a.owner ?? a.accountAlias} · <span className="font-mono">{a.accountNumber}</span> · {accountBranchesLabel(a)}</p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -476,6 +480,7 @@ export default function TreasuryPage() {
         <AccountDetailDrawer
           accountId={detailAccountId}
           account={accounts.find((a) => a.id === detailAccountId) ?? null}
+          branches={branches}
           onClose={() => setDetailAccountId(null)}
           onChanged={() => void load()}
           onToggleActive={(a) => void toggleAccountActive(a)}
@@ -977,9 +982,65 @@ const ENTRY_TYPE_LABEL: Record<string, string> = {
 const LEDGER_PAGE_SIZE = 50;
 
 /** 6.3 · Detalle de cuenta — fecha · concepto · movimiento · saldo. */
-function AccountDetailDrawer({ accountId, account, onClose, onChanged, onToggleActive, onToggleCustomerPayments }: {
+/**
+ * Qué sucursales cobran (y depositan) a esta cuenta: así cada caja ve solo
+ * sus cuentas al elegir "Transferencia". Ninguna marcada = la ven todas.
+ */
+function AccountBranchesEditor({ account, branches, onSaved }: { account: BankAccount; branches: Branch[]; onSaved: () => void }) {
+  const initial = account.branchIds?.length ? account.branchIds : account.branchId ? [account.branchId] : [];
+  const [selected, setSelected] = useState<string[]>(initial);
+  const [saving, setSaving] = useState(false);
+  const dirty = [...selected].sort().join() !== [...initial].sort().join();
+
+  async function save() {
+    setSaving(true);
+    try {
+      const res = await apiFetch(`/api/master/treasury/bank-accounts/${account.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchIds: selected, branchId: null }),
+      });
+      const raw = await res.json();
+      if (!res.ok) throw new Error(raw?.error?.message ?? "No se pudo guardar.");
+      toast.success("Sucursales de la cuenta guardadas");
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo guardar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mb-4 rounded-lg border border-[var(--color-border)] p-3" data-testid="account-branches">
+      <p className="text-sm font-semibold text-[var(--color-text)]">Sucursales que usan esta cuenta</p>
+      <p className="mb-2 text-xs text-[var(--color-text-muted)]">
+        Solo esas sucursales la ven al cobrar por transferencia o al depositar. {selected.length === 0 ? "Sin marcar: la ven todas." : ""}
+      </p>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {branches.map((b) => (
+          <label key={b.id} className="flex min-h-[44px] items-center gap-2 text-sm text-[var(--color-text)]">
+            <input
+              type="checkbox"
+              className="h-4 w-4"
+              checked={selected.includes(b.id)}
+              onChange={(e) => setSelected((cur) => (e.target.checked ? [...cur, b.id] : cur.filter((id) => id !== b.id)))}
+            />
+            {b.name}
+          </label>
+        ))}
+      </div>
+      {dirty ? (
+        <Button size="sm" className="mt-2" onClick={() => void save()} disabled={saving}>{saving ? "Guardando…" : "Guardar sucursales"}</Button>
+      ) : null}
+    </div>
+  );
+}
+
+function AccountDetailDrawer({ accountId, account, branches, onClose, onChanged, onToggleActive, onToggleCustomerPayments }: {
   accountId: string;
   account: BankAccount | null;
+  branches: Branch[];
   onClose: () => void;
   onChanged: () => void;
   onToggleActive: (account: BankAccount) => void;
@@ -1075,6 +1136,8 @@ function AccountDetailDrawer({ accountId, account, onClose, onChanged, onToggleA
             </Button>
           </div>
         )}
+
+        {account?.type === "BANK" && <AccountBranchesEditor key={account.id} account={account} branches={branches} onSaved={onChanged} />}
 
         {account?.balance.pendingOpening && (
           <div className="mb-4 rounded-lg border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] p-3">

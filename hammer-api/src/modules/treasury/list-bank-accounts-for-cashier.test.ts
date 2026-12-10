@@ -22,6 +22,7 @@ type FakeAccount = {
   isActive: boolean;
   type: "BANK" | "CUSTODY" | "SETTLEMENT" | "SAFE";
   branchId: string | null;
+  branchIds?: string[];
   bankName: string;
   accountAlias: string;
   accountNumber: string;
@@ -33,15 +34,20 @@ function createFakeDb(accounts: FakeAccount[]) {
   return {
     treasuryAccount: {
       findMany: async ({ where, select, orderBy }: {
-        where: { isActive: boolean; type: string; OR: Array<{ branchId: string | null }> };
+        where: { isActive: boolean; type: string; OR: Array<{ branchId?: string | null; branchIds?: { has?: string; isEmpty?: boolean } }> };
         select?: Partial<Record<keyof FakeAccount, boolean>>;
         orderBy: Array<Record<string, "asc" | "desc">>;
       }) => {
-        const allowedBranchIds = where.OR.map((c) => c.branchId);
+        const matches = (a: FakeAccount, c: (typeof where.OR)[number]) => {
+          const ids = a.branchIds ?? [];
+          return (c.branchId === undefined || a.branchId === c.branchId) &&
+            (c.branchIds?.has === undefined || ids.includes(c.branchIds.has)) &&
+            (c.branchIds?.isEmpty === undefined || (ids.length === 0) === c.branchIds.isEmpty);
+        };
         const rows = accounts.filter((a) =>
           a.isActive === where.isActive &&
           a.type === where.type &&
-          allowedBranchIds.includes(a.branchId),
+          where.OR.some((c) => matches(a, c)),
         );
         const sortKeys = orderBy.map((o) => Object.keys(o)[0] as keyof FakeAccount);
         const sorted = [...rows].sort((a, b) => {
@@ -103,4 +109,17 @@ test("no expone saldos — el select solo trae id/bankName/accountAlias/accountN
   const result = await listBankAccountsForCashier(BRANCH, db);
   const row = result.find((r) => r.id === "bank-1")!;
   assert.deepEqual(Object.keys(row).sort(), ["accountAlias", "accountNumber", "bankName", "currencyCode", "id"]);
+});
+
+test("una cuenta marcada para varias sucursales solo aparece en esas", async () => {
+  const db = createFakeDb([
+    ...FIXTURES,
+    { id: "bank-shared", isActive: true, type: "BANK", branchId: null, branchIds: [BRANCH, OTHER_BRANCH], bankName: "BAC", accountAlias: "Compartida", accountNumber: "555", currencyCode: "NIO" },
+    { id: "bank-only-other", isActive: true, type: "BANK", branchId: null, branchIds: [OTHER_BRANCH], bankName: "BAN", accountAlias: "Solo branch-2", accountNumber: "666", currencyCode: "NIO" },
+  ]);
+  const ids1 = (await listBankAccountsForCashier(BRANCH, db)).map((r) => r.id);
+  const ids2 = (await listBankAccountsForCashier(OTHER_BRANCH, db)).map((r) => r.id);
+  assert.ok(ids1.includes("bank-shared") && ids2.includes("bank-shared"), "la compartida sale en las dos");
+  assert.ok(!ids1.includes("bank-only-other"), "la de solo branch-2 no sale en branch-1");
+  assert.ok(ids2.includes("bank-only-other"));
 });

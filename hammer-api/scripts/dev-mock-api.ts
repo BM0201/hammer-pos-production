@@ -137,6 +137,10 @@ function mockTripPreview(trip: MockTrip) {
 
 /* ── Estado en memoria ──────────────────────────────────────────────────────── */
 
+const mockBankAccounts: Array<{ id: string; bankName: string; accountAlias: string; accountNumber: string; currencyCode: string; owner: string | null; branchIds: string[] }> = [
+  { id: "ba-1", bankName: "BAC", accountAlias: "Operativa", accountNumber: "100200300", currencyCode: "NIO", owner: null, branchIds: [] },
+  { id: "ba-2", bankName: "Banpro", accountAlias: "Dólares", accountNumber: "500600700", currencyCode: "USD", owner: null, branchIds: [] },
+];
 const branches = [
   { id: "br-central", code: "CEN", name: "Central", cashFundAmount: 400 },
   { id: "br-demo", code: "DEMO", name: "Demo antigüedad", cashFundAmount: 400 },
@@ -743,10 +747,29 @@ const server = http.createServer(async (req, res) => {
     return ok(res, row);
   }
   // Cuentas a las que puede entrar una transferencia (cobro): una en córdobas y una en dólares.
-  if (path === "/api/master/treasury/bank-accounts") return ok(res, [
-    { id: "ba-1", bankName: "BAC", accountAlias: "Operativa", accountNumber: "100200300", currencyCode: "NIO", owner: null },
-    { id: "ba-2", bankName: "Banpro", accountAlias: "Dólares", accountNumber: "500600700", currencyCode: "USD", owner: null },
-  ]);
+  // branchIds: sucursales que la usan (vacío = todas) — mismo filtro que accountsForBranchWhere.
+  if (path === "/api/master/treasury/bank-accounts") {
+    const branchId = url.searchParams.get("branchId");
+    return ok(res, mockBankAccounts.filter((a) => !branchId || a.branchIds.length === 0 || a.branchIds.includes(branchId)));
+  }
+  if (path === "/api/master/treasury/bank-accounts/with-balances") return ok(res, mockBankAccounts.map((a) => ({ ...a, type: "BANK", branchId: null, isActive: true, acceptsCustomerPayments: true, cards: [], balance: { openingBalance: 0, openingBalanceAt: "2026-12-01T00:00:00.000Z", totalIn: 1000, totalOut: 0, balance: 1000, pendingOpening: false } })));
+  const bankAccountPatch = path.match(/^\/api\/master\/treasury\/bank-accounts\/([^/]+)$/);
+  if (bankAccountPatch && method === "PATCH") {
+    const body = await readJson(req);
+    const acc = mockBankAccounts.find((a) => a.id === bankAccountPatch[1]);
+    if (acc && Array.isArray(body.branchIds)) acc.branchIds = body.branchIds as string[];
+    return ok(res, acc);
+  }
+  if (/^\/api\/master\/treasury\/bank-accounts\/[^/]+\/ledger$/.test(path)) return ok(res, { rows: [], rangeStartBalance: 0, totalCount: 0 });
+  if (path === "/api/master/treasury/position") {
+    const z = { total: 0, byCurrency: {} };
+    return ok(res, { banks: z, settlement: z, safe: z, custody: z, latestExchangeRate: null, accountsPendingOpening: [] });
+  }
+  if (path === "/api/master/treasury/deposit-policy" && method === "GET") return ok(res, []);
+  if (path === "/api/master/treasury/cash-positions") return ok(res, []);
+  if (path === "/api/master/treasury/custody-accounts") return ok(res, []);
+  if (path === "/api/master/treasury/payables") return ok(res, []);
+  if (path === "/api/master/treasury/deposit-summary") return ok(res, { period: { from: "2026-12-01", to: "2026-12-10" }, deposited: { total: 0, count: 0, accountsCount: 0 }, byAccount: [], byBranch: [] });
   if (path === "/api/cashier/exchange-rate") return ok(res, { usdToNioRate: MOCK_USD_RATE });
 
   // Historial de Master: la venta de Rivas que se cobró como efectivo y fue transferencia (para probar "Corregir").
