@@ -93,7 +93,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
 
   const {
     order, isInitialLoading, isMutatingOrder, reloadOrder,
-    addProduct, commitLineQuantity, removeLine, updateOrderNotes,
+    addProduct, commitLineQuantity, removeLine, setLineBrand, updateOrderNotes,
     ticketLines, lineDraftQuantities, setLineDraftQuantities,
     lineQuantityErrors, setLineQuantityErrors, lineUpdatingId,
     belowCostConfirm, isSubmittingOverride, confirmBelowCostOverride, cancelBelowCostOverride,
@@ -488,6 +488,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
               setLineQuantityErrors={setLineQuantityErrors}
               commitLineQuantity={commitLineQuantity}
               removeLine={removeLine}
+              setLineBrand={setLineBrand}
               includeTransport={includeTransport}
               setIncludeTransport={setIncludeTransport}
               transportAmount={transportAmount}

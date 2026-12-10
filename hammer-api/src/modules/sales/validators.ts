@@ -21,6 +21,7 @@ export const addSaleOrderLineSchema = z.object({
   discountAmount: nonNegativeMoneySchema.default(0),
   discountPercent: percentageSchema.optional(),
   overrideReason: z.string().max(500).optional(),
+  brand: z.string().max(60).nullable().optional(),
 });
 
 export const updateSaleOrderLineSchema = z.object({

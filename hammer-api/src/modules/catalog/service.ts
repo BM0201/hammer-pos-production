@@ -19,6 +19,7 @@ import { canonicalizePresentationUnit } from "@/modules/catalog/presentation-uni
 import { attachNewProductAsPresentationTx, type PresentationOfInput } from "@/modules/catalog/fusion-wizard-service";
 import { getSaleKits, saleKitUnitsAvailable, SALE_KIT_RECIPE_TYPE } from "@/modules/sales/sale-kits";
 import { composeBrandName, normalizeBrand } from "@/modules/catalog/brand-name";
+import { upsertBrandOption } from "@/modules/catalog/brand-options";
 
 /**
  * "el precio de venta no se mueva solo" — umbral de desvío contra el precio
@@ -829,6 +830,7 @@ export async function createProduct(input: {
           isTimber: input.isTimber,
         },
       });
+      if (created.brand) await upsertBrandOption(tx, { productId: created.id, brand: created.brand });
       if (input.barcode?.trim()) {
         await addBarcode(
           { productId: created.id, rawCode: input.barcode, kind: classifyBackfillBarcode(input.barcode).kind, actorUserId: input.actorUserId },
@@ -1231,6 +1233,7 @@ export async function updateProduct(productId: string, input: {
         ...globalCostFields,
       },
     });
+    if (input.brand !== undefined && nextBrand) await upsertBrandOption(tx, { productId, brand: nextBrand });
 
     // prompt-codigos-y-duplicados.md Fase 1 — ya no se escribe Product.barcode
     // directo acá: se delega en replacePrimaryBarcode (product-barcode-service.ts),

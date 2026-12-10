@@ -62,7 +62,9 @@ export type TicketLine = {
   unitPrice: string;
   discountAmount: string;
   lineSubtotal: string;
-  product?: { name?: string; sku?: string };
+  /** Marca que se lleva el cliente; brandOptions = marcas registradas del producto. */
+  brand?: string | null;
+  product?: { name?: string; sku?: string; brandOptions?: Array<{ brand: string }> };
 };
 
 export type TicketOrder = {

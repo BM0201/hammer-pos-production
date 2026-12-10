@@ -2,6 +2,7 @@ import { addCreditSurcharge, assertCreditTenders, prepareCreditSaleTx, type Cred
 import { BrainDecisionCategory, BrainDecisionSeverity, CashMovementType, DispatchStatus, Prisma, PrismaClient, SaleOrderStatus, InventoryMovementType, PaymentMethod, PaymentStatus, CashSessionStatus, SaleCancellationStatus, SaleReturnStatus, ApprovalStatus } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { resolveLineBrand } from "@/modules/catalog/brand-options";
 import { attachAuditToError, writePendingAuditFromError } from "@/modules/audit/service";
 import { aggregateOrderTotals, calculateLineSubtotal } from "@/modules/sales/totals";
 import { SALE_AUDIT_EVENTS } from "@/modules/sales/audit-events";
@@ -135,7 +136,7 @@ export async function getOrCreateActiveDraftSaleOrder(input: {
       lines: {
         include: {
           product: {
-            select: { id: true, name: true, sku: true },
+            select: { id: true, name: true, sku: true, brandOptions: { where: { isActive: true }, select: { brand: true }, orderBy: { brand: "asc" } } },
           },
         },
       },
@@ -201,7 +202,7 @@ export async function createDraftSaleOrder(input: {
           lines: {
             include: {
               product: {
-                select: { id: true, name: true, sku: true },
+                select: { id: true, name: true, sku: true, brandOptions: { where: { isActive: true }, select: { brand: true }, orderBy: { brand: "asc" } } },
               },
             },
           },
@@ -259,6 +260,8 @@ export async function addSaleOrderLine(input: {
   actorUserId: string;
   actorRole?: string;
   overrideReason?: string | null;
+  /** Marca que se lleva el cliente; sin ella se pone sola si el producto tiene una sola. */
+  brand?: string | null;
   // Auditoría 2026-07-22, hallazgo C8: el motor de descuentos sugeridos
   // (ABC-XYZ) recomienda hasta 15% en clase CZ, pero la política de riesgo
   // bloquea CUALQUIER descuento >0% en CZ salvo Master — así que una campaña
@@ -378,6 +381,7 @@ export async function addSaleOrderLine(input: {
         unitPrice,
         discountAmount,
         lineSubtotal,
+        brand: await resolveLineBrand(tx, input.productId, input.brand),
         ...snapshots,
       },
     });

@@ -124,7 +124,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     let last: Awaited<ReturnType<typeof addOne>> | null = null;
     try {
       for (const c of kit.components) {
-        last = await addOne({ ...parsed.data, productId: c.productId, quantity: Number((c.perUnit * parsed.data.quantity).toFixed(4)) });
+        last = await addOne({ ...parsed.data, brand: undefined, productId: c.productId, quantity: Number((c.perUnit * parsed.data.quantity).toFixed(4)) });
         addedLineIds.push(last.line.id);
       }
     } catch (error) {

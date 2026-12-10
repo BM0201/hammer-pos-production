@@ -190,6 +190,29 @@ export function usePosOrder(branchId: string, opts: PosOrderOpts) {
     }
   }
 
+  async function setLineBrand(lineId: string, brand: string) {
+    const { onNotice } = optsRef.current;
+    if (!order || lineUpdatingId) return;
+    setLineUpdatingId(lineId);
+    try {
+      const response = await apiFetch(`/api/sales/orders/${order.id}/lines/${lineId}/brand`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brand }),
+      });
+      if (!response.ok) {
+        const json = (await response.json().catch(() => ({}))) as ApiErrorPayload;
+        onNotice(mapPosErrorToSpanish({ payload: json, status: response.status, fallback: "No se pudo cambiar la marca." }), 10000);
+        return;
+      }
+      await reloadOrder();
+    } catch (error) {
+      onNotice(mapPosErrorToSpanish({ fallback: "No se pudo cambiar la marca.", thrownError: error }), 10000);
+    } finally {
+      setLineUpdatingId(null);
+    }
+  }
+
   async function postSaleOrderLine(orderId: string, productId: string, overrideReason?: string) {
     return apiFetch(`/api/sales/orders/${orderId}/lines`, {
       method: "POST",
@@ -302,6 +325,7 @@ export function usePosOrder(branchId: string, opts: PosOrderOpts) {
     addProduct,
     commitLineQuantity,
     removeLine,
+    setLineBrand,
     updateOrderNotes,
     ticketLines,
     lineDraftQuantities,

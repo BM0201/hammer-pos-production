@@ -33,6 +33,7 @@ import { buildAttentionItems, countOpenBrainDecisions, marginTone, resolveProfil
 import { isInboundMovement, movementLabel } from "@/components/catalog-inventory/movement-history-helpers";
 import { CostOnlyCorrectionModal } from "@/components/pricing/cost-only-correction-modal";
 import { ProductEditDrawer } from "@/components/catalog-inventory/product-edit-drawer";
+import { ProductBrandsTab } from "@/components/catalog-inventory/product-brands-tab";
 import type { Category, ProductRow } from "@/components/catalog-inventory/catalog-inventory-admin";
 
 // Fase 5 (prompt-flujo-velocidad.md): las 3 pestañas más pesadas de esta
@@ -145,6 +146,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "stock", label: "Existencias" },
   { id: "movements", label: "Kardex" },
   { id: "barcodes", label: "Códigos" },
+  { id: "brands", label: "Marcas" },
   { id: "activity", label: "Actividad" },
 ];
 
@@ -621,6 +623,8 @@ export function Product360({ productId }: { productId: string }) {
           autoEditPrimary={autoEditPrimaryBarcode}
         />
       )}
+
+      {tab === "brands" && <ProductBrandsTab productId={product.id} />}
 
       {/* ═══ ACTIVIDAD: decisiones del Brain arriba, bitácora de cambios abajo ═══ */}
       {tab === "activity" && (

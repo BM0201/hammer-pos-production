@@ -29,6 +29,7 @@ type PosTicketPanelProps = {
   setLineQuantityErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   commitLineQuantity: (line: TicketLine, forcedValue?: number, silent?: boolean) => void;
   removeLine: (lineId: string) => void;
+  setLineBrand: (lineId: string, brand: string) => void;
 
   includeTransport: boolean;
   setIncludeTransport: (v: boolean) => void;
@@ -67,6 +68,7 @@ export function PosTicketPanel({
   isBusy,
   commitLineQuantity,
   removeLine,
+  setLineBrand,
   includeTransport,
   setIncludeTransport,
   transportAmount,
@@ -149,7 +151,29 @@ export function PosTicketPanel({
                           {Number(line.discountAmount) > 0
                             ? ` · -C$ ${Number(line.discountAmount).toFixed(2)}`
                             : ""}
+                          {line.brand && (line.product?.brandOptions?.length ?? 0) <= 1 ? ` · ${line.brand}` : ""}
                         </div>
+                        {/* Varias marcas del mismo producto: el cajero toca la que se lleva el cliente. */}
+                        {(line.product?.brandOptions?.length ?? 0) > 1 ? (
+                          <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="Marca">
+                            {line.product!.brandOptions!.map(({ brand }) => {
+                              const selected = line.brand === brand;
+                              return (
+                                <button
+                                  key={brand}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  disabled={isBusy}
+                                  onClick={() => { if (!selected) setLineBrand(line.id, brand); }}
+                                  className={`h-7 pointer-coarse:h-9 rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${selected ? "border-[var(--color-master-500)] bg-[var(--color-master-50)] text-[var(--color-master-700)]" : "border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}
+                                >
+                                  {brand}
+                                </button>
+                              );
+                            })}
+                            {!line.brand ? <span className="self-center text-[11px] text-[var(--color-warning-600,#b45309)]">¿Qué marca?</span> : null}
+                          </div>
+                        ) : null}
                       </div>
 
                       {/* Stepper + entrada directa de cantidad */}

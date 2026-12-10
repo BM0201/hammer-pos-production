@@ -1094,6 +1094,7 @@ model Product {
   stockCountLines        StockCountLine[]
   stockCountEvents       StockCountEvent[]
   stockCountUnknownCodeResolutions StockCountUnknownCode[]
+  brandOptions                     ProductBrandOption[]
 
   @@index([abcClassification])
   @@index([rotationIndex])
@@ -1831,6 +1832,8 @@ model SaleOrderLine {
   costSourceSnapshot    String?
   discountAmount        Decimal  @default(0)
   lineSubtotal          Decimal
+  /// Marca que se llevó el cliente (ProductBrandOption.brand). Las existencias siguen siendo el total.
+  brand                 String?
   createdAt             DateTime @default(now())
 
   saleOrder   SaleOrder        @relation(fields: [saleOrderId], references: [id])
@@ -3318,6 +3321,7 @@ model Supplier {
   reorderPolicies         StockReorderPolicy[]     @relation("ReorderPolicyPreferredSupplier")
   replenishmentDraftItems ReplenishmentDraftItem[] @relation("ReplenishmentDraftItemSupplier")
   treasuryEntries         TreasuryEntry[]
+  productBrandOptions     ProductBrandOption[]
 
   @@index([name])
   @@index([isActive])
@@ -4892,4 +4896,23 @@ model BranchDepositPolicy {
   updatedAt            DateTime @updatedAt
 
   branch Branch @relation(fields: [branchId], references: [id])
+}
+
+/// Marcas que se venden de un mismo producto (CLAVO 2": FERROMAX, CLAVOS MIL),
+/// con el proveedor que la trae (opcional). Las existencias son del producto;
+/// la marca queda en cada línea de venta para saber preferencia y margen.
+model ProductBrandOption {
+  id         String   @id @default(cuid())
+  productId  String
+  brand      String
+  supplierId String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  product  Product   @relation(fields: [productId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+
+  @@unique([productId, brand])
+  @@index([brand])
 }

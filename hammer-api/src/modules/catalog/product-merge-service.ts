@@ -96,6 +96,8 @@ export const MERGE_RELATION_POLICY: Record<string, MergeRelationPolicyEntry> = {
   stockCountLines: { kind: "BLOCK_IF_OPEN", label: "Líneas de conteo de inventario" },
   stockCountEvents: { kind: "CLOSE", label: "Bitácora de conteo de inventario" },
   stockCountUnknownCodeResolutions: { kind: "CLOSE", label: "Códigos desconocidos resueltos en un conteo" },
+  // Marcas que se venden del producto: pasan a A; si A ya tiene esa marca, gana la de A.
+  brandOptions: { kind: "CHOOSE", label: "Marcas del producto" },
 };
 
 /**
@@ -143,11 +145,13 @@ const RELATION_FK: Record<string, { delegate: string; fk: string }> = {
   stockCountLines: { delegate: "stockCountLine", fk: "productId" },
   stockCountEvents: { delegate: "stockCountEvent", fk: "productId" },
   stockCountUnknownCodeResolutions: { delegate: "stockCountUnknownCode", fk: "resolvedProductId" },
+  brandOptions: { delegate: "productBrandOption", fk: "productId" },
 };
 /** Relaciones CHOOSE y su clave de conflicto compartida con A (además de productId). */
 const CHOOSE_CONFLICT_KEY: Record<string, string> = {
   branchProductSettings: "branchId",
   reorderPolicies: "branchId",
+  brandOptions: "brand",
 };
 
 type MergeBlocker = { code: string; message: string };

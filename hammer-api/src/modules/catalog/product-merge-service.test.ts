@@ -94,7 +94,7 @@ const GENERIC_RELATION_DELEGATES = [
   "productPricing", "branchProductSetting", "productAnalytics", "stockReorderPolicy", "reorderAlert",
   "reorderSuggestionLine", "productionRecipe", "productionRecipeInput", "productionBatchInput",
   "brainDecision", "replenishmentDraftItem", "priceUpdateLine",
-  "stockCountLine", "stockCountEvent", "stockCountUnknownCode",
+  "stockCountLine", "stockCountEvent", "stockCountUnknownCode", "productBrandOption",
 ];
 
 function buildFakeDb(opts: {
