@@ -9,11 +9,13 @@ import { UnitPicker } from "@/components/inventory/unit-picker";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { displayUnit, normalizePresentationUnit } from "@/lib/inventory/presentation-units";
 import type { Category, ProductRow } from "./catalog-inventory-admin";
+import { BrandInput, nameWithoutBrand } from "./brand-input";
 
-type ProductEditDraft = { name: string; categoryId: string; unit: string; applySuggestedSku: boolean };
+type ProductEditDraft = { name: string; brand: string; categoryId: string; unit: string; applySuggestedSku: boolean };
 
 /** Lo que el panel necesita del producto — la fila de la lista y el perfil (Product360) lo arman cada uno con lo que tienen. */
 export type EditableProduct = Pick<ProductRow, "id" | "sku" | "name" | "unit" | "stockConversion"> & {
+  brand?: string | null;
   category?: { id?: string; name: string } | null;
   /** Tiene stock o historial: cambiar el SKU pide confirmación. */
   hasHistory: boolean;
@@ -36,7 +38,7 @@ export function ProductEditDrawer({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [draft, setDraft] = useState<ProductEditDraft>({ name: product.name, categoryId: product.category?.id ?? "", unit: product.stockConversion?.saleUnit ?? product.unit, applySuggestedSku: false });
+  const [draft, setDraft] = useState<ProductEditDraft>({ name: nameWithoutBrand(product.name, product.brand), brand: product.brand ?? "", categoryId: product.category?.id ?? "", unit: product.stockConversion?.saleUnit ?? product.unit, applySuggestedSku: false });
   const [skuPreview, setSkuPreview] = useState("");
   const [generatingSku, setGeneratingSku] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -50,8 +52,9 @@ export function ProductEditDrawer({
   }, [onClose, saving]);
 
   // Sugerencia de SKU al cambiar nombre o categoría.
+  const baseName = nameWithoutBrand(product.name, product.brand);
   useEffect(() => {
-    const nameChanged = draft.name.trim() !== product.name;
+    const nameChanged = draft.name.trim() !== baseName;
     const catChanged = draft.categoryId !== (product.category?.id ?? "");
     if (!draft.name.trim() || !draft.categoryId || (!nameChanged && !catChanged)) {
       setSkuPreview("");
@@ -67,7 +70,7 @@ export function ProductEditDrawer({
       }
     }, 350);
     return () => clearTimeout(timer);
-  }, [draft.categoryId, draft.name, product.category?.id, product.id, product.name]);
+  }, [draft.categoryId, draft.name, product.category?.id, product.id, baseName]);
 
   async function onRegenerateSku() {
     const name = draft.name.trim() || product.name;
@@ -95,7 +98,8 @@ export function ProductEditDrawer({
   async function onSave() {
     if (!draft.name.trim()) { toast.error("El nombre es obligatorio."); return; }
     const body: Record<string, unknown> = {};
-    if (draft.name.trim() !== product.name) body.name = draft.name.trim();
+    if (draft.name.trim() !== baseName) body.name = draft.name.trim();
+    if (draft.brand.trim() !== (product.brand ?? "")) body.brand = draft.brand.trim() || null;
     if (draft.categoryId && draft.categoryId !== product.category?.id) body.categoryId = draft.categoryId;
     // En una fusión, el servidor cambia también su "se vende por" (el factor no se toca).
     if (draft.unit.trim() && normalizePresentationUnit(draft.unit) !== normalizePresentationUnit(product.stockConversion?.saleUnit ?? product.unit)) body.unit = draft.unit.trim();
@@ -165,6 +169,14 @@ export function ProductEditDrawer({
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value, applySuggestedSku: false })}
               />
+            </div>
+
+            <div>
+              <label htmlFor="edit-product-brand" className="mb-1 block text-xs font-semibold text-[var(--color-text-secondary)]">Marca</label>
+              <BrandInput id="edit-product-brand" value={draft.brand} onChange={(brand) => setDraft({ ...draft, brand })} />
+              <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                Se verá así: <strong>{draft.name.trim() || "…"}{draft.brand.trim() ? ` (${draft.brand.trim()})` : ""}</strong>
+              </p>
             </div>
 
             <div>

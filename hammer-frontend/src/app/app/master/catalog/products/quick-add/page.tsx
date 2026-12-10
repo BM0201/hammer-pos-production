@@ -20,6 +20,7 @@ import { getActiveBranchId } from "@/lib/client/active-branch";
 import { printProductLabels } from "@/lib/client/print-product-labels";
 import { money, qty } from "@/lib/format";
 import { UnitPicker } from "@/components/inventory/unit-picker";
+import { BrandInput } from "@/components/catalog-inventory/brand-input";
 import {
   decideScanStep,
   shouldIgnoreRepeatedCode,
@@ -62,6 +63,7 @@ type SessionRow = {
 
 type FormState = {
   name: string;
+  brand: string;
   sku: string;
   showSkuField: boolean;
   categoryId: string;
@@ -73,6 +75,7 @@ type FormState = {
 function defaultForm(remembered: RememberedProductDefaults | null): FormState {
   return {
     name: "",
+    brand: "",
     sku: "",
     showSkuField: false,
     categoryId: remembered?.categoryId ?? "",
@@ -280,6 +283,7 @@ function QuickAddProductContent() {
           method: "POST",
           body: JSON.stringify({
             name: form.name.trim(),
+            brand: form.brand.trim() || undefined,
             sku: form.sku.trim() || undefined,
             barcode: !noCodeMode && step.code ? step.code : undefined,
             categoryId: form.categoryId,
@@ -574,8 +578,12 @@ function QuickAddProductContent() {
               className="h-11"
               value={form.name}
               onChange={(e) => handleNameChange(e.target.value)}
-              placeholder="Ej: Cemento Canal 42.5 kg"
+              placeholder="Ej: Bisagras par 2x2 (sin la marca)"
             />
+            <div>
+              <label htmlFor="quick-add-brand" className="mb-1 block text-xs font-bold" style={{ color: "var(--color-text-secondary)" }}>Marca</label>
+              <BrandInput id="quick-add-brand" value={form.brand} onChange={(brand) => setForm((prev) => ({ ...prev, brand }))} />
+            </div>
             <div>
               <label className="mb-1 block text-xs font-bold" style={{ color: "var(--color-text-secondary)" }}>Categoría *</label>
               <select

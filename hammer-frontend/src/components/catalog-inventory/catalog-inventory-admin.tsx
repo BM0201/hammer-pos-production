@@ -25,6 +25,7 @@ import { useInventoryScope } from "@/hooks/use-inventory-scope";
 import { ProductEditDrawer } from "./product-edit-drawer";
 import { normalizePresentationUnit } from "@/lib/inventory/presentation-units";
 import { UnitPicker } from "@/components/inventory/unit-picker";
+import { BrandInput } from "./brand-input";
 
 // Fase 5 (prompt-flujo-velocidad.md): FusionPricingPanel solo se monta con
 // la pestaña "fusion" activa (línea ~1568) — carga diferida para que su
@@ -55,6 +56,7 @@ export type ProductRow = {
   // (principal + secundarios), para el chip "+N códigos" de la fila.
   barcodes?: string[];
   name: string;
+  brand?: string | null;
   unit: string;
   isActive: boolean;
   /** Renombrado desde baseCost (docs/COSTO-UNA-FUENTE.md) — null cuando
@@ -584,6 +586,7 @@ export function CatalogInventoryAdmin() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: "",
+    brand: "",
     sku: "",
     categoryId: "",
     unit: "UNIDAD",
@@ -682,6 +685,7 @@ export function CatalogInventoryAdmin() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newProduct.name.trim(),
+          brand: newProduct.brand.trim() || undefined,
           sku: newProduct.sku.trim() || undefined,
           categoryId: newProduct.categoryId,
           unit: newProduct.unit.trim(),
@@ -698,7 +702,7 @@ export function CatalogInventoryAdmin() {
         throw new Error(body?.error?.message ?? body?.message ?? "No se pudo crear el producto.");
       }
       toast.success(presentation.enabled ? "Producto creado y fusionado como presentación." : "Producto creado exitosamente.");
-      setNewProduct({ name: "", sku: "", categoryId: "", unit: "UNIDAD", standardSalePrice: "", description: "", allowsFraction: false });
+      setNewProduct({ name: "", brand: "", sku: "", categoryId: "", unit: "UNIDAD", standardSalePrice: "", description: "", allowsFraction: false });
       setPresentation({ enabled: false, base: null, factor: "" });
       setSkuPreview("");
       setSkuStatus("idle");
@@ -920,8 +924,15 @@ export function CatalogInventoryAdmin() {
                   label="Nombre del producto *"
                   value={newProduct.name}
                   onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                  placeholder="Ej: Cemento Canal 42.5 kg"
+                  placeholder="Ej: Bisagras par 2x2 (sin la marca)"
                 />
+                <div>
+                  <label htmlFor="new-product-brand" className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">Marca</label>
+                  <BrandInput id="new-product-brand" value={newProduct.brand} onChange={(brand) => setNewProduct({ ...newProduct, brand })} />
+                  {newProduct.name.trim() && newProduct.brand.trim() && (
+                    <p className="mt-1 text-xs text-[var(--color-text-muted)]">Se verá así: <strong>{newProduct.name.trim()} ({newProduct.brand.trim()})</strong></p>
+                  )}
+                </div>
                 <div>
                   <Input
                     label="SKU (opcional, se genera automáticamente)"

@@ -1018,6 +1018,8 @@ model Product {
   sku                 String    @unique
   barcode             String?   @unique
   name                String
+  /// Marca (MAYÚSCULAS). El nombre la lleva al final entre paréntesis: "BISAGRAS PAR 2X2 (STANLEY)" — ver catalog/brand-name.ts.
+  brand               String?
   description         String?
   categoryId          String
   unit                String
@@ -1101,6 +1103,7 @@ model Product {
   // categoría sueltos (reposición, reportes) sin pasar por isActive/name.
   @@index([isActive, name])
   @@index([categoryId])
+  @@index([brand])
   // Búsqueda de catálogo/POS por texto libre (ILIKE '%term%') — sin GIN de
   // pg_trgm cada tecleo en el buscador es un seq scan de toda la tabla.
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)

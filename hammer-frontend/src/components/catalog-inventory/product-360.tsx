@@ -69,6 +69,7 @@ export type ProductDetail = {
     id: string;
     sku: string;
     name: string;
+    brand?: string | null;
     unit: string;
     isActive: boolean;
     standardSalePrice: string;
