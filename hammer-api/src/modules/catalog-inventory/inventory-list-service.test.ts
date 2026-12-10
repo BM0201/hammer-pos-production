@@ -9,7 +9,7 @@ test("productTextSearchSql: sin texto no filtra", () => {
 
 test("productTextSearchSql: cada palabra es su propia condición (AND), no la frase pegada", () => {
   const sql = productTextSearchSql("plywood 3/16")!;
-  assert.equal(sql.sql.match(/p\.name ILIKE/g)?.length, 2);
+  assert.equal(sql.sql.match(/upper\(p\.sku\) LIKE/g)?.length, 2);
   assert.ok(sql.values.includes("%PLYWOOD%"));
   assert.ok(sql.values.includes("%3/16%"));
   assert.ok(!sql.values.includes("%PLYWOOD 3/16%"));

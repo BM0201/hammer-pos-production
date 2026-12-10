@@ -864,13 +864,13 @@ function ReceivedPad({
       {result}
 
       {showKeypad ? (
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5 pointer-coarse:gap-2">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0"].map((d) => (
-            <button key={d} type="button" onClick={() => appendDigit(d)} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] py-2.5 text-base font-semibold text-[var(--color-text)] transition-[background-color,transform] hover:bg-[var(--color-surface-alt)] active:scale-95">
+            <button key={d} type="button" onClick={() => appendDigit(d)} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] py-2.5 text-base font-semibold text-[var(--color-text)] transition-[background-color,transform] hover:bg-[var(--color-surface-alt)] active:scale-95 pointer-coarse:py-4 pointer-coarse:text-xl">
               {d}
             </button>
           ))}
-          <button type="button" onClick={() => onChange(value.slice(0, -1))} className="flex items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] py-2.5 text-base text-[var(--color-text-secondary)] transition-[background-color,transform] hover:bg-[var(--color-surface-alt)] active:scale-95" aria-label="Borrar">
+          <button type="button" onClick={() => onChange(value.slice(0, -1))} className="flex items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] py-2.5 text-base text-[var(--color-text-secondary)] transition-[background-color,transform] hover:bg-[var(--color-surface-alt)] active:scale-95 pointer-coarse:py-4 pointer-coarse:text-xl" aria-label="Borrar">
             ⌫
           </button>
         </div>

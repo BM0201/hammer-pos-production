@@ -172,7 +172,8 @@ export function usePosCatalog(branchId: string, onNotice: (msg: string) => void,
     setLoadingProducts(true);
 
     try {
-      const params = new URLSearchParams({ q: query, isActive: "true", branchId, limit: "20", inStockOnly: "true", group: "true" });
+      // Sin inStockOnly: lo que no tiene existencia también sale (al final, "Sin stock") — antes parecía que el producto no existía.
+      const params = new URLSearchParams({ q: query, isActive: "true", branchId, limit: "24", group: "true" });
       const response = await fetch(`/api/catalog/products?${params.toString()}`, { signal: controller.signal });
       // group=true → data viene agrupada por familia (ranking ya aplicado
       // en el servidor vía rankProductMatches/groupProductsByFamily).
@@ -223,7 +224,7 @@ export function usePosCatalog(branchId: string, onNotice: (msg: string) => void,
   // Debounced search. `loadProducts` is stable, so this only runs when the
   // search term changes. The debounce + in-flight cancellation keep it instant.
   useEffect(() => {
-    const handler = setTimeout(() => { void loadProducts(search); }, 250);
+    const handler = setTimeout(() => { void loadProducts(search); }, 180);
     return () => clearTimeout(handler);
   }, [search, loadProducts]);
 

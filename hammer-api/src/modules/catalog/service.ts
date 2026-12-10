@@ -11,7 +11,7 @@ import { formatDualStock, convertBaseQtyToSaleQty, convertBaseUnitCostToSaleUnit
 import type { ProductStockConversion } from "@/modules/inventory/unit-conversion";
 import { detectPackageCostAsUnitCost, maxPackageFactorForSanityCheck } from "@/modules/inventory/wac";
 import { assertPriceNotBelowCost } from "@/modules/pricing/price-guard";
-import { buildProductSearchWhere, rankProductMatches, groupProductsByFamily, type FamilyGroup } from "@/modules/catalog/product-search";
+import { productSearchSql, rankProductMatches, groupProductsByFamily, type FamilyGroup } from "@/modules/catalog/product-search";
 import { aggregateWeightedAverageCost, updateStockGroup } from "@/modules/catalog/stock-group-crud";
 import { getVisibleProductIdsForBranch } from "@/modules/catalog/branch-visible-products-cache";
 import { refreshProductStateTx } from "@/modules/catalog-inventory/product-state-service";
@@ -489,7 +489,9 @@ export async function listProducts(params: { q?: string; ids?: string[]; isActiv
   // (...)` directo. El resto de los llamadores de branchProductScopeFilter
   // (inventory/service.ts, replenishment-service.ts, timber/service.ts) no
   // son la ruta de búsqueda del POS — se dejan con el filtro directo.
-  if (params.branchId) andClauses.push({ id: { in: await getVisibleProductIdsForBranch(params.branchId) } });
+  const textSql = params.q ? productSearchSql(params.q) : null;
+  // Con búsqueda, la visibilidad va dentro de la consulta de coincidencias (abajo).
+  if (params.branchId && !textSql) andClauses.push({ id: { in: await getVisibleProductIdsForBranch(params.branchId) } });
 
   // Parte A · Commit 2.2 (prompt-completo-pendientes-2026-10.md) — "Crear
   // carga de precios" desde Brain llega con una lista cerrada de productId
@@ -513,23 +515,34 @@ export async function listProducts(params: { q?: string; ids?: string[]; isActiv
     });
   }
 
-  if (params.q) {
-    andClauses.push(
-      buildProductSearchWhere<Prisma.ProductWhereInput>(params.q, ["sku", "name", "barcode", "barcodes.code", "category.name", "category.code"]),
-    );
+  const limit = params.limit ?? 1000;
+  // El stock (fusión de paquetes/sueltas) se calcula DESPUÉS de traer los
+  // productos — no es expresable en el WHERE de Prisma — así que con
+  // sucursal hay que sobre-pedir candidatos para no truncar de menos.
+  const fetchTake = params.branchId ? Math.min(Math.max(limit * 5, 50), 500) : limit;
+
+  // Búsqueda: primero TODOS los que coinciden (solo id/nombre, sin tildes ni
+  // plural — productSearchSql), ordenados por relevancia, y recién ahí se
+  // recorta. Antes se cortaba por orden alfabético y el buscado podía quedar fuera.
+  let rankedIds: string[] | null = null;
+  if (params.q && textSql) {
+    const visibleIds = params.branchId ? await getVisibleProductIdsForBranch(params.branchId) : null;
+    const matches = await prisma.$queryRaw<Array<{ id: string; name: string; sku: string }>>`
+      SELECT p.id, p.name, p.sku FROM "Product" p
+      WHERE ${textSql}
+        ${params.isActive === undefined ? Prisma.empty : Prisma.sql`AND p."isActive" = ${params.isActive}`}
+        ${params.excludeTimber ? Prisma.sql`AND p."isTimber" = false` : Prisma.empty}
+        ${visibleIds ? Prisma.sql`AND p.id = ANY(${visibleIds})` : Prisma.empty}
+        ${params.ids && params.ids.length > 0 ? Prisma.sql`AND p.id = ANY(${params.ids})` : Prisma.empty}
+      LIMIT 3000`;
+    rankedIds = rankProductMatches(matches, params.q).slice(0, fetchTake).map((m) => m.id);
+    andClauses.push({ id: { in: rankedIds } });
   }
 
   const where: Prisma.ProductWhereInput = {
     isActive: params.isActive,
     ...(andClauses.length > 0 ? { AND: andClauses } : {}),
   };
-
-  const limit = params.limit ?? 1000;
-  // El stock (fusión de paquetes/sueltas) se calcula DESPUÉS de traer los
-  // productos — no es expresable en el WHERE de Prisma — así que cuando se
-  // pide inStockOnly hay que sobre-pedir candidatos para no truncar de menos
-  // si varios de los primeros N no tienen stock disponible.
-  const fetchTake = params.inStockOnly && params.branchId ? Math.min(Math.max(limit * 5, 50), 500) : limit;
 
   const products = await prisma.product.findMany({
     where,
@@ -559,19 +572,32 @@ export async function listProducts(params: { q?: string; ids?: string[]; isActiv
 
   // Ranking en memoria (solo tiene sentido con búsqueda activa) + agrupación
   // por familia opcional (la pide el POS via ?group=true).
-  function finalize<T extends { name: string; sku: string; category?: { name: string } | null }>(
+  // Orden por relevancia → (con sucursal) lo que tiene existencia primero → recorte → familias.
+  function finalize<T extends { id: string; name: string; sku: string; category?: { name: string } | null; availableSaleStock?: number | null }>(
     rows: T[],
   ): T[] | FamilyGroup<T>[] {
-    const ranked = params.q ? rankProductMatches(rows, params.q) : rows;
-    return params.group ? groupProductsByFamily(ranked) : ranked;
+    let ordered = rows;
+    if (rankedIds) {
+      const position = new Map(rankedIds.map((id, i) => [id, i]));
+      ordered = [...rows].sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+    } else if (params.q) {
+      ordered = rankProductMatches(rows, params.q);
+    }
+    if (params.branchId) {
+      const hasStock = (p: T) => (p.availableSaleStock ?? 0) > 0;
+      // inStockOnly oculta lo que no hay; si no, igual se muestra (marcado "Sin stock") pero al final.
+      ordered = params.inStockOnly ? ordered.filter(hasStock) : params.q ? [...ordered.filter(hasStock), ...ordered.filter((p) => !hasStock(p))] : ordered;
+      ordered = ordered.slice(0, limit);
+    }
+    return params.group ? groupProductsByFamily(ordered) : ordered;
   }
 
   if (!params.branchId) {
     return finalize(products.map((p) => ({ ...p, barcodes: p.barcodes.map((b) => b.code) })));
   }
 
-  const mapped = await batchMapProductsWithBranchInventory(products, params.branchId);
-  const kits = await getSaleKits(mapped.map((p) => p.id));
+  // En paralelo: cada viaje a la base cuenta en cada tecla del buscador.
+  const [mapped, kits] = await Promise.all([batchMapProductsWithBranchInventory(products, params.branchId), getSaleKits(products.map((p) => p.id))]);
   if (kits.size > 0) {
     const partIds = [...new Set([...kits.values()].flatMap((k) => k.components.map((c) => c.productId)))];
     const parts = await batchMapProductsWithBranchInventory(
@@ -590,12 +616,7 @@ export async function listProducts(params: { q?: string; ids?: string[]; isActiv
       if (kit) Object.assign(p, { availableSaleStock: saleKitUnitsAvailable(kit, partStock), availableStock: saleKitUnitsAvailable(kit, partStock) });
     }
   }
-  if (!params.inStockOnly) return finalize(mapped);
-
-  // Oculta del POS lo que no se puede vender hoy (sin stock) — el producto
-  // sigue existiendo en el catálogo, solo no aparece en la búsqueda del POS.
-  const inStock = mapped.filter((p) => (p.availableSaleStock ?? 0) > 0).slice(0, limit);
-  return finalize(inStock);
+  return finalize(mapped);
 }
 
 /**

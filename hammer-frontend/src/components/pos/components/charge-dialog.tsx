@@ -33,7 +33,7 @@ function TransportRow({ amount }: { amount: number }) {
 function OrderSummaryLine({ lines, total, transportAmount }: { lines: TicketLine[]; total: number; transportAmount: number }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <div className="flex-none lg:hidden">
+    <div className="flex-none md:hidden">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -60,7 +60,7 @@ function OrderSummaryLine({ lines, total, transportAmount }: { lines: TicketLine
 /** El pedido en solo lectura — columna izquierda en computadora (doc punto 2). */
 function OrderReadOnlyPanel({ lines, total, transportAmount, onBack }: { lines: TicketLine[]; total: number; transportAmount: number; onBack: () => void }) {
   return (
-    <div className="hidden min-h-0 flex-col lg:flex">
+    <div className="hidden min-h-0 flex-col md:flex">
       <button type="button" onClick={onBack} className="mb-3 flex-none text-left text-xs font-semibold text-[var(--color-info-600)] hover:underline">
         ← Volver a productos
       </button>
@@ -143,11 +143,11 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
 
       {/* Dialog — angosto en móvil (como antes), dos columnas lado a lado
           desde 1024px (doc punto 2: "computadora: dos columnas, no un
-          modal angosto"). max-h-[85vh] deja aire para que el pie del
+          modal angosto"); en tablet (desde 768px) ya usa casi todo el ancho para que el teclado no quede apretado. max-h deja aire para que el pie del
           composer nunca quede pegado al borde. */}
       <div
         ref={dialogRef}
-        className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85vh] max-w-sm flex-col animate-[slideUp_150ms_ease-out] rounded-t-2xl border-t border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-modal)] sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl lg:max-w-3xl"
+        className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85vh] max-w-sm flex-col animate-[slideUp_150ms_ease-out] rounded-t-2xl border-t border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-modal)] sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-[calc(100vw-2rem)] sm:max-w-2xl sm:rounded-2xl md:max-h-[92vh] md:w-[min(96vw,1180px)] md:max-w-none"
         role="dialog"
         aria-modal="true"
         aria-label="Cobrar"
@@ -173,7 +173,7 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
         <OrderSummaryLine lines={shownLines} total={shownTotal} transportAmount={transportAmount} />
 
         {/* key=open fuerza reset del composer cada vez que se abre el diálogo */}
-        <div className="mt-3 grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="mt-3 grid min-h-0 flex-1 gap-5 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
           <OrderReadOnlyPanel lines={shownLines} total={shownTotal} transportAmount={transportAmount} onBack={onClose} />
           <div className="min-h-0 flex-1">
             <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onChargeChange={setCharge} creditBranchId={branchId} retentionLines={ticketLines} transportAmount={transportAmount} />

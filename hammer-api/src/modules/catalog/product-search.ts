@@ -15,6 +15,62 @@ import { Prisma } from "@prisma/client";
 export type SearchableField = "sku" | "name" | "barcode" | "code" | "category.name" | "category.code" | "barcodes.code";
 
 /**
+ * Texto comparable: MAYÚSCULAS, sin tildes (Ñ → N), sin comillas de
+ * pulgada y "2"X 2"" pegado como "2X2". productSearchSql hace lo mismo en
+ * SQL (normalizedSql) — los dos lados tienen que coincidir.
+ */
+export function normalizeSearchText(text: string): string {
+  return text
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/["”]/g, "")
+    .replace(/\s*X\s*(\d)/g, "X$1");
+}
+
+/** Raíz de una palabra buscada: "2P"/"2PULG" → "2", plural → singular ("CLAVOS" → "CLAVO", "TAPONES" → "TAPON"). Siempre un prefijo del original. */
+function stemSearchToken(token: string): string {
+  const inch = token.match(/^(\d+(?:[./]\d+)?)(?:P|PULG|PULGADAS?|')$/);
+  if (inch) return inch[1];
+  if (/^[A-Z]{4,}$/.test(token)) {
+    if (token.length >= 6 && /[NRLD]ES$/.test(token)) return token.slice(0, -2);
+    if (token.endsWith("S")) return token.slice(0, -1);
+  }
+  return token;
+}
+
+/**
+ * Palabras de una búsqueda listas para comparar contra normalizeSearchText:
+ * sin tildes, sin comillas, en singular, "2P" como "2" y sin repetidas.
+ */
+export function searchTokens(query: string): string[] {
+  const stems = normalizeSearchText(query.trim()).split(/\s+/).map(stemSearchToken).filter(Boolean);
+  return [...new Set(stems)];
+}
+
+/** Mismo normalizeSearchText, en SQL, sobre una columna de texto. */
+function normalizedSql(column: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`regexp_replace(translate(upper(${column}), 'ÁÉÍÓÚÜÑÀÈÌÒÙ"”', 'AEIOUUNAEIOU'), '\\s*X\\s*([0-9])', 'X\\1', 'g')`;
+}
+
+/**
+ * Condición SQL (sobre "Product" p) donde CADA palabra aparece en el nombre,
+ * SKU, códigos de barra o categoría — sin importar tildes, plural ni
+ * comillas de pulgada. Una sola consulta, sin JOIN obligatorio.
+ */
+export function productSearchSql(query: string): Prisma.Sql | null {
+  const tokens = searchTokens(query);
+  if (tokens.length === 0) return null;
+  return Prisma.join(
+    tokens.map((token) => {
+      const like = `%${token}%`;
+      return Prisma.sql`(${normalizedSql(Prisma.sql`p.name`)} LIKE ${like} OR upper(p.sku) LIKE ${like} OR p.barcode ILIKE ${like} OR EXISTS (SELECT 1 FROM "ProductBarcode" pb WHERE pb."productId" = p.id AND pb.code ILIKE ${like}) OR EXISTS (SELECT 1 FROM "Category" sc WHERE sc.id = p."categoryId" AND (${normalizedSql(Prisma.sql`sc.name`)} LIKE ${like} OR upper(sc.code) LIKE ${like})))`;
+    }),
+    " AND ",
+  );
+}
+
+/**
  * Parte la búsqueda en palabras: recorta espacios, separa por espacios en
  * blanco, descarta vacíos, normaliza a mayúsculas para comparar sin
  * distinguir may/min. "LIJA METAL" → ["LIJA", "METAL"].
@@ -57,7 +113,8 @@ export function buildProductSearchWhere<TWhere = Prisma.ProductWhereInput>(
   query: string,
   fields: SearchableField[],
 ): TWhere {
-  const tokens = tokenize(query);
+  // Plural y "2P" sí (raíz = prefijo, solo amplía); tildes no: Prisma no compara sin tildes — para eso productSearchSql.
+  const tokens = [...new Set(tokenize(query).map((t) => stemSearchToken(t.replace(/["”]+$/, "")) || t))];
   if (tokens.length === 0) return {} as TWhere;
 
   return {
@@ -96,13 +153,13 @@ type RankableProduct = CategoryLike & {
  * Dentro de cada grupo, orden alfabético como desempate.
  */
 export function rankProductMatches<T extends RankableProduct>(products: T[], query: string): T[] {
-  const tokens = tokenize(query);
+  const tokens = searchTokens(query);
   if (tokens.length === 0) return products;
 
-  const queryUpper = query.trim().toUpperCase();
+  const queryUpper = normalizeSearchText(query.trim());
 
   function rankOf(product: T): number {
-    const nameUpper = product.name.toUpperCase();
+    const nameUpper = normalizeSearchText(product.name);
     if (nameUpper.startsWith(queryUpper)) return 1;
     if (nameUpper.includes(queryUpper)) return 2;
     if (tokens.every((token) => nameUpper.includes(token))) return 3;

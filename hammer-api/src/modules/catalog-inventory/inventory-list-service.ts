@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { tokenize } from "@/modules/catalog/product-search";
+import { productSearchSql } from "@/modules/catalog/product-search";
 import { computeStockStatus } from "@/modules/catalog-inventory/product-state-service";
 
 /**
@@ -131,15 +131,8 @@ const VIEW_COND: Record<Exclude<InventoryProductView, "ALL">, Prisma.Sql> = {
  * encontraba `PLYWOOD DE 3/16"`) y solo el código principal exacto.
  */
 export function productTextSearchSql(q: string | undefined): Prisma.Sql | null {
-  const tokens = tokenize(q ?? "");
-  if (tokens.length === 0) return null;
-  return Prisma.join(
-    tokens.map((token) => {
-      const like = `%${token}%`;
-      return Prisma.sql`(p.name ILIKE ${like} OR p.sku ILIKE ${like} OR p.barcode ILIKE ${like} OR EXISTS (SELECT 1 FROM "ProductBarcode" pb WHERE pb."productId" = p.id AND pb.code ILIKE ${like}) OR EXISTS (SELECT 1 FROM "Category" sc WHERE sc.id = p."categoryId" AND sc.name ILIKE ${like}))`;
-    }),
-    " AND ",
-  );
+  // Misma regla que Vender: sin tildes, plural, "2P" y "2X2" (productSearchSql).
+  return productSearchSql(q ?? "");
 }
 
 function decimalToNumber(value: Prisma.Decimal | number | string | null | undefined): number {
