@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import toast from "react-hot-toast";
 import { STATE_META, type CashPosition, type CashIndicatorState } from "@/components/navigation/cash-indicator-panel";
 import { CashAccumulationBar } from "@/components/finance/cash-accumulation-bar";
-import { money, formatBankAccountOption } from "@/lib/format";
+import { money, formatBankAccountOption, localToday } from "@/lib/format";
 import { treasuryVisibleState } from "@/lib/treasury-visible-state";
 import { ExchangeRatePanel } from "@/components/treasury/exchange-rate-panel";
 import { computeTreasuryTotals } from "@/lib/treasury-totals";
@@ -292,7 +292,7 @@ export default function TreasuryPage() {
           </div>
           {position.accountsPendingOpening.length > 0 && (
             <p className="mt-2 rounded-lg bg-[var(--color-warning-50)] px-3 py-2 text-xs text-[var(--color-warning-700)]">
-              {position.accountsPendingOpening.length} cuenta(s) sin saldo de apertura declarado — su saldo de abajo es solo el movimiento desde que se cargaron, no el real. Configuración → cargar apertura.
+              {position.accountsPendingOpening.length} cuenta(s) sin saldo de apertura declarado — su saldo de abajo es solo el movimiento desde que se cargaron, no el real. Abrí la cuenta y tocá "Declarar saldo de apertura".
             </p>
           )}
         </Card>
@@ -769,7 +769,7 @@ type EntriesByAccountRow = {
 
 /** §5 · No es lo mismo que entren depósitos de sucursal que transferencias de clientes — desglose por tipo, no solo un total. */
 function EntriesByAccountPanel({ branches }: { branches: Branch[] }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const firstOfMonth = `${today.slice(0, 7)}-01`;
   const [from, setFrom] = useState(firstOfMonth);
   const [to, setTo] = useState(today);
@@ -1441,7 +1441,7 @@ function ReturnCustodyToRetainedModal({ custody, branches, onClose, onReturned }
 
 function OpeningBalanceForm({ accountId, onSaved, onCancel }: { accountId: string; onSaved: () => void; onCancel: () => void }) {
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(localToday());
   const [saving, setSaving] = useState(false);
 
   async function submit() {
