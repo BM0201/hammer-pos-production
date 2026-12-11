@@ -43,7 +43,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 
 const SECTION_META: Record<string, { title: string; subtitle: string }> = {
   branches: { title: "Sucursales", subtitle: "Estructura, estado y configuracion operativa." },
-  users: { title: "Usuarios", subtitle: "Roles, accesos y membresias por sucursal." },
+  users: { title: "RRHH", subtitle: "Tus trabajadores: asistencia, turnos, pagos y accesos." },
   // prompt-inventario-inicio-fix.md §1.3 — misma razón que "inventory" abajo: InventoryTopbar ya dice "Inventario".
   "catalog-inventory": { title: "", subtitle: "" },
   brain: { title: "Centro de Decisiones", subtitle: "Qué necesita tu atención hoy, en qué sucursal y dónde se resuelve." },
