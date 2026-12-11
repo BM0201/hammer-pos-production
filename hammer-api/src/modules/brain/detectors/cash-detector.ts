@@ -125,6 +125,8 @@ export async function detectCashDecisions(ctx: BrainDetectorContext): Promise<Br
   }
 
   for (const session of scopedCashSessions) {
+    // Abierta: expectedCashAmount es el de apertura y solo se recalcula al cerrar; compararlo con las ventas del día gritaba cada día.
+    if (session.status === "OPEN") continue;
     const snapshot = await prisma.$transaction((tx) => calculateExpectedCashForSessionTx(tx, session.id, session.openingAmount));
     const storedExpected = session.expectedCashAmount == null ? null : n(session.expectedCashAmount);
     const mismatch = storedExpected !== null && Math.abs(storedExpected - snapshot.expectedCash) >= 0.01;
