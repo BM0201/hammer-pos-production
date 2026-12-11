@@ -1020,6 +1020,10 @@ model Product {
   name                String
   /// Marca (MAYÚSCULAS). El nombre la lleva al final entre paréntesis: "BISAGRAS PAR 2X2 (STANLEY)" — ver catalog/brand-name.ts.
   brand               String?
+  /// Medida (MAYÚSCULAS): "2MM", "1/2". Va en el nombre antes de la marca: "ANCLAS NIVELACION 2MM (ZASC)". Cada medida es su propio producto, con su existencia — ver brand-name.ts.
+  size                String?
+  /// Las medidas de un mismo producto comparten este id (el del primero). Vender las muestra juntas.
+  sizeGroupId         String?
   description         String?
   categoryId          String
   unit                String
@@ -1105,6 +1109,7 @@ model Product {
   @@index([isActive, name])
   @@index([categoryId])
   @@index([brand])
+  @@index([sizeGroupId])
   // Búsqueda de catálogo/POS por texto libre (ILIKE '%term%') — sin GIN de
   // pg_trgm cada tecleo en el buscador es un seq scan de toda la tabla.
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)

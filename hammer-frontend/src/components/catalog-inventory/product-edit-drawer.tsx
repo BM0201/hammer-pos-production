@@ -9,13 +9,14 @@ import { UnitPicker } from "@/components/inventory/unit-picker";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { displayUnit, normalizePresentationUnit } from "@/lib/inventory/presentation-units";
 import type { Category, ProductRow } from "./catalog-inventory-admin";
-import { BrandInput, nameWithoutBrand } from "./brand-input";
+import { BrandInput, SizeInput, nameBase, previewName } from "./brand-input";
 
-type ProductEditDraft = { name: string; brand: string; categoryId: string; unit: string; applySuggestedSku: boolean };
+type ProductEditDraft = { name: string; brand: string; size: string; categoryId: string; unit: string; applySuggestedSku: boolean };
 
 /** Lo que el panel necesita del producto — la fila de la lista y el perfil (Product360) lo arman cada uno con lo que tienen. */
 export type EditableProduct = Pick<ProductRow, "id" | "sku" | "name" | "unit" | "stockConversion"> & {
   brand?: string | null;
+  size?: string | null;
   category?: { id?: string; name: string } | null;
   /** Tiene stock o historial: cambiar el SKU pide confirmación. */
   hasHistory: boolean;
@@ -38,7 +39,7 @@ export function ProductEditDrawer({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [draft, setDraft] = useState<ProductEditDraft>({ name: nameWithoutBrand(product.name, product.brand), brand: product.brand ?? "", categoryId: product.category?.id ?? "", unit: product.stockConversion?.saleUnit ?? product.unit, applySuggestedSku: false });
+  const [draft, setDraft] = useState<ProductEditDraft>({ name: nameBase(product.name, product.brand, product.size), brand: product.brand ?? "", size: product.size ?? "", categoryId: product.category?.id ?? "", unit: product.stockConversion?.saleUnit ?? product.unit, applySuggestedSku: false });
   const [skuPreview, setSkuPreview] = useState("");
   const [generatingSku, setGeneratingSku] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -52,7 +53,7 @@ export function ProductEditDrawer({
   }, [onClose, saving]);
 
   // Sugerencia de SKU al cambiar nombre o categoría.
-  const baseName = nameWithoutBrand(product.name, product.brand);
+  const baseName = nameBase(product.name, product.brand, product.size);
   useEffect(() => {
     const nameChanged = draft.name.trim() !== baseName;
     const catChanged = draft.categoryId !== (product.category?.id ?? "");
@@ -100,6 +101,7 @@ export function ProductEditDrawer({
     const body: Record<string, unknown> = {};
     if (draft.name.trim() !== baseName) body.name = draft.name.trim();
     if (draft.brand.trim() !== (product.brand ?? "")) body.brand = draft.brand.trim() || null;
+    if (draft.size.trim() !== (product.size ?? "")) body.size = draft.size.trim() || null;
     if (draft.categoryId && draft.categoryId !== product.category?.id) body.categoryId = draft.categoryId;
     // En una fusión, el servidor cambia también su "se vende por" (el factor no se toca).
     if (draft.unit.trim() && normalizePresentationUnit(draft.unit) !== normalizePresentationUnit(product.stockConversion?.saleUnit ?? product.unit)) body.unit = draft.unit.trim();
@@ -171,11 +173,17 @@ export function ProductEditDrawer({
               />
             </div>
 
-            <div>
-              <label htmlFor="edit-product-brand" className="mb-1 block text-xs font-semibold text-[var(--color-text-secondary)]">Marca</label>
-              <BrandInput id="edit-product-brand" value={draft.brand} onChange={(brand) => setDraft({ ...draft, brand })} />
-              <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                Se verá así: <strong>{draft.name.trim() || "…"}{draft.brand.trim() ? ` (${draft.brand.trim()})` : ""}</strong>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="edit-product-size" className="mb-1 block text-xs font-semibold text-[var(--color-text-secondary)]">Medida</label>
+                <SizeInput id="edit-product-size" value={draft.size} onChange={(size) => setDraft({ ...draft, size })} />
+              </div>
+              <div>
+                <label htmlFor="edit-product-brand" className="mb-1 block text-xs font-semibold text-[var(--color-text-secondary)]">Marca</label>
+                <BrandInput id="edit-product-brand" value={draft.brand} onChange={(brand) => setDraft({ ...draft, brand })} />
+              </div>
+              <p className="col-span-2 text-[11px] text-[var(--color-text-muted)]">
+                Se verá así: <strong>{previewName(draft.name, draft.size, draft.brand)}</strong>
               </p>
             </div>
 

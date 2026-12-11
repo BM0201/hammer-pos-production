@@ -34,6 +34,7 @@ import { isInboundMovement, movementLabel } from "@/components/catalog-inventory
 import { CostOnlyCorrectionModal } from "@/components/pricing/cost-only-correction-modal";
 import { ProductEditDrawer } from "@/components/catalog-inventory/product-edit-drawer";
 import { ProductBrandsTab } from "@/components/catalog-inventory/product-brands-tab";
+import { ProductSizesTab } from "@/components/catalog-inventory/product-sizes-tab";
 import type { Category, ProductRow } from "@/components/catalog-inventory/catalog-inventory-admin";
 
 // Fase 5 (prompt-flujo-velocidad.md): las 3 pestañas más pesadas de esta
@@ -71,6 +72,7 @@ export type ProductDetail = {
     sku: string;
     name: string;
     brand?: string | null;
+    size?: string | null;
     unit: string;
     isActive: boolean;
     standardSalePrice: string;
@@ -146,6 +148,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "stock", label: "Existencias" },
   { id: "movements", label: "Kardex" },
   { id: "barcodes", label: "Códigos" },
+  { id: "sizes", label: "Medidas" },
   { id: "brands", label: "Marcas" },
   { id: "activity", label: "Actividad" },
 ];
@@ -624,6 +627,7 @@ export function Product360({ productId }: { productId: string }) {
         />
       )}
 
+      {tab === "sizes" && <ProductSizesTab productId={product.id} />}
       {tab === "brands" && <ProductBrandsTab productId={product.id} />}
 
       {/* ═══ ACTIVIDAD: decisiones del Brain arriba, bitácora de cambios abajo ═══ */}

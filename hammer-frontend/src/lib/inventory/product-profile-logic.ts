@@ -4,9 +4,9 @@
  * para poder probarla sin DOM.
  */
 
-export type ProfileTab = "general" | "pricing" | "stock" | "movements" | "barcodes" | "brands" | "activity";
+export type ProfileTab = "general" | "pricing" | "stock" | "movements" | "barcodes" | "sizes" | "brands" | "activity";
 
-const PROFILE_TABS: readonly ProfileTab[] = ["general", "pricing", "stock", "movements", "barcodes", "brands", "activity"];
+const PROFILE_TABS: readonly ProfileTab[] = ["general", "pricing", "stock", "movements", "barcodes", "sizes", "brands", "activity"];
 
 /** Pestañas retiradas (9 → 6): sus links viejos caen en la pestaña que ahora las contiene. */
 const LEGACY_PROFILE_TABS: Record<string, ProfileTab> = {

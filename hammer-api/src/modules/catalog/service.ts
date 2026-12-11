@@ -18,7 +18,7 @@ import { refreshProductStateTx } from "@/modules/catalog-inventory/product-state
 import { canonicalizePresentationUnit } from "@/modules/catalog/presentation-units";
 import { attachNewProductAsPresentationTx, type PresentationOfInput } from "@/modules/catalog/fusion-wizard-service";
 import { getSaleKits, saleKitUnitsAvailable, SALE_KIT_RECIPE_TYPE } from "@/modules/sales/sale-kits";
-import { composeBrandName, normalizeBrand } from "@/modules/catalog/brand-name";
+import { composeProductName, normalizeBrand, normalizeSize } from "@/modules/catalog/brand-name";
 import { upsertBrandOption } from "@/modules/catalog/brand-options";
 
 /**
@@ -796,6 +796,7 @@ export async function createProduct(input: {
   barcode?: string | null;
   name: string;
   brand?: string | null;
+  size?: string | null;
   description?: string | null;
   categoryId: string;
   unit: string;
@@ -840,8 +841,9 @@ export async function createProduct(input: {
         data: {
           sku,
           barcode: input.barcode ?? null,
-          name: composeBrandName(input.name, input.brand),
+          name: composeProductName(input.name, { brand: input.brand, size: input.size }),
           brand: normalizeBrand(input.brand),
+          size: normalizeSize(input.size),
           description: input.description ?? null,
           categoryId: input.categoryId,
           // Como presentación, su unidad ES la de venta en la fusión.
@@ -978,6 +980,7 @@ export async function updateProduct(productId: string, input: {
   barcode?: string | null;
   name?: string;
   brand?: string | null;
+  size?: string | null;
   description?: string | null;
   categoryId?: string;
   unit?: string;
@@ -992,13 +995,14 @@ export async function updateProduct(productId: string, input: {
 }) {
   const previous = await prisma.product.findUnique({
     where: { id: productId },
-    select: { id: true, sku: true, name: true, brand: true, categoryId: true, category: { select: { name: true } }, standardSalePrice: true, globalCost: true },
+    select: { id: true, sku: true, name: true, brand: true, size: true, categoryId: true, category: { select: { name: true } }, standardSalePrice: true, globalCost: true },
   });
   if (!previous) throw new Error("NOT_FOUND");
-  // Marca: el nombre se recompone con " (MARCA)" al final (brand-name.ts).
-  const brandTouched = input.brand !== undefined || input.name !== undefined;
+  // Marca y medida: el nombre se recompone "BASE MEDIDA (MARCA)" (brand-name.ts).
+  const brandTouched = input.brand !== undefined || input.size !== undefined || input.name !== undefined;
+  const nextSize = input.size !== undefined ? normalizeSize(input.size) : previous.size;
   const nextBrand = input.brand !== undefined ? normalizeBrand(input.brand) : previous.brand;
-  const nextName = brandTouched ? composeBrandName(input.name ?? previous.name, nextBrand, previous.brand) : undefined;
+  const nextName = brandTouched ? composeProductName(input.name ?? previous.name, { brand: nextBrand, size: nextSize }, previous) : undefined;
   // prompt-wac-desactivar.md/docs/WAC-DESACTIVADO.md — leído una vez,
   // usado más abajo tanto para el costo efectivo del canónico (desvío de
   // precio) como para el guard "costo de paquete como costo unitario"
@@ -1245,6 +1249,7 @@ export async function updateProduct(productId: string, input: {
         sku: nextSku,
         name: nextName,
         brand: input.brand !== undefined ? nextBrand : undefined,
+        size: input.size !== undefined ? nextSize : undefined,
         description: input.description,
         categoryId: input.categoryId,
         unit: nextUnit,

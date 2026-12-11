@@ -43,3 +43,20 @@ export function BrandInput({ id, value, onChange }: { id: string; value: string;
     </>
   );
 }
+
+/** Quita " MEDIDA" del final (después de quitar la marca) — el servidor arma "BASE MEDIDA (MARCA)" al guardar. */
+export function nameBase(name: string, brand?: string | null, size?: string | null): string {
+  const n = nameWithoutBrand(name, brand);
+  const s = (size ?? "").trim().toUpperCase();
+  return s && n.toUpperCase().endsWith(` ${s}`) ? n.slice(0, -(s.length + 1)).trim() : n;
+}
+
+/** Cómo se verá el nombre guardado. */
+export function previewName(base: string, size: string, brand: string): string {
+  return `${base.trim() || "…"}${size.trim() ? ` ${size.trim().toUpperCase()}` : ""}${brand.trim() ? ` (${brand.trim().toUpperCase()})` : ""}`;
+}
+
+/** Campo Medida: "2MM", "1/2", "4X4". Cada medida es su propio producto con su existencia. */
+export function SizeInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  return <input id={id} className="hm-input h-10 w-full uppercase" value={value} placeholder="2MM, 1/2, 4X4…" aria-label="Medida" onChange={(e) => onChange(e.target.value.toUpperCase())} />;
+}

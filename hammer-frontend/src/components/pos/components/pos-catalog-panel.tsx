@@ -97,16 +97,75 @@ export function PosCatalogPanel({
     }
   }
 
+  function stockOf(product: ProductRow): number {
+    return product.availableSaleStock ?? product.sharedStock?.saleQuantity ?? product.availableStock ?? stockByProductId[product.id] ?? 0;
+  }
+
+  /** Medidas de un mismo producto (sizeGroupId) en UNA tarjeta: un chip por medida con su existencia; tocar el chip agrega esa medida. */
+  function renderSizeGroupCard(sizes: ProductRow[], firstIndex: number, familyForHighlight?: string) {
+    const selected = sizes.some((_, i) => firstIndex + i === activeProductIndex);
+    const first = sizes[0];
+    const noBrand = first.name.replace(/\s*\([^)]*\)\s*$/, "");
+    const baseName = first.size && noBrand.toUpperCase().endsWith(` ${first.size}`) ? noBrand.slice(0, -(first.size.length + 1)) : noBrand;
+    return (
+      <div
+        key={`size-group-${first.sizeGroupId}`}
+        className={[
+          "flex min-h-[92px] flex-col gap-1.5 rounded-[14px] border p-3 text-left",
+          selected ? "border-[var(--color-pay)] bg-[color-mix(in_srgb,var(--color-pay)_8%,transparent)]" : "border-[var(--color-border)] bg-[var(--color-surface)]",
+        ].join(" ")}
+        data-testid={`pos-size-group-${first.sizeGroupId}`}
+      >
+        <div className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--color-text)]">
+          <ProductNameHighlight name={baseName} family={familyForHighlight} />
+          <span className="ml-1 text-[11px] text-[var(--color-text-soft)]">¿Qué medida?</span>
+        </div>
+        <div className="mt-auto flex flex-wrap gap-1.5">
+          {sizes.map((p, i) => {
+            const stock = stockOf(p);
+            const noPrice = (p.effectivePrice ?? null) === null;
+            const off = stock <= 0 || noPrice;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                disabled={isBusy || off}
+                onClick={() => { setActiveProductIndex(firstIndex + i); onAddProduct(p); }}
+                className={[
+                  "flex min-h-11 flex-col items-center justify-center rounded-lg border px-2.5 py-1 text-[12px] font-semibold tabular-nums",
+                  off ? "border-[var(--color-border)] text-[var(--color-text-soft)] opacity-60" : "border-[var(--color-pay)] text-[var(--color-pay)] active:scale-95",
+                ].join(" ")}
+                data-testid={`pos-product-${p.id}`}
+              >
+                <span>{p.size ?? "—"}</span>
+                <span className="text-[10px] font-normal">{noPrice ? "Sin precio" : stock <= 0 ? "Sin stock" : `C$ ${Number(p.effectivePrice).toFixed(2)} · ${stock % 1 === 0 ? stock : stock.toFixed(2)}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  /** Tarjetas de un grupo de resultados; las medidas de un mismo producto se juntan en una sola. */
+  function renderCards(items: ProductRow[], startIndex: number, familyForHighlight?: string) {
+    const seen = new Set<string>();
+    return items.flatMap((product, i) => {
+      const g = product.sizeGroupId;
+      if (!g) return [renderProductCard(product, startIndex + i, familyForHighlight)];
+      if (seen.has(g)) return [];
+      seen.add(g);
+      const sizes = items.filter((p) => p.sizeGroupId === g);
+      if (sizes.length === 1) return [renderProductCard(product, startIndex + i, familyForHighlight)];
+      return [renderSizeGroupCard(sizes, startIndex + i, familyForHighlight)];
+    });
+  }
+
   function renderProductCard(product: ProductRow, index: number, familyForHighlight?: string) {
     const selected = index === activeProductIndex;
     const displayPrice = product.effectivePrice ?? null;
     const hasNoPrice = displayPrice === null;
-    const availableStock =
-      product.availableSaleStock ??
-      product.sharedStock?.saleQuantity ??
-      product.availableStock ??
-      stockByProductId[product.id] ??
-      0;
+    const availableStock = stockOf(product);
     const hasNoStock = availableStock <= 0;
     const isLowStock = !hasNoStock && availableStock < 5;
     // El clic NO se deshabilita acá: el rechazo real sigue siendo del
@@ -245,7 +304,7 @@ export function PosCatalogPanel({
                       className="grid gap-2.5"
                       style={{ gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))" }}
                     >
-                      {group.items.map((product, i) => renderProductCard(product, startIndex + i, group.family))}
+                      {renderCards(group.items, startIndex, group.family)}
                     </div>
                   </div>
                 );
@@ -257,7 +316,7 @@ export function PosCatalogPanel({
             className="grid gap-2.5"
             style={{ gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))" }}
           >
-            {products.map((product, index) => renderProductCard(product, index))}
+            {renderCards(products, 0)}
           </div>
         )}
       </div>

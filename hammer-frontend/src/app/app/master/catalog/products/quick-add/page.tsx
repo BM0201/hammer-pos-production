@@ -20,7 +20,7 @@ import { getActiveBranchId } from "@/lib/client/active-branch";
 import { printProductLabels } from "@/lib/client/print-product-labels";
 import { money, qty } from "@/lib/format";
 import { UnitPicker } from "@/components/inventory/unit-picker";
-import { BrandInput } from "@/components/catalog-inventory/brand-input";
+import { BrandInput, SizeInput } from "@/components/catalog-inventory/brand-input";
 import {
   decideScanStep,
   shouldIgnoreRepeatedCode,
@@ -64,6 +64,7 @@ type SessionRow = {
 type FormState = {
   name: string;
   brand: string;
+  size: string;
   sku: string;
   showSkuField: boolean;
   categoryId: string;
@@ -76,6 +77,7 @@ function defaultForm(remembered: RememberedProductDefaults | null): FormState {
   return {
     name: "",
     brand: "",
+    size: "",
     sku: "",
     showSkuField: false,
     categoryId: remembered?.categoryId ?? "",
@@ -284,6 +286,7 @@ function QuickAddProductContent() {
           body: JSON.stringify({
             name: form.name.trim(),
             brand: form.brand.trim() || undefined,
+            size: form.size.trim() || undefined,
             sku: form.sku.trim() || undefined,
             barcode: !noCodeMode && step.code ? step.code : undefined,
             categoryId: form.categoryId,
@@ -580,6 +583,10 @@ function QuickAddProductContent() {
               onChange={(e) => handleNameChange(e.target.value)}
               placeholder="Ej: Bisagras par 2x2 (sin la marca)"
             />
+            <div>
+              <label htmlFor="quick-add-size" className="mb-1 block text-xs font-bold" style={{ color: "var(--color-text-secondary)" }}>Medida</label>
+              <SizeInput id="quick-add-size" value={form.size} onChange={(size) => setForm((prev) => ({ ...prev, size }))} />
+            </div>
             <div>
               <label htmlFor="quick-add-brand" className="mb-1 block text-xs font-bold" style={{ color: "var(--color-text-secondary)" }}>Marca</label>
               <BrandInput id="quick-add-brand" value={form.brand} onChange={(brand) => setForm((prev) => ({ ...prev, brand }))} />

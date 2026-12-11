@@ -12,6 +12,9 @@ export type ProductRow = {
   barcodes?: string[];
   name: string;
   categoryName?: string | null;
+  /** Medida ("2MM") y grupo de medidas: las de un mismo producto comparten sizeGroupId y Vender las muestra en una sola tarjeta. */
+  size?: string | null;
+  sizeGroupId?: string | null;
   standardSalePrice: string;
   branchPrice?: string | null;
   effectivePrice?: string | null;
