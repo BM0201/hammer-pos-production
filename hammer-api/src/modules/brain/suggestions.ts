@@ -39,7 +39,7 @@ const PRICE_APPLY_TYPES = new Set(["REVIEW_PRICE_BELOW_COST", "REVIEW_PRICE_MARG
 const PRICE_KEEP_TYPES = new Set(["REVIEW_PRICE_MARGIN_POLICY", "COST_CHANGED_PRICE_STALE"]);
 const ACTIVE_STATUSES = new Set(["OPEN", "APPROVED", "MANUAL_REVIEW", "FAILED"]);
 /** inventory/wac.ts: C$2 o menos es un relleno, no un precio real. */
-const PLACEHOLDER_PRICE_MAX = 2;
+export const PLACEHOLDER_PRICE_MAX = 2;
 
 export const HELP_BY_TYPE: Record<string, string> = {
   REVIEW_PRODUCT_NO_COST: "Sin costo no se puede saber si se gana o se pierde. Cargá el costo de compra (general o de esta sucursal) en Precios; al siguiente escaneo se calcula el margen.",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isPriceStaleAgainstCost, isReviewStillValid, evaluateBranchCostAgainstReference, escalateForTopMover, unitLossForMarginDecision } from "@/modules/brain/detectors/pricing-detector";
+import { isPriceStaleAgainstCost, isReviewStillValid, evaluateBranchCostAgainstReference, escalateForTopMover, marginDecisionSeverity, unitLossForMarginDecision } from "@/modules/brain/detectors/pricing-detector";
 
 /**
  * Fase 1.2 (prompt-motor-precios-lote-herencia-gobierno.md) — la señal
@@ -272,4 +272,11 @@ test("precio ya en o sobre el mínimo de política no debería llamarse con este
   // motivo se llamara igual, Math.max(0, ...) no produce un impacto negativo.
   const unitLoss = unitLossForMarginDecision({ isBelowCost: false, price: 130, cost: 100, minMarginPercent: 20 });
   assert.equal(unitLoss, 0);
+});
+
+test("LA QUE IMPORTA — marginDecisionSeverity: margen bajo la política nunca pasa de HIGH ni siendo clase A; bajo costo sí es CRITICAL", () => {
+  assert.equal(marginDecisionSeverity(false, "HIGH", true, 0.82).severity, "HIGH", "cemento al 4%, clase A: alto, no emergencia");
+  assert.equal(marginDecisionSeverity(false, "MEDIUM", true, 0.82).severity, "HIGH", "clase A sigue subiendo un escalón");
+  assert.equal(marginDecisionSeverity(false, "MEDIUM", false, 0.82).severity, "MEDIUM");
+  assert.equal(marginDecisionSeverity(true, "MEDIUM", false, 0.82).severity, "CRITICAL", "vender bajo el costo siempre es CRITICAL");
 });

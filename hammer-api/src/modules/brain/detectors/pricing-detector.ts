@@ -10,6 +10,7 @@ import { resolvePolicyForProductBatch } from "@/modules/pricing/category-policy-
 import { buildCommercialIntelligenceBatch } from "@/modules/pricing/commercial-intelligence";
 import { calculatePricingSuggestion } from "@/modules/pricing/calculator";
 import { computeCostSuspicionsBatch } from "@/modules/pricing/cost-correction-service";
+import { PLACEHOLDER_PRICE_MAX } from "@/modules/brain/suggestions";
 
 function n(value: Prisma.Decimal | number | null | undefined) {
   return Number(value ?? 0);
@@ -120,6 +121,16 @@ export function escalateForTopMover(severity: BrainDecisionSeverity, isTopMover:
   const idx = SEVERITY_ORDER.indexOf(severity);
   const nextSeverity = idx >= 0 && idx < SEVERITY_ORDER.length - 1 ? SEVERITY_ORDER[idx + 1] : severity;
   return { severity: nextSeverity, confidenceScore: Math.min(0.98, baseConfidence + 0.12) };
+}
+
+/**
+ * Vender debajo del costo es la única emergencia de precios. Un margen por
+ * debajo de la política (cemento al 4%) sigue dejando plata: tope en HIGH
+ * aunque sea clase A, para que CRÍTICA signifique "pierdo dinero".
+ */
+export function marginDecisionSeverity(isBelowCost: boolean, base: BrainDecisionSeverity, isTopMover: boolean, baseConfidence: number): { severity: BrainDecisionSeverity; confidenceScore: number } {
+  const escalated = escalateForTopMover(isBelowCost ? "CRITICAL" : base, isTopMover, baseConfidence);
+  return !isBelowCost && escalated.severity === "CRITICAL" ? { ...escalated, severity: "HIGH" } : escalated;
 }
 
 export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise<BrainDecisionDraft[]> {
@@ -278,6 +289,8 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
       continue;
     }
     if (cost <= 0 || price <= 0) continue;
+    // Precio Y costo de relleno (C$1 al crear el producto): es "sin cargar", no "bajo costo".
+    if (price <= PLACEHOLDER_PRICE_MAX && cost <= PLACEHOLDER_PRICE_MAX) continue;
 
     const margin = marginPct(price, cost);
     const minMargin = policy.categoryPolicy.minMarginPercent;
@@ -293,7 +306,7 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
         if (review && isReviewStillValid({ ...review, effectivePrice: price, effectiveCost: cost, reviewCostTolerancePercent: tolerance })) continue;
       }
       const marginSeverity = severityForMargin(margin, minMargin);
-      const { severity, confidenceScore } = escalateForTopMover(isBelowCost ? "CRITICAL" : marginSeverity, isTopMover, 0.82);
+      const { severity, confidenceScore } = marginDecisionSeverity(isBelowCost, marginSeverity, isTopMover, 0.82);
       const suggestion = calculatePricingSuggestion({
         mode: "ADVANCED",
         baseCost: cost,
@@ -517,7 +530,7 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
       // prompt-precios-vigilancia-movimiento.md — "sobre todo lo que más
       // se mueve": mismo escalón de severidad/confianza que el resto del
       // detector para un producto clase A.
-      const { severity: branchCostSeverity, confidenceScore: branchCostConfidence } = escalateForTopMover(cost > price ? "CRITICAL" : "HIGH", commercial?.abcClass === "A", 0.9);
+      const { severity: branchCostSeverity, confidenceScore: branchCostConfidence } = marginDecisionSeverity(cost > price, "HIGH", commercial?.abcClass === "A", 0.9);
       decisions.push({
         category: "PRICING",
         severity: branchCostSeverity,
