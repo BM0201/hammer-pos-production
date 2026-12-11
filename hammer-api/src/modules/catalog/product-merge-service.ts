@@ -408,6 +408,9 @@ export async function mergeProductsTx(
   // ── Códigos de barra — todos los de B pasan a A; si A no tenía ninguno,
   // el más viejo de los recién movidos se vuelve su principal. ──
   const mergedBarcodes = await tx.productBarcode.findMany({ where: { productId: mergedProductId }, orderBy: { createdAt: "asc" } });
+  // Product.barcode (columna vieja, única) de B se suelta primero: si no, al
+  // pasarle ese mismo código a A chocaba el unique y la fusión reventaba.
+  await tx.product.update({ where: { id: mergedProductId }, data: { barcode: null } });
   if (mergedBarcodes.length > 0) {
     await tx.productBarcode.updateMany({ where: { productId: mergedProductId }, data: { productId: survivingProductId, isPrimary: false } });
     const survivorHasPrimary = await tx.productBarcode.findFirst({ where: { productId: survivingProductId, isPrimary: true } });

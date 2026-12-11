@@ -99,7 +99,7 @@ const GENERIC_RELATION_DELEGATES = [
 
 function buildFakeDb(opts: {
   survivor: { id: string; sku: string; name: string; unit: string; isActive?: boolean; mergedIntoProductId?: string | null };
-  merged: { id: string; sku: string; name: string; unit: string; isActive?: boolean; mergedIntoProductId?: string | null };
+  merged: { id: string; sku: string; name: string; unit: string; isActive?: boolean; mergedIntoProductId?: string | null; barcode?: string | null };
   balances?: Array<{ branchId: string; productId: string; quantityOnHand: number; weightedAverageCost: number }>;
   stockGroupMembers?: Array<{ productId: string; isActive: boolean; stockGroup: { isActive: boolean } }>;
   purchaseOrderLines?: Array<{ productId: string; purchaseOrder: { status: string } }>;
@@ -110,7 +110,7 @@ function buildFakeDb(opts: {
 }) {
   const products = [
     { ...opts.survivor, isActive: opts.survivor.isActive ?? true, mergedIntoProductId: opts.survivor.mergedIntoProductId ?? null, barcode: null },
-    { ...opts.merged, isActive: opts.merged.isActive ?? true, mergedIntoProductId: opts.merged.mergedIntoProductId ?? null, barcode: null },
+    { ...opts.merged, isActive: opts.merged.isActive ?? true, mergedIntoProductId: opts.merged.mergedIntoProductId ?? null, barcode: opts.merged.barcode ?? null },
   ];
   const balances = (opts.balances ?? []).map((b) => ({
     id: `bal-${b.branchId}-${b.productId}`,
@@ -401,7 +401,7 @@ test("mergeProductsTx — LA QUE IMPORTA: transferencia de stock + WAC recompues
 test("mergeProductsTx — códigos de barra de B pasan a A; si A no tenía ninguno, el más viejo de B se vuelve principal", async () => {
   const { db, getBarcodes, getProducts } = buildFakeDb({
     survivor: SURVIVOR,
-    merged: MERGED,
+    merged: { ...MERGED, barcode: "1000000000000" },
     barcodes: [
       { id: "bc1", productId: MERGED.id, code: "1000000000000", isPrimary: true, createdAt: new Date(0) },
       { id: "bc2", productId: MERGED.id, code: "2000000000000", isPrimary: false, createdAt: new Date(1) },
@@ -415,6 +415,7 @@ test("mergeProductsTx — códigos de barra de B pasan a A; si A no tenía ningu
   assert.equal(barcodes.find((b) => b.id === "bc1")?.isPrimary, true, "el más viejo de B se vuelve principal de A");
   assert.equal(barcodes.find((b) => b.id === "bc2")?.isPrimary, false);
   assert.equal(getProducts().find((p) => p.id === SURVIVOR.id)?.barcode, "1000000000000");
+  assert.equal(getProducts().find((p) => p.id === MERGED.id)?.barcode, null, "B suelta su código (columna única) antes de que A lo tome");
 });
 
 test("mergeProductsTx — MOVE genérico: reorderAlerts de B pasan a A sin condición", async () => {
