@@ -1105,7 +1105,7 @@ aside[class*="bg-[var(--color-sidebar)]"] {
   50% { top: calc(100% - 2px); }
 }
 
-.animate-fade-in-up  { animation: fadeInUp 0.28s var(--ease-smooth) both; }
+.animate-fade-in-up  { animation: fadeInUp 0.28s var(--ease-smooth) backwards; } /* backwards, no both: el transform final convertiría a <main> en contenedor de los modales fixed */
 .animate-fade-in     { animation: fadeIn 0.3s ease both; }
 .animate-slide-in    { animation: slideInLeft 0.35s var(--ease-smooth) both; }
 .animate-scale-in    { animation: scaleIn 0.25s var(--ease-smooth) both; }
