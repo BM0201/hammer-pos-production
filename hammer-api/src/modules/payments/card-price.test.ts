@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PaymentMethod } from "@prisma/client";
-import { applyCardPrice } from "@/modules/payments/card-price";
+import { PaymentMethod, Prisma } from "@prisma/client";
+import { applyCardPrice, applyCardPriceTx, isWholeSaleByCard } from "@/modules/payments/card-price";
 
 test("cemento C$440 con tarjeta: se cobran C$466.40 (sin el 6% de descuento de contado)", () => {
   const { tenders, extra } = applyCardPrice([{ method: PaymentMethod.CARD, amount: 440, referenceNumber: "123" }]);
@@ -25,4 +25,35 @@ test("sin tarjeta no cambia nada", () => {
   const { tenders, extra } = applyCardPrice(input);
   assert.equal(tenders[0], input[0]);
   assert.equal(extra.toNumber(), 0);
+});
+
+test("toda la venta con tarjeta: cada producto sube 6% y el total es la suma, nada aparte", async () => {
+  const lines = [
+    { id: "l1", quantity: new Prisma.Decimal(1), unitPrice: new Prisma.Decimal(440), discountAmount: new Prisma.Decimal(0), lineSubtotal: new Prisma.Decimal(440) },
+    { id: "l2", quantity: new Prisma.Decimal(3), unitPrice: new Prisma.Decimal("12.75"), discountAmount: new Prisma.Decimal(0), lineSubtotal: new Prisma.Decimal("38.25") },
+  ];
+  const updates: Array<{ id: string; unitPrice: string }> = [];
+  const tx = {
+    saleOrder: {
+      findUniqueOrThrow: async () => ({ transportAmount: new Prisma.Decimal(50), cuttingAmount: new Prisma.Decimal(15), lines }),
+      update: async () => ({}),
+    },
+    saleOrderLine: { update: async ({ where, data }: { where: { id: string }; data: { unitPrice: Prisma.Decimal } }) => { updates.push({ id: where.id, unitPrice: data.unitPrice.toFixed(2) }); return {}; } },
+  } as unknown as Prisma.TransactionClient;
+  const result = await applyCardPriceTx(tx, { saleOrderId: "so", tenders: [{ method: PaymentMethod.CARD, amount: 543.25 }], grandTotal: new Prisma.Decimal("543.25") });
+  assert.deepEqual(updates, [{ id: "l1", unitPrice: "466.40" }, { id: "l2", unitPrice: "13.52" }]);
+  // 466.40 + 3 × 13.52 + transporte 50 + corte 15 (estos dos no suben)
+  assert.equal(result.grandTotal.toFixed(2), "571.96");
+  assert.equal(result.tenders[0].amount, 571.96);
+  assert.equal(result.extra.toNumber(), 0);
+});
+
+test("mezclado o con retención no toca los productos: el extra de tarjeta va aparte", async () => {
+  const tx = { saleOrder: { findUniqueOrThrow: async () => { throw new Error("no debe leer la orden"); } } } as unknown as Prisma.TransactionClient;
+  const mixed = await applyCardPriceTx(tx, { saleOrderId: "so", tenders: [{ method: PaymentMethod.CASH, amount: 100 }, { method: PaymentMethod.CARD, amount: 340 }], grandTotal: new Prisma.Decimal(440) });
+  assert.equal(mixed.extra.toNumber(), 20.4);
+  assert.equal(mixed.grandTotal.toNumber(), 440);
+  const withRetention = await applyCardPriceTx(tx, { saleOrderId: "so", tenders: [{ method: PaymentMethod.CARD, amount: 440 }], retentionPercent: 2, grandTotal: new Prisma.Decimal(440) });
+  assert.equal(withRetention.extra.toNumber(), 26.4);
+  assert.equal(isWholeSaleByCard([{ method: PaymentMethod.CARD }]), true);
 });

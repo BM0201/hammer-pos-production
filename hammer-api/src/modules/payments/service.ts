@@ -18,7 +18,7 @@ import { refreshOperationalDaySummaryTx } from "@/modules/operations/service";
 import { syncCashSessionSnapshotTx, userCanOperateCashSessionTx } from "@/modules/cash-session/service";
 import { bumpBankAccountUsageTx, getLatestUsdToNioRate, recordSaleTenderEntriesTx } from "@/modules/treasury/service";
 import { resolveUsdTenders } from "@/modules/payments/usd-tender";
-import { applyCardPrice } from "@/modules/payments/card-price";
+import { applyCardPriceTx } from "@/modules/payments/card-price";
 import { prepareRetentionTx } from "@/modules/payments/retention";
 
 type PaymentTenderInput = {
@@ -355,8 +355,8 @@ export async function postSaleOrderPayment(input: {
       }
 
       // Con tarjeta el cliente pierde el 6% de descuento de contado: la línea de tarjeta y la orden suben por esa diferencia.
-      const cardPrice = applyCardPrice(tenderSummary.tenders);
-      let chargedAmount = requestedAmount.add(cardPrice.extra);
+      const cardPrice = await applyCardPriceTx(tx, { saleOrderId: order.id, tenders: tenderSummary.tenders, retentionPercent: input.retentionPercent, grandTotal: requestedAmount });
+      let chargedAmount = cardPrice.grandTotal.add(cardPrice.extra);
       let chargedTenders = cardPrice.tenders;
       // Al crédito: el cliente paga además su recargo % (perfil de crédito).
       let creditSurcharge = new Prisma.Decimal(0);
@@ -531,7 +531,7 @@ export async function postSaleOrderPayment(input: {
 
       const updatedOrder = await tx.saleOrder.update({
         where: { id: order.id },
-        data: { status: nextStatus, ...(cardPrice.extra.gt(0) || creditSurcharge.gt(0) ? { cardPriceAmount: cardPrice.extra, creditSurchargeAmount: creditSurcharge, grandTotal: chargedAmount } : {}) },
+        data: { status: nextStatus, ...(!chargedAmount.eq(requestedAmount) ? { cardPriceAmount: cardPrice.extra, creditSurchargeAmount: creditSurcharge, grandTotal: chargedAmount } : {}) },
       });
 
       await tx.auditLog.create({

@@ -133,6 +133,15 @@ export function retentionCharge(lines: readonly RetentionLine[], transportAmount
   return { invoice: invoice / 100, retention: retention / 100, toPay: (invoice - retention) / 100 };
 }
 
+/**
+ * Toda la venta con tarjeta (una sola forma, sin retención): cada producto sube
+ * el 6% y el total es la suma; transporte y corte (`extras`) no suben. Misma
+ * cuenta que el servidor (card-price.ts applyCardPriceTx).
+ */
+export function cardInvoice(lines: readonly RetentionLine[], extras: number) {
+  return withRaisedPrices(lines, CARD_PRICE_RATE * 100).reduce((sum, l) => sum + toCents(l.lineSubtotal ?? 0), toCents(extras)) / 100;
+}
+
 const RETENTION_CHOICES = [2, 3] as const;
 
 /** Varias formas: la línea de efectivo (C$) cubre lo que dejan las demás; "0" si ya no queda nada. */
@@ -345,11 +354,16 @@ export function PaymentComposer({
   const exactMatch = Math.abs(missing) < 0.005;
   const allLinesValid = validations.every((v) => v.valid);
   const canConfirm = !isSubmitting && lines.length > 0 && exactMatch && allLinesValid;
-  const cardExtra = round2(lines.reduce((sum, l, i) => sum + (l.method === "CARD" ? cardCharge(validations[i].amount) - validations[i].amount : 0), 0));
+  // Una sola forma y es tarjeta: el servidor sube cada producto 6% (sin fila aparte); si no, el extra va aparte por línea.
+  const singleCard = effectiveLines.length === 1 && effectiveLines[0].method === "CARD" && !retentionInfo;
+  const cardCharged = singleCard && retentionLines?.length ? cardInvoice(retentionLines, transportAmount) : cardCharge(payTotal);
+  const cardExtra = singleCard ? round2(cardCharged - payTotal) : round2(lines.reduce((sum, l, i) => sum + (l.method === "CARD" ? cardCharge(validations[i].amount) - validations[i].amount : 0), 0));
   const chargeTotal = round2(covered + cardExtra);
   const headerTotal = round2(payTotal + cardExtra);
   const headerNote = retentionInfo
     ? `Factura ${money(retentionInfo.invoice)} − retención ${retention}% ${money(retentionInfo.retention)}${cardExtra > 0 ? ` + ${money(cardExtra)} con tarjeta` : ""}`
+    : singleCard && cardExtra > 0
+      ? "Con tarjeta cada producto va +6% (sin descuento de contado)"
     : cardExtra > 0
       ? `Contado ${money(total)} + ${money(cardExtra)} con tarjeta`
       : null;
@@ -476,7 +490,7 @@ export function PaymentComposer({
       ? "Anota cuántos dólares entrega"
       : single.method === "USD" && usdRate && splitUsdPlusCordobas(payTotal, usdToNio(Number(single.usdRaw), usdRate), Number(single.nioRaw) || 0).cordobas > 0
       ? `Cobrar ${money(payTotal)} en dólares y córdobas`
-      : `Cobrar ${money(single.method === "CARD" ? cardCharge(payTotal) : payTotal)} ${METHOD_META[single.method].action}`;
+      : `Cobrar ${money(single.method === "CARD" ? cardCharged : payTotal)} ${METHOD_META[single.method].action}`;
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
@@ -616,6 +630,7 @@ export function PaymentComposer({
                   key={line.id}
                   line={line}
                   validation={validations[i]}
+                  cardCharged={singleCard ? cardCharged : undefined}
                   removable={lines.length > 1}
                   bankAccounts={bankAccounts}
                   usdRate={usdRate}
@@ -659,6 +674,8 @@ export function PaymentComposer({
             line={single}
             validation={validations[0]}
             total={payTotal}
+            cardCharged={cardCharged}
+            perLineCard={singleCard}
             bankAccounts={bankAccounts}
             usdRate={usdRate}
             onChange={(patch) => updateLine(single.id, patch)}
@@ -712,11 +729,14 @@ export function PaymentComposer({
 
 /** El cuerpo de un cobro de una sola forma: solo la pregunta de ese método. */
 function MethodBody({
-  line, validation, total, bankAccounts, usdRate, onChange, onTouch, onOpenAccountPicker,
+  line, validation, total, cardCharged, perLineCard, bankAccounts, usdRate, onChange, onTouch, onOpenAccountPicker,
 }: {
   line: DraftLine;
   validation: LineValidation;
   total: number;
+  /** Lo que pasa por el datáfono; perLineCard: el 6% ya va en cada producto. */
+  cardCharged: number;
+  perLineCard: boolean;
   bankAccounts: BankAccountOption[];
   usdRate: number | null;
   onChange: (patch: Partial<DraftLine>) => void;
@@ -800,9 +820,9 @@ function MethodBody({
     <div className="space-y-3">
       <div className="rounded-xl bg-[var(--color-surface-muted)] px-4 py-3 text-center">
         <p className="text-xs text-[var(--color-text-muted)]">{line.method === "CARD" ? "Pasa por el datáfono" : `Se cobra ${METHOD_META[line.method].action}`}</p>
-        <p className="text-2xl font-bold tabular-nums text-[var(--color-text)]" data-testid="payment-composer-charge">{money(line.method === "CARD" ? cardCharge(total) : total)}</p>
+        <p className="text-2xl font-bold tabular-nums text-[var(--color-text)]" data-testid="payment-composer-charge">{money(line.method === "CARD" ? cardCharged : total)}</p>
         {line.method === "CARD" ? (
-          <p className="text-xs text-[var(--color-text-muted)]">{money(total)} + 6%: con tarjeta no aplica el descuento de contado</p>
+          <p className="text-xs text-[var(--color-text-muted)]">{perLineCard ? "Cada producto +6%" : `${money(total)} + 6%`}: con tarjeta no aplica el descuento de contado</p>
         ) : null}
       </div>
       <ReferenceFields line={line} validation={validation} bankAccounts={bankAccounts} onChange={onChange} onTouch={onTouch} onOpenAccountPicker={onOpenAccountPicker} />
@@ -914,12 +934,12 @@ function ReceivedPad({
 }
 
 /** Texto bajo una línea de tarjeta: cuánto pasar por el datáfono (en dos formas) y que se liquida menos comisión. */
-function CardSettlementNote({ amount, showCharge }: { amount: number; showCharge: boolean }) {
+function CardSettlementNote({ amount, charge, showCharge }: { amount: number; charge: number; showCharge: boolean }) {
   return (
     <div className="mt-2 space-y-1">
       {showCharge && amount > 0 ? (
         <p className="rounded-lg bg-[var(--color-surface-muted)] px-2.5 py-2 text-xs text-[var(--color-text-secondary)]" data-testid="payment-composer-card-charge">
-          Pasa por el datáfono <b className="tabular-nums text-[var(--color-text)]">{money(cardCharge(amount))}</b> ({money(amount)} + 6%, sin descuento de contado)
+          Pasa por el datáfono <b className="tabular-nums text-[var(--color-text)]">{money(charge)}</b> ({money(amount)} + 6%, sin descuento de contado)
         </p>
       ) : null}
       <p className="flex items-center gap-1.5 rounded-lg bg-[var(--color-warning-50)] px-2.5 py-2 text-[0.6875rem] text-[var(--color-warning-700)]">
@@ -932,9 +952,11 @@ function CardSettlementNote({ amount, showCharge }: { amount: number; showCharge
 
 /** Cuenta de destino (transferencia) + número de referencia (tarjeta y transferencia). */
 function ReferenceFields({
-  line, validation, bankAccounts, onChange, onTouch, onOpenAccountPicker, showCardCharge = false,
+  line, validation, bankAccounts, onChange, onTouch, onOpenAccountPicker, showCardCharge = false, cardCharged,
 }: {
   showCardCharge?: boolean;
+  /** Si viene, es lo que pasa por el datáfono (el 6% ya va en cada producto). */
+  cardCharged?: number;
   line: DraftLine;
   validation: LineValidation;
   bankAccounts: BankAccountOption[];
@@ -990,17 +1012,18 @@ function ReferenceFields({
           <p className="mt-1 text-xs text-[var(--color-danger-600)]">Requerido para {line.method === "CARD" ? "tarjeta" : "transferencia"}.</p>
         ) : null}
       </div>
-      {line.method === "CARD" ? <CardSettlementNote amount={validation.amount} showCharge={showCardCharge} /> : null}
+      {line.method === "CARD" ? <CardSettlementNote amount={validation.amount} charge={cardCharged ?? cardCharge(validation.amount)} showCharge={showCardCharge} /> : null}
     </div>
   );
 }
 
 /** Una forma de pago dentro de "Paga con varias formas": método, cuánto cubre y su dato propio. */
 function LineItem({
-  line, validation, removable, bankAccounts, usdRate, onChange, onTouch, onRemove, onOpenAccountPicker,
+  line, validation, cardCharged, removable, bankAccounts, usdRate, onChange, onTouch, onRemove, onOpenAccountPicker,
 }: {
   line: DraftLine;
   validation: LineValidation;
+  cardCharged?: number;
   removable: boolean;
   bankAccounts: BankAccountOption[];
   usdRate: number | null;
@@ -1086,7 +1109,7 @@ function LineItem({
             {line.touched && !(validation.amount > 0) ? (
               <p className="mb-1.5 text-xs text-[var(--color-danger-600)]">Anota cuánto paga {METHOD_META[line.method].action}.</p>
             ) : null}
-            <ReferenceFields line={line} validation={validation} bankAccounts={bankAccounts} onChange={onChange} onTouch={onTouch} onOpenAccountPicker={onOpenAccountPicker} showCardCharge />
+            <ReferenceFields line={line} validation={validation} bankAccounts={bankAccounts} onChange={onChange} onTouch={onTouch} onOpenAccountPicker={onOpenAccountPicker} showCardCharge cardCharged={cardCharged} />
           </>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { PaymentMethod, Prisma } from "@prisma/client";
+import { raiseOrderLinePricesTx } from "@/modules/sales/line-surcharge";
 
 /**
  * Los precios ya traen un 6% de descuento de contado. Con tarjeta el cliente
@@ -21,4 +22,26 @@ export function applyCardPrice<T extends { method: PaymentMethod; amount: number
     return { ...tender, amount: base.add(add).toNumber() };
   });
   return { tenders: charged, extra };
+}
+
+/** El 6% como porcentaje entero, para subir precios por producto (line-surcharge). */
+export const CARD_PRICE_PERCENT = CARD_PRICE_RATE.mul(100).toNumber();
+
+/** Pura: toda la venta con tarjeta (una sola forma, sin retención). Entonces el 6% va en cada producto, no aparte. */
+export function isWholeSaleByCard(tenders: ReadonlyArray<{ method: PaymentMethod }>, retentionPercent?: number | null) {
+  return tenders.length === 1 && tenders[0].method === PaymentMethod.CARD && !retentionPercent;
+}
+
+/**
+ * Dentro del cobro. Toda la venta con tarjeta: cada producto sube el 6% y el
+ * total es la suma (cardPriceAmount queda en 0; transporte y corte no suben).
+ * Mezclado o con retención: el extra de tarjeta se guarda aparte (applyCardPrice).
+ */
+export async function applyCardPriceTx<T extends { method: PaymentMethod; amount: number }>(
+  tx: Prisma.TransactionClient,
+  input: { saleOrderId: string; tenders: readonly T[]; retentionPercent?: number | null; grandTotal: Prisma.Decimal; transportAmount?: Prisma.Decimal; cuttingAmount?: Prisma.Decimal },
+) {
+  if (!isWholeSaleByCard(input.tenders, input.retentionPercent)) return { ...applyCardPrice(input.tenders), grandTotal: input.grandTotal };
+  const { grandTotal } = await raiseOrderLinePricesTx(tx, input.saleOrderId, CARD_PRICE_PERCENT, input.transportAmount, input.cuttingAmount);
+  return { tenders: [{ ...input.tenders[0], amount: grandTotal.toNumber() }], extra: new Prisma.Decimal(0), grandTotal };
 }

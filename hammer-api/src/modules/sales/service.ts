@@ -19,7 +19,7 @@ import { syncCashSessionSnapshotTx, userCanOperateCashSessionTx } from "@/module
 import { resolveCancellationCashPlan, type CashRefundHandling } from "@/modules/sales/cancellation-cash-policy";
 import { bumpBankAccountUsageTx, getLatestUsdToNioRate, recordSaleTenderEntriesTx } from "@/modules/treasury/service";
 import { resolveUsdTenders } from "@/modules/payments/usd-tender";
-import { applyCardPrice } from "@/modules/payments/card-price";
+import { applyCardPriceTx } from "@/modules/payments/card-price";
 import { prepareRetentionTx } from "@/modules/payments/retention";
 
 type DirectSaleTenderInput = {
@@ -1006,8 +1006,8 @@ export async function submitDirectSale(input: {
     if (!tenderSummary.total.eq(grandTotal)) throw new Error("INVALID_PAYMENT_AMOUNT");
 
     // Con tarjeta el cliente pierde el 6% de descuento de contado (mismo criterio que postSaleOrderPayment).
-    const cardPrice = applyCardPrice(tenderSummary.tenders);
-    let chargedAmount = grandTotal.add(cardPrice.extra);
+    const cardPrice = await applyCardPriceTx(tx, { saleOrderId: order.id, tenders: tenderSummary.tenders, retentionPercent: input.retentionPercent, grandTotal, transportAmount: transportAmt, cuttingAmount: cuttingAmt });
+    let chargedAmount = cardPrice.grandTotal.add(cardPrice.extra);
     let chargedTenders = cardPrice.tenders;
     // Al crédito: el cliente paga además su recargo % (perfil de crédito).
     let creditSurcharge = new Prisma.Decimal(0);
@@ -1016,7 +1016,7 @@ export async function submitDirectSale(input: {
       chargedAmount = chargedAmount.add(creditSurcharge);
       chargedTenders = addCreditSurcharge(chargedTenders, creditSurcharge);
     }
-    if (cardPrice.extra.gt(0) || creditSurcharge.gt(0)) {
+    if (!chargedAmount.eq(grandTotal)) {
       updatedOrder = await tx.saleOrder.update({ where: { id: order.id }, data: { cardPriceAmount: cardPrice.extra, creditSurchargeAmount: creditSurcharge, grandTotal: chargedAmount } });
     }
 

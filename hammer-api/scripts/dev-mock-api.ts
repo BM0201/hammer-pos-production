@@ -24,7 +24,7 @@
  */
 import http from "node:http";
 import { resolveUsdTenders } from "../src/modules/payments/usd-tender";
-import { applyCardPrice } from "../src/modules/payments/card-price";
+import { applyCardPrice, CARD_PRICE_PERCENT, isWholeSaleByCard } from "../src/modules/payments/card-price";
 import { raisedUnitPrice, retentionAmountFor } from "../src/modules/sales/line-surcharge";
 import { Prisma } from "@prisma/client";
 import { cashDifferenceMessage } from "../src/modules/operations/day-summary";
@@ -1253,8 +1253,10 @@ const server = http.createServer(async (req, res) => {
       console.log("[mock] retención", pct, "% factura", invoice.toFixed(2), "retención esperada", expected.toFixed(2), "mandada", sent);
       if (!expected.eq(sent)) return send(res, 400, { ok: false, error: { code: "INVALID_PAYMENT_AMOUNT", message: "INVALID_PAYMENT_AMOUNT" } });
     }
-    // Igual que submitDirectSale: la parte con tarjeta pierde el 6% de descuento de contado.
-    const cardPrice = applyCardPrice(tenders);
+    // Igual que submitDirectSale: toda la venta con tarjeta sube cada producto 6%; mezclada, el extra va aparte.
+    const wholeCard = isWholeSaleByCard(tenders, body.retentionPercent as number | undefined);
+    if (wholeCard) for (const l of mockTicket.lines) l.unitPrice = raisedUnitPrice(new Prisma.Decimal(l.unitPrice.toFixed(2)), CARD_PRICE_PERCENT).toNumber();
+    const cardPrice = wholeCard ? { tenders, extra: new Prisma.Decimal(0) } : applyCardPrice(tenders);
     tenders = cardPrice.tenders;
     console.log("[mock] cobro", JSON.stringify(tenders), "extra tarjeta", cardPrice.extra.toFixed(2));
     const cash = [...mockCash.values()].find((c) => c.id === body.cashSessionId);
