@@ -136,10 +136,11 @@ export async function detectWacHealthDecisions(ctx: BrainDetectorContext): Promi
       branch: { select: { id: true, code: true, name: true } },
       product: { select: { id: true, sku: true, name: true } },
     },
-    take: Math.min(1000, ctx.limits.maxEntities),
+    // 5x: hay más de 1000 existencias con WAC y, truncado, el cierre automático no corre y las viejas quedan abiertas para siempre.
+    take: ctx.limits.maxEntities * 5,
     orderBy: { updatedAt: "desc" },
   });
-  if (balances.length === Math.min(1000, ctx.limits.maxEntities)) ctx.markTruncated("wac-health:inventoryBalance");
+  if (balances.length === ctx.limits.maxEntities * 5) ctx.markTruncated("wac-health:inventoryBalance");
   if (balances.length === 0) return decisions;
 
   const pairs = balances.map((b) => ({ branchId: b.branchId, productId: b.productId }));

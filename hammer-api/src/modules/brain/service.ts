@@ -307,8 +307,9 @@ export async function expireStaleBrainDecisions(now: Date = new Date(), db: Db =
  * Fase 1.4 — pura, para que "qué detectores disparan el cierre automático"
  * se pueda probar sin tener que correr un scan real. Solo SCHEDULED_SCAN
  * cierra algo (QUICK/ENTITY/DEEP/REPAIR ven un pedazo, no alcanza para
- * decidir que algo "ya no está"); un detector con error o que llegó al
- * tope (capped) tampoco — no se puede confiar en que vio todo.
+ * decidir que algo "ya no está"); un detector con error o truncado (no leyó
+ * todo) tampoco. Capped (produjo más de 150 hallazgos) SÍ vio todo: el tope
+ * es de salida, por eso autoResolveNotRedetected recibe seenFingerprints.
  *
  * prompt-completo-pendientes-2026-10.md Parte A 1.2 — tampoco cierra nada
  * un detector `truncated` (alguna de sus consultas paginadas se quedó sin
@@ -317,7 +318,7 @@ export async function expireStaleBrainDecisions(now: Date = new Date(), db: Db =
  * ENTIDADES se leyeron de verdad.
  */
 export function shouldAutoCloseAfterScan(mode: string, summary: { ok: boolean; capped: boolean; truncated: string[] }): boolean {
-  return mode === "SCHEDULED_SCAN" && summary.ok && !summary.capped && summary.truncated.length === 0;
+  return mode === "SCHEDULED_SCAN" && summary.ok && summary.truncated.length === 0;
 }
 
 /**
@@ -326,13 +327,15 @@ export function shouldAutoCloseAfterScan(mode: string, summary: { ok: boolean; c
  * re-detectó en ESTA corrida (lastDetectedAt sigue siendo de ANTES de que
  * el scan empezara). Nunca toca SNOOZED (se respeta hasta su fecha).
  */
-export async function autoResolveNotRedetected(input: { detectorKey: string; branchId?: string; scanStartedAt: Date }, db: Db = prisma): Promise<number> {
+export async function autoResolveNotRedetected(input: { detectorKey: string; branchId?: string; scanStartedAt: Date; seenFingerprints?: string[] }, db: Db = prisma): Promise<number> {
   const activeNonSnoozed: BrainDecisionStatus[] = ["OPEN", "APPROVED", "MANUAL_REVIEW", "FAILED"];
   const where: Prisma.BrainDecisionWhereInput = {
     detectorKey: input.detectorKey,
     status: { in: activeNonSnoozed },
     lastDetectedAt: { lt: input.scanStartedAt },
     ...(input.branchId ? { branchId: input.branchId } : {}),
+    // Lo que el detector vio pero quedó fuera del tope no se guardó (lastDetectedAt viejo) y aun así sigue vigente.
+    ...(input.seenFingerprints?.length ? { fingerprint: { notIn: input.seenFingerprints } } : {}),
   };
   const targets = await db.brainDecision.findMany({ where, select: { id: true } });
   if (targets.length === 0) return 0;

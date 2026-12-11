@@ -11,7 +11,7 @@ import { detectSalesDecisions } from "@/modules/brain/detectors/sales-detector";
 import { detectPurchasingDecisions } from "@/modules/brain/detectors/purchasing-detector";
 import { detectSecurityDecisions } from "@/modules/brain/detectors/security-detector";
 import { detectSystemDecisions } from "@/modules/brain/detectors/system-detector";
-import { riskScoreFor } from "@/modules/brain/scoring";
+import { makeDecisionFingerprint, riskScoreFor } from "@/modules/brain/scoring";
 import type { KnownDetectorKey } from "@/modules/brain/detector-registry";
 import { businessDateFromInput, businessDateFromNow, operationalWindow } from "@/modules/operations/business-date";
 import { persistBrainDecisions, autoResolveNotRedetected, acquireScanRunLockTx, shouldAutoCloseAfterScan } from "@/modules/brain/service";
@@ -245,6 +245,8 @@ export async function runBrainScan(input: ScanBrainInput & { actorUserId?: strin
     // producía muchos hallazgos primero.
     const detectorSummaries: BrainScanDetectorSummary[] = [];
     const allDrafts: Array<BrainDecisionDraft & { detectorKey: string }> = [];
+    // Todo lo que cada detector vio (aunque quede fuera del tope): el cierre automático no debe tocarlo.
+    const seenByDetector = new Map<string, string[]>();
 
     timedRuns.forEach((result, index) => {
       const detector = detectors[index];
@@ -264,6 +266,7 @@ export async function runBrainScan(input: ScanBrainInput & { actorUserId?: strin
       const filtered = result.value.drafts
         .filter((draft) => !input.severity || draft.severity === input.severity)
         .filter((draft) => mode !== "QUICK_SCAN" || ["CRITICAL", "HIGH"].includes(draft.severity));
+      seenByDetector.set(detector.key, filtered.map((draft) => makeDecisionFingerprint(draft.fingerprintParts)));
       const capped = filtered.length > limits.maxIssues;
       const kept = filtered.slice(0, limits.maxIssues);
       for (const draft of kept) allDrafts.push({ ...draft, detectorKey: detector.key });
@@ -286,6 +289,7 @@ export async function runBrainScan(input: ScanBrainInput & { actorUserId?: strin
           detectorKey: summary.key,
           branchId: ctx.branchId,
           scanStartedAt,
+          seenFingerprints: seenByDetector.get(summary.key),
         });
       }
     }

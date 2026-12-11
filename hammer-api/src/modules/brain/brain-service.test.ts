@@ -75,7 +75,7 @@ test("SNOOZED/FAILED/EXPIRED reabren igual que antes (sin cambios de comportamie
 test("LA QUE IMPORTA — shouldAutoCloseAfterScan: solo SCHEDULED_SCAN, con el detector ok, sin tope y sin truncar", () => {
   assert.equal(shouldAutoCloseAfterScan("SCHEDULED_SCAN", { ok: true, capped: false, truncated: [] }), true);
   assert.equal(shouldAutoCloseAfterScan("SCHEDULED_SCAN", { ok: false, capped: false, truncated: [] }), false, "detector con error no cierra nada");
-  assert.equal(shouldAutoCloseAfterScan("SCHEDULED_SCAN", { ok: true, capped: true, truncated: [] }), false, "detector que llegó al tope no cierra nada — no vio todo");
+  assert.equal(shouldAutoCloseAfterScan("SCHEDULED_SCAN", { ok: true, capped: true, truncated: [] }), true, "tope de salida: sí vio todo, cierra (excluyendo lo visto vía seenFingerprints)");
   assert.equal(shouldAutoCloseAfterScan("QUICK_SCAN", { ok: true, capped: false, truncated: [] }), false, "un escaneo parcial (QUICK) nunca cierra nada");
   assert.equal(
     shouldAutoCloseAfterScan("SCHEDULED_SCAN", { ok: true, capped: false, truncated: ["pricing:branchProductSetting"] }),
@@ -149,9 +149,10 @@ function createFakeDb(opts: { decisions?: FakeDecision[]; scanRuns?: Array<Recor
         if (where.fingerprint) return clone(decisions.find((d) => d.fingerprint === where.fingerprint));
         return null;
       },
-      findMany: async ({ where }: { where?: { fingerprint?: { in: string[] }; status?: { in: string[] }; detectorKey?: string; branchId?: string; lastDetectedAt?: { lt: Date } } }) => {
+      findMany: async ({ where }: { where?: { fingerprint?: { in: string[] ; notIn?: string[] }; status?: { in: string[] }; detectorKey?: string; branchId?: string; lastDetectedAt?: { lt: Date } } }) => {
         return decisions.filter((d) => {
           if (where?.fingerprint?.in && !where.fingerprint.in.includes(d.fingerprint)) return false;
+          if (where?.fingerprint?.notIn && where.fingerprint.notIn.includes(d.fingerprint)) return false;
           if (where?.status?.in && !where.status.in.includes(d.status)) return false;
           if (where?.detectorKey !== undefined && d.detectorKey !== where.detectorKey) return false;
           if (where?.branchId !== undefined && d.branchId !== where.branchId) return false;
@@ -320,6 +321,21 @@ test("LA QUE IMPORTA — autoResolveNotRedetected cierra lo que ese detector no 
   assert.equal(decisions.find((d) => d.id === "d1")?.resolutionSource, "AUTO");
   assert.equal(decisions.find((d) => d.id === "d2")?.status, "OPEN", "otra sucursal — el run por sucursal no la toca");
   assert.equal(decisions.find((d) => d.id === "d3")?.status, "OPEN", "SÍ se re-detectó en este run — no se cierra");
+});
+
+test("LA QUE IMPORTA — autoResolveNotRedetected con detector lleno: lo que vio pero no guardó (fuera del tope) NO se cierra", async () => {
+  const scanStartedAt = new Date("2026-02-01T00:00:00Z");
+  const old = new Date("2026-01-01T00:00:00Z");
+  const { db, decisions } = createFakeDb({
+    decisions: [
+      baseDecision({ id: "d1", fingerprint: "fp-visto", detectorKey: "pricing-detector", status: "OPEN", lastDetectedAt: old }),
+      baseDecision({ id: "d2", fingerprint: "fp-ya-no", detectorKey: "pricing-detector", status: "OPEN", lastDetectedAt: old }),
+    ],
+  });
+  const closed = await autoResolveNotRedetected({ detectorKey: "pricing-detector", scanStartedAt, seenFingerprints: ["fp-visto"] }, db);
+  assert.equal(closed, 1);
+  assert.equal(decisions.find((d) => d.id === "d1")?.status, "OPEN", "el detector la vio en esta corrida aunque quedó fuera del tope");
+  assert.equal(decisions.find((d) => d.id === "d2")?.status, "RESOLVED");
 });
 
 test("autoResolveNotRedetected nunca toca una decisión SNOOZED", async () => {
