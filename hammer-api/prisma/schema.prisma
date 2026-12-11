@@ -2540,6 +2540,7 @@ model Employee {
   branch               Branch                  @relation(fields: [branchId], references: [id])
   salaryHistory        EmployeeSalaryHistory[]
   vacationEntries      VacationEntry[]
+  aguinaldoPayments    AguinaldoPayment[]
   settlements          EmployeeSettlement[]
   operatingExpenses    OperatingExpense[]
   loans                EmployeeLoan[]
@@ -2749,6 +2750,27 @@ model VacationEntry {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, date])
+}
+
+/// Pagos del aguinaldo fuera de la liquidación: adelantos durante el período
+/// y el pago de diciembre. Registro de lo pagado (como VacationEntry): no
+/// mueve caja ni banco. periodYear = año del corte 30-nov (período 1-dic
+/// anterior → 30-nov).
+model AguinaldoPayment {
+  id              String   @id @default(cuid())
+  employeeId      String
+  periodYear      Int
+  kind            String /// "ADELANTO" | "PAGO"
+  amount          Decimal
+  date            DateTime /// fecha pura, medianoche UTC
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId, periodYear])
+  @@index([periodYear])
 }
 
 /// Liquidación de un trabajador — registro CONTABLE de lo pagado, en dos

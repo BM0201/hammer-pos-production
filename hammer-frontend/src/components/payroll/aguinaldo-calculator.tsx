@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { money } from "@/lib/format";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import { apiFetch, unwrapApiData } from "@/lib/client/api";
+import { money, localToday } from "@/lib/format";
 import { aguinaldoBreakdown, diffYearsMonthsDays, fmtDateShort } from "@/components/finance/payroll-calc";
 
 /**
@@ -18,7 +20,16 @@ type Employee = {
   isActive: boolean;
   lastLiquidationAt?: string | null;
   branch: { code: string };
+  payrollEstimate?: { vacationDaysBalance?: number } | null;
 };
+
+type Payment = { id: string; employeeId: string; kind: "ADELANTO" | "PAGO"; amount: string; date: string; notes: string | null };
+type Form = { employeeId: string; mode: "aguinaldo" | "vacaciones"; kind: "ADELANTO" | "PAGO"; amount: string; days: string; date: string; notes: string };
+
+function errorText(payload: unknown, fallback: string) {
+  const p = payload as { error?: { message?: string } | string; message?: string } | null;
+  return (typeof p?.error === "string" ? p.error : p?.error?.message) ?? p?.message ?? fallback;
+}
 
 const VARIABLE_MONTHS = ["Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre"];
 
@@ -38,7 +49,76 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
   const [variable, setVariable] = useState<string[]>(["", "", "", "", "", ""]);
   const [startDate, setStartDate] = useState("");
 
-  const active = useMemo(() => employees.filter((e) => e.isActive), [employees]);
+  // Copia propia para refrescar el saldo de vacaciones después de pagarlas.
+  const [freshEmployees, setFreshEmployees] = useState<Employee[] | null>(null);
+  const list = freshEmployees ?? employees;
+  const active = useMemo(() => list.filter((e) => e.isActive), [list]);
+
+  // Período = año del corte (30-nov); un corte en diciembre ya es del período siguiente.
+  const periodYear = Number(cutoff.slice(0, 4)) + (cutoff.slice(5, 7) === "12" ? 1 : 0);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [form, setForm] = useState<Form | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const loadPayments = useCallback(async () => {
+    if (!Number.isInteger(periodYear)) return;
+    const r = await apiFetch(`/api/payroll/aguinaldo-payments?periodYear=${periodYear}`).catch(() => null);
+    const data = r?.ok ? (unwrapApiData(await r.json()) as { payments?: Payment[] } | null) : null;
+    setPayments(data?.payments ?? []);
+  }, [periodYear]);
+  useEffect(() => {
+    void loadPayments();
+  }, [loadPayments]);
+
+  async function save() {
+    if (!form) return;
+    const isVac = form.mode === "vacaciones";
+    const value = Number(isVac ? form.days : form.amount);
+    if (!Number.isFinite(value) || value <= 0) {
+      toast.error(isVac ? "Pon los días a pagar" : "Pon el monto");
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await apiFetch(isVac ? "/api/payroll/vacation-entries" : "/api/payroll/aguinaldo-payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isVac
+            ? { employeeId: form.employeeId, date: form.date, days: value, kind: "PAGADAS", notes: form.notes || undefined }
+            : { employeeId: form.employeeId, periodYear, kind: form.kind, amount: value, date: form.date, notes: form.notes || undefined },
+        ),
+      });
+      if (!r.ok) {
+        toast.error(errorText(await r.json().catch(() => null), "No se pudo guardar"));
+        return;
+      }
+      toast.success(isVac ? "Vacaciones pagadas registradas" : form.kind === "ADELANTO" ? "Adelanto registrado" : "Pago registrado");
+      setForm(null);
+      if (isVac) {
+        const er = await apiFetch("/api/employees").catch(() => null);
+        const ed = er?.ok ? unwrapApiData(await er.json()) : null;
+        if (Array.isArray(ed)) setFreshEmployees(ed as Employee[]);
+      } else {
+        await loadPayments();
+      }
+    } catch {
+      toast.error("Error de conexión");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removePayment(p: Payment) {
+    if (!window.confirm(`¿Quitar ${p.kind === "ADELANTO" ? "el adelanto" : "el pago"} de ${money(p.amount)}?`)) return;
+    const r = await apiFetch(`/api/payroll/aguinaldo-payments/${p.id}`, { method: "DELETE" }).catch(() => null);
+    if (!r?.ok) {
+      toast.error("No se pudo quitar");
+      return;
+    }
+    toast.success("Quitado");
+    await loadPayments();
+  }
   const cutDate = new Date(cutoff);
   const cutOk = !isNaN(cutDate.getTime());
 
@@ -49,13 +129,23 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
   const rows = useMemo(() => {
     const at = new Date(cutoff);
     if (isNaN(at.getTime())) return [];
-    return active.map((e) => ({ e, b: aguinaldoBreakdown(Number(e.monthlySalary) || 0, anchorOf(e), at) }));
-  }, [active, cutoff]);
+    return active.map((e) => {
+      const b = aguinaldoBreakdown(Number(e.monthlySalary) || 0, anchorOf(e), at);
+      // Igual que la liquidación: lo pagado de este período desde la última liquidación.
+      const mine = payments.filter((p) => p.employeeId === e.id && new Date(p.date) >= new Date(anchorOf(e)));
+      const paid = mine.reduce((s, p) => s + Number(p.amount), 0);
+      return { e, b, mine, paid, pending: Math.max(0, Math.round((b.amount - paid) * 100) / 100) };
+    });
+  }, [active, cutoff, payments]);
   const total = rows.reduce((s, r) => s + r.b.amount, 0);
+  const totalPaid = rows.reduce((s, r) => s + r.paid, 0);
+  const totalPending = rows.reduce((s, r) => s + r.pending, 0);
+  const open = (employeeId: string, mode: Form["mode"], kind: Form["kind"], amount = "", days = "") =>
+    setForm({ employeeId, mode, kind, amount, days, date: localToday(), notes: "" });
 
   function pickEmployee(id: string) {
     setEmployeeId(id);
-    const e = employees.find((x) => x.id === id);
+    const e = list.find((x) => x.id === id);
     if (!e) return;
     setSalaryType("fijo");
     setSalary(String(Number(e.monthlySalary) || 0));
@@ -152,38 +242,174 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
       </div>
 
       <div className="hm-module-card overflow-x-auto">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--color-border)] px-4 py-3">
+          <h3 className="text-sm font-bold text-[var(--color-text)]">Pagar aguinaldo {periodYear} y vacaciones</h3>
+          <p className="text-[0.75rem] text-[var(--color-text-soft)]">
+            Solo anota lo que pagaste; no saca dinero de caja ni del banco. Si después se liquida, se descuenta lo ya pagado.
+          </p>
+        </div>
         <table className="hm-table w-full">
           <thead>
             <tr>
               <th className="text-left">Empleado</th>
-              <th className="text-left">Sucursal</th>
-              <th className="text-left">Cuenta desde</th>
-              <th className="text-right">Salario</th>
               <th className="text-left">Tiempo que cuenta</th>
               <th className="text-right">Aguinaldo</th>
+              <th className="text-right">Ya pagado</th>
+              <th className="text-right">Falta</th>
+              <th className="text-right">Vacaciones</th>
+              <th className="text-right">Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ e, b }) => (
-              <tr key={e.id}>
-                <td>{e.fullName}</td>
-                <td>{e.branch.code}</td>
-                <td>{fmtDateShort(b.from.toISOString())}</td>
-                <td className="text-right font-mono">{money(e.monthlySalary)}</td>
-                <td>{periodText(b.months, b.days)}</td>
-                <td className="text-right font-mono font-semibold">{money(b.amount)}</td>
-              </tr>
-            ))}
+            {rows.map(({ e, b, mine, paid, pending }) => {
+              const vacDays = Math.max(0, e.payrollEstimate?.vacationDaysBalance ?? 0);
+              const daySalary = (Number(e.monthlySalary) || 0) / 30;
+              const editing = form?.employeeId === e.id ? form : null;
+              return (
+                <Fragment key={e.id}>
+                  <tr>
+                    <td>
+                      <div className="font-medium">{e.fullName}</div>
+                      <div className="text-[0.75rem] text-[var(--color-text-soft)]">
+                        {e.branch.code} · {money(e.monthlySalary)} · desde {fmtDateShort(b.from.toISOString())}
+                      </div>
+                    </td>
+                    <td>{periodText(b.months, b.days)}</td>
+                    <td className="text-right font-mono">{money(b.amount)}</td>
+                    <td className="text-right font-mono">{paid > 0 ? money(paid) : "—"}</td>
+                    <td className="text-right font-mono font-semibold">
+                      {pending > 0 ? money(pending) : b.amount > 0 ? <span className="text-[var(--color-success-600)]">Pagado ✓</span> : "—"}
+                    </td>
+                    <td className="text-right">
+                      <div className="font-mono">{vacDays.toLocaleString("es-NI", { maximumFractionDigits: 1 })} días</div>
+                      <div className="font-mono text-[0.75rem] text-[var(--color-text-soft)]">{money(vacDays * daySalary)}</div>
+                    </td>
+                    <td className="text-right">
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => open(e.id, "aguinaldo", "ADELANTO")}>
+                          Adelanto
+                        </button>
+                        <button
+                          type="button"
+                          className="hm-btn hm-btn-primary hm-btn-sm disabled:opacity-40"
+                          disabled={pending <= 0}
+                          onClick={() => open(e.id, "aguinaldo", "PAGO", pending.toFixed(2))}
+                        >
+                          Pagar
+                        </button>
+                        <button
+                          type="button"
+                          className="hm-btn hm-btn-secondary hm-btn-sm disabled:opacity-40"
+                          disabled={vacDays <= 0}
+                          onClick={() => open(e.id, "vacaciones", "PAGO", "", String(Math.round(vacDays * 100) / 100))}
+                        >
+                          Vacaciones
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {(editing || mine.length > 0) && (
+                    <tr>
+                      <td colSpan={7} className="bg-[var(--color-surface-alt)]">
+                        {mine.length > 0 && (
+                          <ul className="flex flex-wrap gap-2 text-xs">
+                            {mine.map((p) => (
+                              <li key={p.id} className="flex items-center gap-1.5 rounded-full border border-[var(--color-border)] px-2.5 py-1">
+                                {p.kind === "ADELANTO" ? "Adelanto" : "Pago"} {fmtDateShort(p.date)} · <b className="font-mono">{money(p.amount)}</b>
+                                {p.notes && <span className="text-[var(--color-text-soft)]">· {p.notes}</span>}
+                                <button
+                                  type="button"
+                                  className="ml-1 text-[var(--color-text-soft)] hover:text-[var(--color-danger-600)]"
+                                  aria-label="Quitar este pago"
+                                  onClick={() => void removePayment(p)}
+                                >
+                                  ✕
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {editing && (
+                          <div className={`flex flex-wrap items-end gap-3 ${mine.length > 0 ? "mt-3" : ""}`}>
+                            <div className="text-sm font-semibold">
+                              {editing.mode === "vacaciones" ? "Pagar vacaciones" : editing.kind === "ADELANTO" ? "Adelanto de aguinaldo" : "Pagar aguinaldo"}
+                            </div>
+                            {editing.mode === "vacaciones" ? (
+                              <label className="text-xs text-[var(--color-text-secondary)]">
+                                Días a pagar (tiene {vacDays.toLocaleString("es-NI", { maximumFractionDigits: 1 })})
+                                <input
+                                  className="hm-input mt-1 block w-28 rounded-lg text-sm"
+                                  inputMode="decimal"
+                                  value={editing.days}
+                                  onChange={(ev) => setForm({ ...editing, days: ev.target.value })}
+                                />
+                              </label>
+                            ) : (
+                              <label className="text-xs text-[var(--color-text-secondary)]">
+                                Monto (C$)
+                                <input
+                                  className="hm-input mt-1 block w-32 rounded-lg text-sm"
+                                  inputMode="decimal"
+                                  value={editing.amount}
+                                  onChange={(ev) => setForm({ ...editing, amount: ev.target.value })}
+                                  placeholder="0.00"
+                                  autoFocus
+                                />
+                              </label>
+                            )}
+                            <label className="text-xs text-[var(--color-text-secondary)]">
+                              Fecha
+                              <input
+                                type="date"
+                                className="hm-input mt-1 block rounded-lg text-sm"
+                                value={editing.date}
+                                max={localToday()}
+                                onChange={(ev) => setForm({ ...editing, date: ev.target.value })}
+                              />
+                            </label>
+                            <label className="min-w-40 flex-1 text-xs text-[var(--color-text-secondary)]">
+                              Nota (opcional)
+                              <input
+                                className="hm-input mt-1 block w-full rounded-lg text-sm"
+                                value={editing.notes}
+                                maxLength={300}
+                                onChange={(ev) => setForm({ ...editing, notes: ev.target.value })}
+                              />
+                            </label>
+                            <div className="flex gap-2">
+                              <button type="button" className="hm-btn hm-btn-secondary hm-btn-sm" onClick={() => setForm(null)}>
+                                Cancelar
+                              </button>
+                              <button type="button" className="hm-btn hm-btn-primary hm-btn-sm" disabled={saving} onClick={() => void save()}>
+                                {saving ? "Guardando…" : "Guardar"}
+                              </button>
+                            </div>
+                            {editing.mode === "vacaciones" && (
+                              <p className="w-full text-[0.75rem] text-[var(--color-text-soft)]">
+                                Son {money((Number(editing.days) || 0) * daySalary)} (salario ÷ 30 por día). Se pagan como salario: llevan INSS e IR. Bajan el saldo de días.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="text-center text-[var(--color-text-soft)]">Sin empleados activos.</td>
+                <td colSpan={7} className="text-center text-[var(--color-text-soft)]">Sin empleados activos.</td>
               </tr>
             )}
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={5} className="text-right font-bold">Total a pagar ({rows.length} empleados)</td>
-              <td className="text-right font-mono font-bold text-[var(--color-success-600)]">{money(total)}</td>
+              <td colSpan={2} className="text-right font-bold">Total ({rows.length} empleados)</td>
+              <td className="text-right font-mono font-bold">{money(total)}</td>
+              <td className="text-right font-mono font-bold">{money(totalPaid)}</td>
+              <td className="text-right font-mono font-bold text-[var(--color-success-600)]">{money(totalPending)}</td>
+              <td colSpan={2} />
             </tr>
           </tfoot>
         </table>

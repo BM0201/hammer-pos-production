@@ -216,6 +216,7 @@ const LOAN_OUTSTANDING: Record<string, number> = { "emp-harry": 2000 };
 
 /** Ledger de vacaciones (reemplaza el contador suelto): días GOZADAS/PAGADAS con fecha. */
 type MockVacationEntry = { id: string; employeeId: string; date: string; days: number; kind: string; notes: string | null };
+const aguinaldoPayments: Array<{ id: string; employeeId: string; periodYear: number; kind: string; amount: string; date: string; notes: string | null }> = [];
 const vacationEntries: MockVacationEntry[] = [
   { id: "vac-1", employeeId: "emp-diana", date: "2026-06-01T00:00:00.000Z", days: 20, kind: "GOZADAS", notes: "Saldo histórico migrado (demo)" },
   { id: "vac-2", employeeId: "emp-ernesto", date: "2026-06-01T00:00:00.000Z", days: 45, kind: "GOZADAS", notes: "Saldo histórico migrado (demo)" },
@@ -1589,6 +1590,24 @@ const server = http.createServer(async (req, res) => {
       else attendanceMarks.push(mark);
     }
     return ok(res, { rollCall: rc, presentCount: present, absentCount: absent });
+  }
+
+  // Pagos y adelantos de aguinaldo (solo registro, igual que el backend).
+  if (path === "/api/payroll/aguinaldo-payments" && method === "GET") {
+    const periodYear = Number(url.searchParams.get("periodYear"));
+    return ok(res, { periodYear, payments: aguinaldoPayments.filter((p) => p.periodYear === periodYear) });
+  }
+  if (path === "/api/payroll/aguinaldo-payments" && method === "POST") {
+    const body = await readJson(req);
+    const payment = { id: `agp-${randomUUID().slice(0, 8)}`, employeeId: String(body.employeeId), periodYear: Number(body.periodYear), kind: String(body.kind), amount: String(body.amount), date: `${String(body.date)}T00:00:00.000Z`, notes: body.notes ? String(body.notes) : null };
+    aguinaldoPayments.push(payment);
+    return ok(res, payment);
+  }
+  const agpMatch = /^\/api\/payroll\/aguinaldo-payments\/([^/]+)$/.exec(path);
+  if (agpMatch && method === "DELETE") {
+    const idx = aguinaldoPayments.findIndex((p) => p.id === agpMatch[1]);
+    if (idx >= 0) aguinaldoPayments.splice(idx, 1);
+    return ok(res, { deleted: true });
   }
 
   // Turno de noche (CPF): llegada en la tarde, retiro en la mañana.

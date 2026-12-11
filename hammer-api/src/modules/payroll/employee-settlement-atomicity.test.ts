@@ -28,6 +28,7 @@ function createSettlementFakeStore(opts: {
   startDate?: Date;
   monthlySalary?: number;
   onFirstLoanRead?: () => void;
+  aguinaldoAlreadyPaid?: number;
 } = {}) {
   const employee = {
     id: EMPLOYEE_ID,
@@ -62,6 +63,9 @@ function createSettlementFakeStore(opts: {
         Object.assign(employee, data);
         return { count: 1 };
       },
+    },
+    aguinaldoPayment: {
+      aggregate: async () => ({ _sum: { amount: opts.aguinaldoAlreadyPaid ? new Prisma.Decimal(opts.aguinaldoAlreadyPaid) : null } }),
     },
     vacationEntry: {
       groupBy: async () => [],
@@ -147,4 +151,14 @@ test("ROLLOVER normal: el empleado sigue activo y el ancla de antigüedad avanza
   assert.ok(result.id);
   assert.equal(employee.isActive, true);
   assert.notEqual(employee.lastLiquidationAt, before);
+});
+
+test("el aguinaldo ya adelantado se descuenta de la liquidación", async () => {
+  const full = createSettlementFakeStore();
+  await settleEmployeeTx(full.tx, EMPLOYEE_ID, { kind: "TERMINATION", causal: "DESPIDO_SIN_CAUSA" }, "user-1");
+  const paid = createSettlementFakeStore({ aguinaldoAlreadyPaid: 100 });
+  await settleEmployeeTx(paid.tx, EMPLOYEE_ID, { kind: "TERMINATION", causal: "DESPIDO_SIN_CAUSA" }, "user-1");
+  const owed = Number(full.settlements[0].aguinaldoPaid);
+  assert.ok(owed > 100, "el caso necesita más de C$100 acumulados");
+  assert.equal(Number(paid.settlements[0].aguinaldoPaid), Math.round((owed - 100) * 100) / 100);
 });

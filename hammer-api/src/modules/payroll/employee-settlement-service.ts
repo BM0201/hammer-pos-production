@@ -16,7 +16,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { aguinaldoAccrued, indemnizacionPayout, vacationDaysAccrued, vacationPayout } from "./prestaciones-sociales";
+import { aguinaldoBreakdown, aguinaldoPeriodStart, indemnizacionPayout, vacationDaysAccrued, vacationPayout } from "./prestaciones-sociales";
 import { vacationDaysTakenByEmployee } from "./employee-vacation-service";
 import { readjustAfterTermination } from "./payroll-service";
 
@@ -89,7 +89,13 @@ export async function settleEmployeeTx(
   const anchor = employee.lastLiquidationAt ?? employee.startDate;
   const salary = Number(employee.monthlySalary);
 
-  const aguinaldo = aguinaldoAccrued(salary, anchor, at);
+  // Se descuenta lo ya pagado de ESTE período (no el pago de diciembre del anterior) desde la última liquidación.
+  const aguinaldoCalc = aguinaldoBreakdown(salary, anchor, at);
+  const aguinaldoAlreadyPaid = await tx.aguinaldoPayment.aggregate({
+    where: { employeeId, periodYear: aguinaldoPeriodStart(at).getUTCFullYear() + 1, date: { gte: anchor } },
+    _sum: { amount: true },
+  });
+  const aguinaldo = Math.max(0, round2(aguinaldoCalc.amount - Number(aguinaldoAlreadyPaid._sum.amount ?? 0)));
 
   const daysAccrued = vacationDaysAccrued(anchor, at);
   const [daysTakenMap, activeLoans] = await Promise.all([
