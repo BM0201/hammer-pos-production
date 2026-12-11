@@ -39,6 +39,14 @@ type PosTicketPanelProps = {
   setTransportTouched: (v: boolean) => void;
   transportAmountValue: number;
   transportValidationError: string | null;
+  includeCutting: boolean;
+  setIncludeCutting: (v: boolean) => void;
+  cuttingAmount: string;
+  setCuttingAmount: (v: string) => void;
+  cuttingTouched: boolean;
+  setCuttingTouched: (v: boolean) => void;
+  cuttingAmountValue: number;
+  cuttingValidationError: string | null;
   onClearNotice: () => void;
 
   canCollectHere: boolean;
@@ -77,6 +85,14 @@ export function PosTicketPanel({
   setTransportTouched,
   transportAmountValue,
   transportValidationError,
+  includeCutting,
+  setIncludeCutting,
+  cuttingAmount,
+  setCuttingAmount,
+  cuttingTouched,
+  setCuttingTouched,
+  cuttingAmountValue,
+  cuttingValidationError,
   onClearNotice,
   canCollectHere,
   canSendToCashier,
@@ -299,6 +315,14 @@ export function PosTicketPanel({
                   </span>
                 </div>
               ) : null}
+              {includeCutting && cuttingAmountValue > 0 ? (
+                <div className="flex justify-between">
+                  <span className="text-[var(--color-text-secondary)]">Corte de madera</span>
+                  <span className="tabular-nums text-[var(--color-text-secondary)]">
+                    C$ {cuttingAmountValue.toFixed(2)}
+                  </span>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -362,6 +386,94 @@ export function PosTicketPanel({
               {transportTouched && transportValidationError ? (
                 <p className="text-xs text-[var(--color-danger-600)]" data-testid="pos-transport-error">
                   {transportValidationError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Corte de madera — mismo patrón que transporte, con montos rápidos de C$10/15/20 */}
+          <label
+            className={[
+              "mt-3 flex cursor-pointer select-none items-start gap-3 rounded-lg border p-3 transition-colors",
+              includeCutting
+                ? "border-[var(--color-pay)] bg-[color-mix(in_srgb,var(--color-pay)_6%,transparent)]"
+                : "border-[var(--color-border)] bg-[var(--color-surface)]",
+            ].join(" ")}
+            data-testid="pos-cutting-toggle"
+          >
+            <input
+              type="checkbox"
+              checked={includeCutting}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setIncludeCutting(checked);
+                if (!checked) {
+                  setCuttingAmount("");
+                  setCuttingTouched(false);
+                }
+              }}
+              className="mt-0.5 h-4 w-4 rounded border-[var(--color-border)]"
+              disabled={isBusy}
+            />
+            <span>
+              <span className="block text-sm font-semibold text-[var(--color-text)]">Cobrar corte de madera</span>
+              <span className="block text-xs text-[var(--color-text-muted)]">Servicio de corte, suele ser C$10 a C$20</span>
+            </span>
+          </label>
+
+          {includeCutting ? (
+            <div className="mt-2 space-y-1">
+              <div className="flex gap-2">
+                {[10, 15, 20].map((quick) => (
+                  <button
+                    key={quick}
+                    type="button"
+                    onClick={() => {
+                      setCuttingAmount(String(quick));
+                      setCuttingTouched(true);
+                      onClearNotice();
+                    }}
+                    disabled={isBusy}
+                    className={[
+                      "min-h-[44px] flex-1 rounded-lg border text-sm font-semibold transition-colors",
+                      Number(cuttingAmount) === quick
+                        ? "border-[var(--color-pay)] bg-[color-mix(in_srgb,var(--color-pay)_12%,transparent)] text-[var(--color-text)]"
+                        : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]",
+                    ].join(" ")}
+                    data-testid={`pos-cutting-quick-${quick}`}
+                  >
+                    C$ {quick}
+                  </button>
+                ))}
+              </div>
+              <label className="block text-xs font-medium text-[var(--color-text-muted)]">
+                Otro monto (C$)
+              </label>
+              <input
+                className={[
+                  "w-full rounded-lg border px-3 py-2 text-sm outline-none",
+                  "bg-[var(--color-surface)] text-[var(--color-text)] placeholder:text-[var(--color-text-soft)]",
+                  "focus:ring-2 transition-colors",
+                  cuttingTouched && cuttingValidationError
+                    ? "border-[var(--color-danger-500)] focus:border-[var(--color-danger-500)] focus:ring-[var(--color-danger-100)]"
+                    : "border-[var(--color-border)] focus:border-[var(--color-pay)] focus:ring-[var(--color-pay)]/10",
+                ].join(" ")}
+                type="number"
+                min="0"
+                step="0.01"
+                value={cuttingAmount}
+                onChange={(event) => {
+                  setCuttingAmount(event.target.value);
+                  if (cuttingTouched) onClearNotice();
+                }}
+                onBlur={() => setCuttingTouched(true)}
+                placeholder="Ej: 12.00"
+                disabled={isBusy}
+                data-testid="pos-cutting-amount"
+              />
+              {cuttingTouched && cuttingValidationError ? (
+                <p className="text-xs text-[var(--color-danger-600)]" data-testid="pos-cutting-error">
+                  {cuttingValidationError}
                 </p>
               ) : null}
             </div>
@@ -433,8 +545,9 @@ export function PosTicketPanel({
           isBusy={isBusy}
           isSubmittingPayment={isSubmittingPayment}
           hasOrder={Boolean(order)}
-          includeTransport={includeTransport}
-          transportValidationError={transportValidationError}
+          /* La barra bloquea el cobro si cualquiera de los dos servicios está activado sin monto. */
+          includeTransport={includeTransport || includeCutting}
+          transportValidationError={transportValidationError ?? cuttingValidationError}
           sendButtonRef={sendButtonRef}
           onCompleteQueue={onCompleteQueue}
           onOpenChargeDialog={onOpenChargeDialog}

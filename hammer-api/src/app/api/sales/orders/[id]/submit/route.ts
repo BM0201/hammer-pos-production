@@ -35,6 +35,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       actorUserId: session.userId,
       requiresTransport: transportPayload.data.requiresTransport,
       transportAmount: transportPayload.data.transportAmount,
+      cuttingAmount: transportPayload.data.cuttingAmount,
     });
     return ok(data);
   } catch (error) {

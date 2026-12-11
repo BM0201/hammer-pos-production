@@ -227,11 +227,12 @@ export async function createDraftSaleOrder(input: {
 }
 
 async function recalcOrderTotalsTx(tx: Prisma.TransactionClient, saleOrderId: string) {
-  const order = await tx.saleOrder.findUniqueOrThrow({ where: { id: saleOrderId }, select: { transportAmount: true } });
+  const order = await tx.saleOrder.findUniqueOrThrow({ where: { id: saleOrderId }, select: { transportAmount: true, cuttingAmount: true } });
   const lines = await tx.saleOrderLine.findMany({ where: { saleOrderId } });
   const totals = aggregateOrderTotals(
     lines.map((line) => ({ lineSubtotal: line.lineSubtotal, discountAmount: line.discountAmount })),
     order.transportAmount,
+    order.cuttingAmount,
   );
 
   return tx.saleOrder.update({
@@ -653,6 +654,7 @@ export async function submitSaleOrderToPendingPayment(input: {
   actorUserId: string;
   requiresTransport?: boolean;
   transportAmount?: number;
+  cuttingAmount?: number;
 }) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -720,9 +722,11 @@ export async function submitSaleOrderToPendingPayment(input: {
     const transportAmt = input.requiresTransport && typeof input.transportAmount === "number" && input.transportAmount > 0
       ? new Prisma.Decimal(input.transportAmount)
       : new Prisma.Decimal(0);
+    const cuttingAmt = new Prisma.Decimal(input.cuttingAmount ?? 0);
     const totals = aggregateOrderTotals(
       lines.map((line) => ({ lineSubtotal: line.lineSubtotal, discountAmount: line.discountAmount })),
       transportAmt,
+      cuttingAmt,
     );
     const updated = await tx.saleOrder.update({
       where: { id: input.saleOrderId },
@@ -730,6 +734,7 @@ export async function submitSaleOrderToPendingPayment(input: {
         ...totals,
         ...(typeof input.requiresTransport === "boolean" ? { requiresTransport: input.requiresTransport } : {}),
         transportAmount: transportAmt,
+        cuttingAmount: cuttingAmt,
         status: SaleOrderStatus.PENDING_PAYMENT,
       },
     });
@@ -833,6 +838,8 @@ export async function submitDirectSale(input: {
   method: PaymentMethod;
   requiresTransport?: boolean;
   transportAmount?: number;
+  /** Servicio de corte de madera, monto total por venta. */
+  cuttingAmount?: number;
   referenceNumber?: string | null;
   tenders?: DirectSaleTenderInput[];
   /** Solo si va al crédito: el cliente elegido o uno nuevo. */
@@ -895,12 +902,14 @@ export async function submitDirectSale(input: {
     const transportAmt = input.requiresTransport && typeof input.transportAmount === "number" && input.transportAmount > 0
       ? new Prisma.Decimal(input.transportAmount)
       : new Prisma.Decimal(0);
+    const cuttingAmt = new Prisma.Decimal(input.cuttingAmount ?? 0);
     // Factura con retención: sube los productos antes de sumar la orden.
-    const retention = await prepareRetentionTx(tx, { saleOrderId: order.id, percent: input.retentionPercent, transportAmount: transportAmt, creditCustomerId: input.credit?.customerId, tenders: input.tenders ?? [] });
+    const retention = await prepareRetentionTx(tx, { saleOrderId: order.id, percent: input.retentionPercent, transportAmount: transportAmt, cuttingAmount: cuttingAmt, creditCustomerId: input.credit?.customerId, tenders: input.tenders ?? [] });
     const totalsLines = retention ? await tx.saleOrderLine.findMany({ where: { saleOrderId: order.id } }) : order.lines;
     const totals = aggregateOrderTotals(
       totalsLines.map((line) => ({ lineSubtotal: line.lineSubtotal, discountAmount: line.discountAmount })),
       transportAmt,
+      cuttingAmt,
     );
     const grandTotal = totals.grandTotal;
 
@@ -982,6 +991,7 @@ export async function submitDirectSale(input: {
         ...totals,
         ...(typeof input.requiresTransport === "boolean" ? { requiresTransport: input.requiresTransport } : {}),
         transportAmount: transportAmt,
+        cuttingAmount: cuttingAmt,
         status: finalStatus,
       },
     });
@@ -1220,6 +1230,7 @@ export async function listSaleOrdersForManagement(params: {
         notes: true,
         requiresTransport: true,
         transportAmount: true,
+        cuttingAmount: true,
         deliveryOrderNumber: true,
         deliveryOrderIssuedAt: true,
         documentMode: true,
@@ -1265,6 +1276,7 @@ export async function listSaleOrdersForManagement(params: {
         documentMode: o.documentMode,
         requiresTransport: o.requiresTransport,
         transportAmount: Number(o.transportAmount),
+        cuttingAmount: Number(o.cuttingAmount),
         requiresManualInvoice: o.requiresManualInvoice,
         manualInvoiceSeries: o.manualInvoiceSeries,
         manualInvoiceNumber: o.manualInvoiceNumber,
@@ -1865,6 +1877,7 @@ export async function getSaleOrderDetailForManagement(
     })),
     requiresTransport: order.requiresTransport,
     transportAmount: Number(order.transportAmount),
+    cuttingAmount: Number(order.cuttingAmount),
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     notes: order.notes ?? null,
@@ -1893,6 +1906,7 @@ export async function getSaleOrderDetailForManagement(
       discountTotal: Number(order.discountTotal),
       taxTotal: Number(order.taxTotal),
       transportAmount: Number(order.transportAmount),
+      cuttingAmount: Number(order.cuttingAmount),
       cardPriceAmount: Number(order.cardPriceAmount),
       grandTotal: Number(order.grandTotal),
     },

@@ -18,19 +18,21 @@ type ChargeDialogProps = {
   ticketLines?: TicketLine[];
   /** Ya va sumado en `total`; se muestra aparte para que el pedido cuadre con el total. */
   transportAmount?: number;
+  /** Corte de madera, también ya sumado en `total`. */
+  cuttingAmount?: number;
 };
 
-function TransportRow({ amount }: { amount: number }) {
+function TransportRow({ amount, label = "Transporte" }: { amount: number; label?: string }) {
   return (
     <li className="flex justify-between gap-2 text-[var(--color-text-secondary)]">
-      <span>Transporte</span>
+      <span>{label}</span>
       <span className="shrink-0 tabular-nums">{money(amount)}</span>
     </li>
   );
 }
 
 /** "2 productos · C$ 490.00" — el pedido plegado en tablet/móvil (doc punto 2). */
-function OrderSummaryLine({ lines, total, transportAmount }: { lines: TicketLine[]; total: number; transportAmount: number }) {
+function OrderSummaryLine({ lines, total, transportAmount, cuttingAmount }: { lines: TicketLine[]; total: number; transportAmount: number; cuttingAmount: number }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="flex-none md:hidden">
@@ -51,6 +53,8 @@ function OrderSummaryLine({ lines, total, transportAmount }: { lines: TicketLine
             </li>
           ))}
           {transportAmount > 0 && <TransportRow amount={transportAmount} />}
+
+          {cuttingAmount > 0 && <TransportRow amount={cuttingAmount} label="Corte de madera" />}
         </ul>
       )}
     </div>
@@ -58,7 +62,7 @@ function OrderSummaryLine({ lines, total, transportAmount }: { lines: TicketLine
 }
 
 /** El pedido en solo lectura — columna izquierda en computadora (doc punto 2). */
-function OrderReadOnlyPanel({ lines, total, transportAmount, onBack }: { lines: TicketLine[]; total: number; transportAmount: number; onBack: () => void }) {
+function OrderReadOnlyPanel({ lines, total, transportAmount, cuttingAmount, onBack }: { lines: TicketLine[]; total: number; transportAmount: number; cuttingAmount: number; onBack: () => void }) {
   return (
     <div className="hidden min-h-0 flex-col md:flex">
       <button type="button" onClick={onBack} className="mb-3 flex-none text-left text-xs font-semibold text-[var(--color-info-600)] hover:underline">
@@ -73,6 +77,8 @@ function OrderReadOnlyPanel({ lines, total, transportAmount, onBack }: { lines: 
           </li>
         ))}
         {transportAmount > 0 && <TransportRow amount={transportAmount} />}
+
+        {cuttingAmount > 0 && <TransportRow amount={cuttingAmount} label="Corte de madera" />}
       </ul>
       <div className="mt-3 flex-none border-t border-[var(--color-border)] pt-3">
         <div className="flex items-baseline justify-between">
@@ -84,7 +90,7 @@ function OrderReadOnlyPanel({ lines, total, transportAmount, onBack }: { lines: 
   );
 }
 
-export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubmitting, ticketLines = [], transportAmount = 0 }: ChargeDialogProps) {
+export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubmitting, ticketLines = [], transportAmount = 0, cuttingAmount = 0 }: ChargeDialogProps) {
   const [bankAccounts, setBankAccounts] = useState<BankAccountOption[]>([]);
   const dialogRef = useRef<HTMLDivElement>(null);
   // Lo que suma la tarjeta (sin descuento de contado); 0 si no paga con tarjeta.
@@ -170,13 +176,13 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
           </button>
         </div>
 
-        <OrderSummaryLine lines={shownLines} total={shownTotal} transportAmount={transportAmount} />
+        <OrderSummaryLine lines={shownLines} total={shownTotal} transportAmount={transportAmount} cuttingAmount={cuttingAmount} />
 
         {/* key=open fuerza reset del composer cada vez que se abre el diálogo */}
         <div className="mt-3 grid min-h-0 flex-1 gap-5 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <OrderReadOnlyPanel lines={shownLines} total={shownTotal} transportAmount={transportAmount} onBack={onClose} />
+          <OrderReadOnlyPanel lines={shownLines} total={shownTotal} transportAmount={transportAmount} cuttingAmount={cuttingAmount} onBack={onClose} />
           <div className="min-h-0 flex-1">
-            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onChargeChange={setCharge} creditBranchId={branchId} retentionLines={ticketLines} transportAmount={transportAmount} />
+            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onChargeChange={setCharge} creditBranchId={branchId} retentionLines={ticketLines} transportAmount={transportAmount + cuttingAmount} />
           </div>
         </div>
       </div>

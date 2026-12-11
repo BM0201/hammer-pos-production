@@ -35,6 +35,8 @@ export const updateSaleOrderLineSchema = z.object({
 const saleOrderTransportBaseSchema = z.object({
   requiresTransport: z.boolean().optional(),
   transportAmount: nonNegativeMoneySchema.optional(),
+  /** Servicio de corte de madera (monto total por venta). */
+  cuttingAmount: nonNegativeMoneySchema.optional(),
 });
 
 function requireTransportAmount(data: { requiresTransport?: boolean; transportAmount?: number }, ctx: z.RefinementCtx) {

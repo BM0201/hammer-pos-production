@@ -12,12 +12,14 @@ export function calculateLineSubtotal(quantity: Prisma.Decimal, unitPrice: Prism
 export function aggregateOrderTotals(
   lines: Array<{ lineSubtotal: Prisma.Decimal; discountAmount: Prisma.Decimal }>,
   transportAmount: Prisma.Decimal = new Prisma.Decimal(0),
+  cuttingAmount: Prisma.Decimal = new Prisma.Decimal(0),
 ) {
   const subtotal = lines.reduce((acc, line) => acc.plus(line.lineSubtotal), new Prisma.Decimal(0));
   const discountTotal = lines.reduce((acc, line) => acc.plus(line.discountAmount), new Prisma.Decimal(0));
   const taxTotal = new Prisma.Decimal(0);
-  // grandTotal = subtotal (already has line-level discounts) + tax + transport
-  const grandTotal = subtotal.plus(taxTotal).plus(transportAmount);
+  // grandTotal = subtotal (already has line-level discounts) + tax + transport + corte de madera
 
-  return { subtotal, discountTotal, taxTotal, grandTotal, transportAmount };
+  const grandTotal = subtotal.plus(taxTotal).plus(transportAmount).plus(cuttingAmount);
+
+  return { subtotal, discountTotal, taxTotal, grandTotal, transportAmount, cuttingAmount };
 }

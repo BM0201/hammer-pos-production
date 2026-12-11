@@ -33,6 +33,7 @@ type PendingOrder = {
   subtotal: string;
   grandTotal: string;
   transportAmount: string;
+  cuttingAmount?: string;
   requiresTransport: boolean;
   branchId: string;
   lines: OrderLine[];
@@ -208,7 +209,8 @@ export function CashierPayments({ branchId }: { branchId: string }) {
     }
   }, [cashSessionState, isSubmitting, load, operatorRequired, requiresCashBoxSelection, selected]);
 
-  const transportAmt = selected ? Number(selected.transportAmount ?? 0) : 0;
+  // Cargos de cabecera que la retención no sube: transporte y corte de madera.
+  const transportAmt = selected ? Number(selected.transportAmount ?? 0) + Number(selected.cuttingAmount ?? 0) : 0;
   // Con retención el detalle muestra cada producto ya con su %: así queda en la factura.
   const shownLines = selected?.lines && charge?.linePercent ? withRaisedPrices(selected.lines, charge.linePercent) : selected?.lines ?? [];
   const subtotalAmt = charge?.linePercent ? shownLines.reduce((sum, l) => sum + Number(l.lineSubtotal), 0) : selected ? Number(selected.subtotal ?? 0) : 0;

@@ -79,6 +79,7 @@ export type TicketOrder = {
   discountTotal: string;
   taxTotal: string;
   transportAmount?: string;
+  cuttingAmount?: string;
   notes?: string | null;
   lines?: TicketLine[];
 };

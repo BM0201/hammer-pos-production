@@ -46,6 +46,7 @@ export async function listPendingPaymentOrders(params: { branchId: string; inclu
       subtotal: true,
       grandTotal: true,
       transportAmount: true,
+      cuttingAmount: true,
       requiresTransport: true,
       branchId: true,
       createdAt: true,

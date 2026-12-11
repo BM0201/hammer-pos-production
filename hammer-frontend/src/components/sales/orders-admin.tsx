@@ -32,6 +32,7 @@ type OrderSummary = {
   latestPaymentAt: string | null;
   requiresTransport: boolean;
   transportAmount: number;
+  cuttingAmount?: number;
   requiresManualInvoice: boolean;
   manualInvoiceStatus: string;
   manualInvoiceNumber: string | null;
@@ -67,6 +68,7 @@ type OrderDetail = {
     discountTotal: number;
     taxTotal: number;
     transportAmount: number;
+    cuttingAmount?: number;
     /** Lo que se cobró de más con tarjeta (sin el 6% de descuento de contado). */
     cardPriceAmount?: number;
     grandTotal: number;
@@ -720,6 +722,12 @@ function DetailPanel({
                       <div className="flex justify-between">
                         <span>Transporte</span>
                         <span>{money(detail.totals.transportAmount)}</span>
+                      </div>
+                    )}
+                    {(detail.totals.cuttingAmount ?? 0) > 0 && (
+                      <div className="flex justify-between">
+                        <span>Corte de madera</span>
+                        <span>{money(detail.totals.cuttingAmount ?? 0)}</span>
                       </div>
                     )}
                     {(detail.totals.cardPriceAmount ?? 0) > 0 && (

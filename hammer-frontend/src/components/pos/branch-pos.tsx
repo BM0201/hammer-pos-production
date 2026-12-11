@@ -112,6 +112,8 @@ export function BranchPos({ branchId }: { branchId: string }) {
     isSubmittingPayment, includeTransport, setIncludeTransport,
     transportAmount, setTransportAmount, transportTouched, setTransportTouched,
     transportAmountValue, transportValidationError,
+    includeCutting, setIncludeCutting, cuttingAmount, setCuttingAmount, cuttingTouched, setCuttingTouched,
+    cuttingAmountValue, cuttingValidationError,
     completeTicket,
   } = usePosCheckout({
     order, ticketLines, reloadOrder,
@@ -292,7 +294,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
   }, [search, appliedQuery, products, activeProductIndex, isOffline, branchId, handleAddProductRow, setNoticeTimed]);
 
   const hasTicketLines = ticketLines.length > 0;
-  const displayedTotalAmount = Number(order?.grandTotal ?? 0) + transportAmountValue;
+  const displayedTotalAmount = Number(order?.grandTotal ?? 0) + transportAmountValue + cuttingAmountValue;
   const orderStatusLabel = STATUS_LABELS[order?.status ?? "DRAFT"] ?? (order?.status ?? "Borrador");
 
   // ── Loading ──
@@ -499,6 +501,14 @@ export function BranchPos({ branchId }: { branchId: string }) {
               setTransportTouched={setTransportTouched}
               transportAmountValue={transportAmountValue}
               transportValidationError={transportValidationError}
+              includeCutting={includeCutting}
+              setIncludeCutting={setIncludeCutting}
+              cuttingAmount={cuttingAmount}
+              setCuttingAmount={setCuttingAmount}
+              cuttingTouched={cuttingTouched}
+              setCuttingTouched={setCuttingTouched}
+              cuttingAmountValue={cuttingAmountValue}
+              cuttingValidationError={cuttingValidationError}
               onClearNotice={() => setNoticeTimed("")}
               canCollectHere={canCollectHere}
               canSendToCashier={canSendToCashier}
@@ -573,6 +583,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
         isSubmitting={isSubmittingPayment}
         ticketLines={ticketLines}
         transportAmount={transportAmountValue}
+        cuttingAmount={cuttingAmountValue}
       />
 
       <BelowCostOverrideDialog

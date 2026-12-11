@@ -19,10 +19,11 @@ export function retentionAmountFor(invoice: Prisma.Decimal, percent: number): Pr
 }
 
 /** Sube cada producto de la orden por `percent` y rehace sus totales. Devuelve cuánto subió y el total nuevo. */
-export async function raiseOrderLinePricesTx(tx: Prisma.TransactionClient, saleOrderId: string, percent: number, transportAmount?: Prisma.Decimal) {
-  const order = await tx.saleOrder.findUniqueOrThrow({ where: { id: saleOrderId }, select: { transportAmount: true, lines: true } });
+export async function raiseOrderLinePricesTx(tx: Prisma.TransactionClient, saleOrderId: string, percent: number, transportAmount?: Prisma.Decimal, cuttingAmount?: Prisma.Decimal) {
+  const order = await tx.saleOrder.findUniqueOrThrow({ where: { id: saleOrderId }, select: { transportAmount: true, cuttingAmount: true, lines: true } });
   const transport = transportAmount ?? order.transportAmount;
-  const before = aggregateOrderTotals(order.lines, transport);
+  const cutting = cuttingAmount ?? order.cuttingAmount;
+  const before = aggregateOrderTotals(order.lines, transport, cutting);
   const lines = [];
   for (const line of order.lines) {
     const unitPrice = raisedUnitPrice(line.unitPrice, percent);
@@ -30,7 +31,7 @@ export async function raiseOrderLinePricesTx(tx: Prisma.TransactionClient, saleO
     await tx.saleOrderLine.update({ where: { id: line.id }, data: { unitPrice, lineSubtotal } });
     lines.push({ lineSubtotal, discountAmount: line.discountAmount });
   }
-  const after = aggregateOrderTotals(lines, transport);
+  const after = aggregateOrderTotals(lines, transport, cutting);
   await tx.saleOrder.update({ where: { id: saleOrderId }, data: { subtotal: after.subtotal, grandTotal: after.grandTotal } });
   return { increase: after.grandTotal.sub(before.grandTotal), grandTotal: after.grandTotal };
 }

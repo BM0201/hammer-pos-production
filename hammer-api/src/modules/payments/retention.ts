@@ -38,13 +38,13 @@ export function assertRetentionTenders(
  */
 export async function prepareRetentionTx(
   tx: Prisma.TransactionClient,
-  input: { saleOrderId: string; percent: number | null | undefined; transportAmount?: Prisma.Decimal; creditCustomerId?: string | null; tenders: ReadonlyArray<{ method: PaymentMethod; amount: number; receivedUsdAmount?: number | null }> },
+  input: { saleOrderId: string; percent: number | null | undefined; transportAmount?: Prisma.Decimal; cuttingAmount?: Prisma.Decimal; creditCustomerId?: string | null; tenders: ReadonlyArray<{ method: PaymentMethod; amount: number; receivedUsdAmount?: number | null }> },
 ) {
   if (!assertRetentionTenders(input.percent, input.tenders)) return null;
   const percent = input.percent!;
   const onCredit = input.tenders.some((t) => t.method === PaymentMethod.CREDIT);
   const creditPercent = onCredit && input.creditCustomerId ? await creditSurchargePercentTx(tx, input.creditCustomerId) : 0;
-  const { grandTotal, increase } = await raiseOrderLinePricesTx(tx, input.saleOrderId, percent + creditPercent, input.transportAmount);
+  const { grandTotal, increase } = await raiseOrderLinePricesTx(tx, input.saleOrderId, percent + creditPercent, input.transportAmount, input.cuttingAmount);
   const retentionAmount = retentionAmountFor(grandTotal, percent);
   // Parte de la subida que es recargo de crédito (para anotarla en la orden).
   const creditSurcharge = creditPercent > 0 ? increase.mul(creditPercent).div(percent + creditPercent).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) : new Prisma.Decimal(0);

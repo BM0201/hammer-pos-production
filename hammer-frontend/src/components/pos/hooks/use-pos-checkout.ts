@@ -41,6 +41,19 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
   const [includeTransport, setIncludeTransport] = useState(false);
   const [transportAmount, setTransportAmount] = useState("");
   const [transportTouched, setTransportTouched] = useState(false);
+  // Corte de madera: mismo patrón que transporte, monto total por venta.
+  const [includeCutting, setIncludeCutting] = useState(false);
+  const [cuttingAmount, setCuttingAmount] = useState("");
+  const [cuttingTouched, setCuttingTouched] = useState(false);
+  const cuttingAmountNumber = Number(cuttingAmount);
+  const cuttingAmountValue = includeCutting && Number.isFinite(cuttingAmountNumber) && cuttingAmountNumber > 0 ? cuttingAmountNumber : 0;
+  const cuttingValidationError = useMemo(() => {
+    if (!includeCutting) return null;
+    if (!cuttingAmount.trim()) return "El corte de madera está activado, pero falta el monto.";
+    const parsed = Number(cuttingAmount);
+    if (!Number.isFinite(parsed) || parsed <= 0) return "El monto del corte debe ser un número mayor que 0.";
+    return null;
+  }, [includeCutting, cuttingAmount]);
 
   const transportAmountNumber = Number(transportAmount);
   const transportAmountValue =
@@ -83,6 +96,11 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
       onNotice(transportValidationError, 10000);
       return;
     }
+    if (includeCutting && cuttingValidationError) {
+      setCuttingTouched(true);
+      onNotice(cuttingValidationError, 10000);
+      return;
+    }
 
     const isDirectSale = target === "DIRECT";
 
@@ -123,6 +141,7 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
           retentionPercent: extras?.retentionPercent ?? null,
         };
         if (includeTransport) body.transportAmount = transportAmountValue;
+        if (includeCutting) body.cuttingAmount = cuttingAmountValue;
 
         const response = await apiFetch(`/api/sales/orders/${order.id}/direct-sale`, {
           method: "POST",
@@ -160,6 +179,7 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
       } else {
         const body: Record<string, unknown> = { requiresTransport: includeTransport };
         if (includeTransport) body.transportAmount = transportAmountValue;
+        if (includeCutting) body.cuttingAmount = cuttingAmountValue;
 
         const response = await apiFetch(`/api/sales/orders/${order.id}/submit`, {
           method: "POST",
@@ -186,6 +206,9 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
       setIncludeTransport(false);
       setTransportAmount("");
       setTransportTouched(false);
+      setIncludeCutting(false);
+      setCuttingAmount("");
+      setCuttingTouched(false);
       await reloadOrder();
       await loadRealtimeSummary();
       onCompleted();
@@ -211,6 +234,14 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
     setTransportTouched,
     transportAmountValue,
     transportValidationError,
+    includeCutting,
+    setIncludeCutting,
+    cuttingAmount,
+    setCuttingAmount,
+    cuttingTouched,
+    setCuttingTouched,
+    cuttingAmountValue,
+    cuttingValidationError,
     completeTicket,
   };
 }
