@@ -231,3 +231,9 @@ export function formatBankAccountOption(
   const amount = opts.balance.toLocaleString("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${base} · ${currency.symbol}${amount}`;
 }
+
+/** "YYYY-MM-DD" del día LOCAL del dispositivo (Managua). toISOString() da el día UTC: después de las 6 pm ya es "mañana". */
+export function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
