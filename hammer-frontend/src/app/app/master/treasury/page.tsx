@@ -402,7 +402,7 @@ export default function TreasuryPage() {
             {otherAccounts.map((a) => (
               <div
                 key={a.id}
-                className="flex w-full items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 hover:border-[var(--color-border-strong)]"
+                className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 hover:border-[var(--color-border-strong)]"
               >
                 <button
                   type="button"
@@ -410,20 +410,20 @@ export default function TreasuryPage() {
                   className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="neutral">{a.type === "SETTLEMENT" ? "Por liquidar" : a.type === "CUSTODY" ? "Custodia" : "Caja fuerte"}</Badge>
                       <span className="font-semibold text-[var(--color-text)]">{a.owner ?? a.accountAlias}</span>
                     </div>
                     <p className="truncate text-xs text-[var(--color-text-muted)]">{branchName(a.branchId)}</p>
                   </div>
                   <span className="shrink-0 text-base font-bold tabular-nums text-[var(--color-text)]">{money(a.balance.balance)}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-text-soft)]" />
                 </button>
                 {a.type === "SETTLEMENT" && a.balance.balance > 0 && (
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setSettlementSheetAccountId(a.id)}>
+                  <Button type="button" variant="secondary" size="sm" className="w-full sm:w-auto" onClick={() => setSettlementSheetAccountId(a.id)}>
                     Confirmar liquidación
                   </Button>
                 )}
-                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-text-soft)]" />
               </div>
             ))}
           </div>
@@ -641,7 +641,7 @@ function CashPositionRowItem({
         "border-[var(--color-border)] bg-[var(--color-surface)]",
       ].join(" ")}
     >
-      <button type="button" onClick={onToggle} className="flex w-full items-center justify-between gap-3 p-3 text-left">
+      <button type="button" onClick={onToggle} className="flex w-full flex-wrap items-center justify-between gap-3 p-3 text-left">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-[var(--color-text)]">{branch.name}</span>
@@ -661,7 +661,7 @@ function CashPositionRowItem({
             En tesorería {money(position.directDepositAvailable)} · Acumulado {money(position.accumulatedAmount)}
           </p>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="ml-auto shrink-0 text-right">
           <p className="text-xs text-[var(--color-text-muted)]">Depositable ahora</p>
           <p className="font-mono text-base font-bold tabular-nums text-[var(--color-text)]">{money(position.directDepositAvailable)}</p>
           {/* prompt-tesoreria-sin-transito.md v2 Commit 2 — sin "Incluye caja
@@ -713,7 +713,7 @@ function CashFundEditor({ branch, onSave }: { branch: Branch; onSave: (branchId:
         <div className="truncate text-xs font-semibold text-[var(--color-text)]">{branch.name}</div>
         <div className="text-[10px] text-[var(--color-text-muted)]">{branch.code}</div>
       </div>
-      <Input type="number" min="0" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Sin configurar" className="w-28 text-xs" />
+      <Input type="number" min="0" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Sin configurar" className="!w-28 text-xs" />
       {dirty && (
         <Button variant="secondary" size="sm" loading={saving} onClick={() => void save()} icon={<Check className="h-3.5 w-3.5" />}>Guardar</Button>
       )}
@@ -1540,12 +1540,12 @@ function DepositConfirmationPanel({ bankAccounts, branches, onConfirmed }: { ban
         <div className="space-y-1.5">
           {custodies.map((row) => (
             <div key={row.account.id} className="rounded-lg border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] p-3">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-[var(--color-text)]">{row.account.holderUser?.fullName ?? row.account.accountAlias}</p>
                   <p className="text-xs text-[var(--color-text-muted)]">{row.account.branch?.name ?? "Central"} · Enviado {money(row.balance.balance)}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">
                   {row.isLegacyCustody && (
                     <Button variant="ghost" size="sm" onClick={() => setReturning(row)}>Devolver a Tesorería</Button>
                   )}
