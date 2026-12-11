@@ -13,7 +13,8 @@ import { useOfflineCart } from "./hooks/use-offline-cart";
 import { useSession } from "@/lib/client/session";
 import { canInAnyAssignedBranch, CAPABILITIES } from "@/modules/rbac/policies";
 import { PrintModal } from "@/components/print/print-modal";
-import { AttendanceRollCallModal, localToday } from "@/components/cash-session/attendance-roll-call-modal";
+import { AttendanceRollCallModal } from "@/components/cash-session/attendance-roll-call-modal";
+import { localToday } from "@/lib/format";
 import { PosCatalogPanel } from "./components/pos-catalog-panel";
 import { PosTicketPanel } from "./components/pos-ticket-panel";
 import { ChargeDialog } from "./components/charge-dialog";
@@ -170,11 +171,12 @@ export function BranchPos({ branchId }: { branchId: string }) {
       const res = await apiFetch("/api/cashier/cash-sessions/open", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ physicalCashBoxId, openingBalance: balance, branchId }),
+        // El servidor espera openingAmount (openCashSessionSchema); con otro nombre rechaza con 400 mudo.
+        body: JSON.stringify({ physicalCashBoxId, openingAmount: balance, branchId }),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setGateError((err as { message?: string })?.message ?? "No se pudo abrir la sesión.");
+        const err = (await res.json().catch(() => ({}))) as { message?: string; error?: { message?: string } };
+        setGateError(err.error?.message ?? err.message ?? "No se pudo abrir la sesión.");
         return;
       }
       // Reload context so hasOpenCashSession becomes true
