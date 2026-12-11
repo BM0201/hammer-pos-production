@@ -79,7 +79,8 @@ export async function detectSalesDecisions(ctx: BrainDetectorContext): Promise<B
 
   for (const order of orders) {
     const computedSubtotal = order.lines.reduce((sum, line) => sum + n(line.lineSubtotal), 0);
-    const computedGrandTotal = computedSubtotal + n(order.taxTotal) + n(order.transportAmount);
+    // Tarjeta (+6%) y recargo de crédito ya van dentro de grandTotal (schema SaleOrder); sin sumarlos cada venta con tarjeta salía "inconsistente".
+    const computedGrandTotal = computedSubtotal + n(order.taxTotal) + n(order.transportAmount) + n(order.cardPriceAmount) + n(order.creditSurchargeAmount);
     const postedPayments = order.payments.filter((payment) => payment.status === "POSTED");
     const voidedPayments = order.payments.filter((payment) => payment.status === "VOIDED");
     const postedPaymentTotal = postedPayments.reduce((sum, payment) => sum + n(payment.amount), 0);
