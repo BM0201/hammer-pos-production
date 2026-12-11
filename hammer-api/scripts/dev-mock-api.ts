@@ -552,7 +552,7 @@ const mockAssignments = new Set<string>();
 const mockStandardPrices = new Map<string, number>([["p-varilla", 185], ["p-quintal", 2450], ["p-pintura", 360], ["p-plywood", 300]]);
 const MOCK_USD_RATE = 36.6243;
 let mockRivasTender = { method: "CASH", referenceNumber: "" };
-const mockExchangeRates: Array<Record<string, unknown>> = [];
+const mockExchangeRates: Array<Record<string, unknown>> = [{ id: "xr-0", fromCurrency: "USD", toCurrency: "NIO", rate: String(MOCK_USD_RATE), effectiveAt: "2026-12-10T12:00:00.000Z", source: "MANUAL", createdBy: { fullName: "Master Demo", username: "master" } }];
 function mockRivasSummary() {
   return { id: "so-riv-1", orderNumber: "SO-RIV-MWPGCFFO", status: "PAID", grandTotal: 7600, commercialDate: "2026-11-20", createdAt: "2026-11-20T20:51:00Z",
     branch: { id: "br-central", code: "RIV", name: "Rivas" }, customerName: null, createdByName: "Cajera Rivas", linesCount: 1, cancellable: true,
@@ -753,7 +753,15 @@ const server = http.createServer(async (req, res) => {
     const branchId = url.searchParams.get("branchId");
     return ok(res, mockBankAccounts.filter((a) => !branchId || a.branchIds.length === 0 || a.branchIds.includes(branchId)));
   }
-  if (path === "/api/master/treasury/bank-accounts/with-balances") return ok(res, mockBankAccounts.map((a) => ({ ...a, type: "BANK", branchId: null, isActive: true, acceptsCustomerPayments: true, cards: [], balance: { openingBalance: 0, openingBalanceAt: "2026-12-01T00:00:00.000Z", totalIn: 1000, totalOut: 0, balance: 1000, pendingOpening: false } })));
+  if (path === "/api/master/treasury/bank-accounts/with-balances") {
+    // Tesorería (pantalla Master): bancos con saldo + una cuenta "Por liquidar" (tarjeta) y una caja fuerte, para ver todas las tarjetas de la portada.
+    const bal = (balance: number, pendingOpening = false) => ({ openingBalance: 0, openingBalanceAt: pendingOpening ? null : "2026-12-01T00:00:00.000Z", totalIn: balance, totalOut: 0, balance, pendingOpening });
+    return ok(res, [
+      ...mockBankAccounts.map((a, i) => ({ ...a, type: "BANK", branchId: null, isActive: true, acceptsCustomerPayments: true, cards: i === 0 ? [{ id: "card-1", accountId: a.id, label: "Tarjeta compras", brand: "VISA", last4: "4421", cardType: "DEBIT", isActive: true }] : [], balance: bal(i === 0 ? 48250.5 : 1200, i === 1) })),
+      { id: "ta-settle", type: "SETTLEMENT", bankName: "BAC", accountAlias: "Por liquidar · tarjeta", accountNumber: "", currencyCode: "NIO", branchId: null, branchIds: [], isActive: true, owner: null, acceptsCustomerPayments: false, cards: [], balance: bal(6380) },
+      { id: "ta-safe", type: "SAFE", bankName: "Caja fuerte", accountAlias: "Caja fuerte Central", accountNumber: "", currencyCode: "NIO", branchId: "br-central", branchIds: [], isActive: true, owner: null, acceptsCustomerPayments: false, cards: [], balance: bal(15000) },
+    ]);
+  }
   const bankAccountPatch = path.match(/^\/api\/master\/treasury\/bank-accounts\/([^/]+)$/);
   if (bankAccountPatch && method === "PATCH") {
     const body = await readJson(req);
@@ -761,16 +769,47 @@ const server = http.createServer(async (req, res) => {
     if (acc && Array.isArray(body.branchIds)) acc.branchIds = body.branchIds as string[];
     return ok(res, acc);
   }
-  if (/^\/api\/master\/treasury\/bank-accounts\/[^/]+\/ledger$/.test(path)) return ok(res, { rows: [], rangeStartBalance: 0, totalCount: 0 });
+  if (/^\/api\/master\/treasury\/bank-accounts\/[^/]+\/ledger$/.test(path)) {
+    const day = (d: number) => new Date(Date.UTC(2026, 11, d, 15)).toISOString();
+    return ok(res, { rangeStartBalance: 0, totalCount: 3, rows: [
+      { id: "le-3", direction: "OUT", amount: 2500, entryType: "SUPPLIER_PAYMENT", counterpartyType: "SUPPLIER", counterpartyName: "Ferretería El Clavo", reference: "CK-0012", notes: null, occurredAt: day(9), runningBalance: 45750.5, bankDeposit: null },
+      { id: "le-2", direction: "IN", amount: 18250.5, entryType: "DEPOSIT_CONFIRMED", counterpartyType: "BRANCH", counterpartyName: "Masaya", reference: "DEP-7781", notes: null, occurredAt: day(5), runningBalance: 48250.5, bankDeposit: { id: "bd-2", voidedAt: null, voidReason: null, confirmedBy: { fullName: "Master Demo", username: "master" } } },
+      { id: "le-1", direction: "IN", amount: 30000, entryType: "DEPOSIT_CONFIRMED", counterpartyType: "BRANCH", counterpartyName: "Rivas", reference: "DEP-7702", notes: null, occurredAt: day(2), runningBalance: 30000, bankDeposit: { id: "bd-1", voidedAt: day(3), voidReason: "Depósito duplicado", confirmedBy: { fullName: "Master Demo", username: "master" } } },
+    ] });
+  }
   if (path === "/api/master/treasury/position") {
     const z = { total: 0, byCurrency: {} };
-    return ok(res, { banks: z, settlement: z, safe: z, custody: z, latestExchangeRate: null, accountsPendingOpening: [] });
+    return ok(res, {
+      banks: { total: 48250.5, byCurrency: { NIO: 48250.5, USD: 1200 } }, settlement: { total: 6380, byCurrency: { NIO: 6380 } }, safe: { total: 15000, byCurrency: { NIO: 15000 } }, custody: z,
+      latestExchangeRate: { rate: MOCK_USD_RATE, effectiveAt: "2026-12-10T12:00:00.000Z", source: "MANUAL" },
+      accountsPendingOpening: [{ id: "ba-2", bankName: "Banpro", accountAlias: "Dólares", type: "BANK" }],
+    });
   }
-  if (path === "/api/master/treasury/deposit-policy" && method === "GET") return ok(res, []);
-  if (path === "/api/master/treasury/cash-positions") return ok(res, []);
-  if (path === "/api/master/treasury/custody-accounts") return ok(res, []);
-  if (path === "/api/master/treasury/payables") return ok(res, []);
-  if (path === "/api/master/treasury/deposit-summary") return ok(res, { period: { from: "2026-12-01", to: "2026-12-10" }, deposited: { total: 0, count: 0, accountsCount: 0 }, byAccount: [], byBranch: [] });
+  if (path === "/api/master/treasury/deposit-policy" && method === "GET") return ok(res, [{ id: "dp-1", branchId: "br-central", thresholdAmount: "30000", maxDaysHolding: 3 }]);
+  if (path === "/api/master/treasury/cash-positions") {
+    // Una sucursal en cada estado que Tesorería distingue: lista para depositar, acumulando y al día.
+    const pos = (branchId: string, accumulatedAmount: number, state: string, policy: { thresholdAmount: number; maxDaysHolding: number } | null) => ({
+      branchId, cashInDrawerToday: 4200, accumulatedAmount, cashFundAmount: 400, pendingDeposit: accumulatedAmount + 4200, pendingDepositNote: null,
+      directDepositAvailable: accumulatedAmount, inTransitAmount: 0, state, policy,
+      projection: policy ? { earliestDate: "2026-12-12", likelyDate: "2026-12-13", basis: "promedio 7 días", confidence: "MEDIUM" } : null, anomaly: null,
+    });
+    return ok(res, [
+      { branch: { id: "br-central", code: "CEN", name: "Central" }, position: pos("br-central", 34120, "READY", { thresholdAmount: 30000, maxDaysHolding: 3 }), consecutivePostponements: 1 },
+      { branch: { id: "br-demo", code: "DEMO", name: "Demo antigüedad" }, position: pos("br-demo", 9800, "ACCUMULATING", null), consecutivePostponements: 0 },
+      { branch: { id: mockWarehouse.id, code: mockWarehouse.code, name: mockWarehouse.name }, position: pos(mockWarehouse.id, 0, "CLEAR", null), consecutivePostponements: 0 },
+    ]);
+  }
+  if (path === "/api/master/treasury/custody-accounts") return ok(res, [
+    { account: { id: "cu-1", accountAlias: "Custodia Central", branch: { id: "br-central", code: "CEN", name: "Central" }, holderUser: { id: "u-2", fullName: "Cajera Central" } }, balance: { openingBalance: 0, openingBalanceAt: null, totalIn: 12500, totalOut: 0, balance: 12500, pendingOpening: false }, intendedBankAccountId: "ba-1", isLegacyCustody: false },
+  ]);
+  if (path === "/api/master/treasury/retained-cash-expenses") return ok(res, []);
+  if (path === "/api/master/treasury/entries-by-account") return ok(res, [
+    { account: { id: "ba-1", bankName: "BAC", accountAlias: "Operativa", accountNumber: "100200300", currencyCode: "NIO" }, total: 48250.5, breakdown: [{ entryType: "DEPOSIT_CONFIRMED", total: 48250.5, count: 2 }] },
+  ]);
+  if (path === "/api/master/treasury/payables") return ok(res, [
+    { supplierId: "sup-1", supplierName: "Ferretería El Clavo", totalDebt: 12000, totalPaid: 2500, totalBalance: 9500, orders: [{ purchaseOrderId: "po-1", orderNumber: "PO-000031", debt: 12000, paid: 2500, balance: 9500, dueDate: "2026-12-20", daysOverdue: null }] },
+  ]);
+  if (path === "/api/master/treasury/deposit-summary") return ok(res, { period: { from: "2026-12-01", to: "2026-12-11" }, deposited: { total: 48250.5, count: 2, accountsCount: 1 }, byAccount: [{ accountId: "ba-1", bankName: "BAC", accountAlias: "Operativa", accountNumber: "100200300", currencyCode: "NIO", total: 48250.5, count: 2, lastDepositAt: "2026-12-05T15:00:00.000Z" }], byBranch: [{ branchId: "br-central", branchName: "Central", total: 48250.5, count: 2 }] });
   if (path === "/api/cashier/exchange-rate") return ok(res, { usdToNioRate: MOCK_USD_RATE });
 
   // Historial de Master: la venta de Rivas que se cobró como efectivo y fue transferencia (para probar "Corregir").
