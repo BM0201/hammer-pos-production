@@ -395,7 +395,7 @@ function TreasuryScreen() {
               </div>
               {position.accountsPendingOpening.length > 0 && (
                 <p className="mt-2 rounded-lg bg-[var(--color-warning-50)] px-3 py-2 text-xs text-[var(--color-warning-700)]">
-                  {position.accountsPendingOpening.length} cuenta(s) sin saldo de apertura declarado — su saldo de abajo es solo el movimiento desde que se cargaron, no el real. Abrí la cuenta y tocá "Declarar saldo de apertura".
+                  {position.accountsPendingOpening.length} cuenta(s) sin saldo de apertura declarado — su saldo de abajo es solo el movimiento desde que se cargaron, no el real. Abrí la cuenta y tocá “Declarar saldo de apertura”.
                 </p>
               )}
             </Card>
