@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import type { Route } from "next";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
-import { Landmark, Plus, X, Check, RefreshCcw, PiggyBank, Wallet, Vault, Users, ArrowLeftRight, ChevronLeft, ChevronRight, AlarmClock, ListFilter, CreditCard, Banknote } from "lucide-react";
+import { Landmark, Plus, X, Check, RefreshCcw, PiggyBank, Wallet, Vault, Users, ArrowLeft, ArrowLeftRight, ChevronLeft, ChevronRight, AlarmClock, ListFilter, CreditCard, Banknote } from "lucide-react";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -121,16 +123,54 @@ const STATE_PRIORITY: Record<CashIndicatorState, number> = {
 const FLAGGED_STATES = new Set<CashIndicatorState>(["APPROACHING", "READY", "OVERDUE", "CRITICAL"]);
 
 /**
+ * Tesorería en una sola puerta, igual que RRHH (hr-hub.tsx): una portada con
+ * cuánto hay y una tarjeta por tema; cada tarjeta abre su sección (?sec=…,
+ * con enlace propio y "volver"). Las secciones reusan los bloques que ya
+ * existían — acá no hay lógica nueva de dinero.
+ */
+const SECTIONS = [
+  { key: "sucursales", group: "La plata de hoy", icon: Wallet, title: "Efectivo en sucursales", desc: "Cuánto hay en cada sucursal y en la Central. Depositar a cuenta o pagar un gasto con ese efectivo." },
+  { key: "confirmar", group: "La plata de hoy", icon: Users, title: "Por confirmar", desc: "Plata enviada desde caja que falta confirmar en el banco, y tarjeta por liquidar." },
+  { key: "cuentas", group: "Cuentas y pagos", icon: Landmark, title: "Cuentas", desc: "Bancos y caja fuerte: saldo, movimientos, anular un depósito y qué sucursales usan cada cuenta." },
+  { key: "pagos", group: "Cuentas y pagos", icon: Banknote, title: "Pagos", desc: "Pagar a proveedor, planilla o gasto desde una cuenta, y lo que falta por pagar." },
+  { key: "tasa", group: "Consulta y ajustes", icon: ArrowLeftRight, title: "Tipo de cambio", desc: "La tasa del dólar vigente y su histórico." },
+  { key: "historial", group: "Consulta y ajustes", icon: ListFilter, title: "Historial", desc: "Qué entró a cada cuenta en un rango de fechas." },
+  { key: "ajustes", group: "Consulta y ajustes", icon: AlarmClock, title: "Ajustes", desc: "Sencillo con el que abre cada caja y política de depósito por sucursal." },
+] as const;
+type SectionKey = (typeof SECTIONS)[number]["key"];
+const SECTION_GROUPS = [...new Set(SECTIONS.map((s) => s.group))];
+// Configuración enlaza a #sencillo y #politica-de-deposito: esos bloques viven en Ajustes.
+const AJUSTES_HASHES = new Set(["#sencillo", "#politica-de-deposito"]);
+
+export default function TreasuryPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-[var(--color-text-muted)]">Cargando Tesorería…</div>}>
+      <TreasuryScreen />
+    </Suspense>
+  );
+}
+
+/**
  * prompt-libro-mayor-tesoreria.md §6 — la pantalla lidera con el dinero
  * (6.1 posición, 6.2 lista con saldo real), no con metadatos. La palabra
  * "esperado" no es adorno: Hammer no se conecta al banco.
  */
-export default function TreasuryPage() {
+function TreasuryScreen() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [hashSec, setHashSec] = useState<SectionKey | null>(null);
+  useEffect(() => { if (AJUSTES_HASHES.has(window.location.hash)) setHashSec("ajustes"); }, []);
+  const sec = (params.get("sec") as SectionKey | null) ?? hashSec;
+  const current = SECTIONS.find((s) => s.key === sec) ?? null;
+  const go = (key: SectionKey | null) => { setHashSec(null); router.push((key ? `${pathname}?sec=${key}` : pathname) as Route); };
+  const [refreshKey, setRefreshKey] = useState(0);
+
   const [branches, setBranches] = useState<Branch[]>([]);
-  // Configuración enlaza a #sencillo y #politica-de-deposito: esas tarjetas aparecen al cargar, así que se salta ahí después.
+  // El hash se salta a su tarjeta cuando Ajustes ya está en pantalla con las sucursales cargadas.
   useEffect(() => {
-    if (branches.length > 0 && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-  }, [branches.length]);
+    if (branches.length > 0 && current?.key === "ajustes" && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [branches.length, current?.key]);
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [position, setPosition] = useState<Position | null>(null);
   const [policies, setPolicies] = useState<DepositPolicy[]>([]);
@@ -264,209 +304,286 @@ export default function TreasuryPage() {
   const accountBranchesLabel = (a: BankAccount) =>
     a.branchIds?.length ? a.branchIds.map((id) => branches.find((b) => b.id === id)?.name ?? id).join(", ") : branchName(a.branchId);
   const bankAccountsOnly = accounts.filter((a) => a.type === "BANK");
-  const otherAccounts = accounts.filter((a) => a.type !== "BANK");
+  const settlementAccounts = accounts.filter((a) => a.type === "SETTLEMENT");
+  const safeAndCustodyAccounts = accounts.filter((a) => a.type === "SAFE" || a.type === "CUSTODY");
+  const urgentCount = cashPositions.filter((r) => FLAGGED_STATES.has(treasuryVisibleState(r.position.state))).length;
+  // Lo que la portada resume sin pedir nada extra: todo sale de lo que la página ya carga.
+  const pendingDeposit = computeTreasuryTotals(cashPositions.map((r) => r.position)).pendingDeposit;
+  const pendingConfirm = (position?.custody.byCurrency.NIO ?? 0) + (position?.settlement.byCurrency.NIO ?? 0);
+  const sectionMeta: Record<SectionKey, string> = {
+    sucursales: pendingDeposit > 0 ? `${money(pendingDeposit)} para depositar` : "Nada pendiente de depositar",
+    confirmar: pendingConfirm > 0 ? `${money(pendingConfirm)} por confirmar` : "Nada por confirmar",
+    cuentas: `${bankAccountsOnly.length} cuenta${bankAccountsOnly.length === 1 ? "" : "s"}${position?.accountsPendingOpening.length ? ` · ${position.accountsPendingOpening.length} sin apertura` : ""}`,
+    pagos: "",
+    tasa: position?.latestExchangeRate ? `1 USD = ${position.latestExchangeRate.rate} NIO` : "Sin tasa cargada",
+    historial: depositSummary ? `Depositado este mes: ${money(depositSummary.deposited.total)}` : "",
+    ajustes: `${policies.length} de ${branches.length} sucursales con política de depósito`,
+  };
+
+  const otherAccountsCard = (title: string, list: BankAccount[]) => list.length > 0 && (
+    <Card className="p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <ArrowLeftRight className="h-4 w-4 text-[var(--color-master-600)]" />
+        <h2 className="text-sm font-semibold text-[var(--color-text)]">{title}</h2>
+      </div>
+      <div className="space-y-1.5">
+        {list.map((a) => (
+          <div
+            key={a.id}
+            className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 hover:border-[var(--color-border-strong)]"
+          >
+            <button
+              type="button"
+              onClick={() => setDetailAccountId(a.id)}
+              className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="neutral">{a.type === "SETTLEMENT" ? "Por liquidar" : a.type === "CUSTODY" ? "Custodia" : "Caja fuerte"}</Badge>
+                  <span className="font-semibold text-[var(--color-text)]">{a.owner ?? a.accountAlias}</span>
+                </div>
+                <p className="truncate text-xs text-[var(--color-text-muted)]">{branchName(a.branchId)}</p>
+              </div>
+              <span className="shrink-0 text-base font-bold tabular-nums text-[var(--color-text)]">{money(a.balance.balance)}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-text-soft)]" />
+            </button>
+            {a.type === "SETTLEMENT" && a.balance.balance > 0 && (
+              <Button type="button" variant="secondary" size="sm" className="w-full sm:w-auto" onClick={() => setSettlementSheetAccountId(a.id)}>
+                Confirmar liquidación
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
 
   return (
-    <section className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-1 rounded-full" style={{ background: "var(--color-master-600)" }} />
-          <div>
-            <h1 className="text-lg font-semibold text-[var(--color-text)]">Tesorería</h1>
-            <p className="text-sm text-[var(--color-text-muted)]">Dónde está la plata ahora — los saldos se calculan del libro mayor, nunca se editan.</p>
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {current ? (
+            <button type="button" onClick={() => go(null)} className="hm-module-card flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-sm font-medium text-[var(--color-text)]">
+              <ArrowLeft className="h-4 w-4" aria-hidden /> Toda la Tesorería
+            </button>
+          ) : (
+            <div className="h-8 w-1 rounded-full" style={{ background: "var(--color-master-600)" }} />
+          )}
+          <div className="min-w-0 flex-1">
+            <h1 className="flex items-center gap-2 text-lg font-semibold text-[var(--color-text)]">
+              {current && <current.icon className="h-4 w-4 text-[var(--color-master-500)]" aria-hidden />}
+              {current ? current.title : "Tesorería"}
+            </h1>
+            <p className="text-sm text-[var(--color-text-muted)]">{current ? current.desc : "Dónde está la plata ahora — los saldos se calculan del libro mayor, nunca se editan."}</p>
           </div>
         </div>
-        <Button variant="ghost" size="sm" loading={loading} onClick={() => void load()} icon={<RefreshCcw className="h-3.5 w-3.5" />}>Actualizar</Button>
+        <Button variant="ghost" size="sm" loading={loading} onClick={() => { setRefreshKey((k) => k + 1); void load(); }} icon={<RefreshCcw className="h-3.5 w-3.5" />}>Actualizar</Button>
       </div>
 
-      {/* 6.1 · Posición — prompt-tesoreria-sin-transito.md Fase 2: Tesorería es
-          el punto final, el retenido solo se deposita. "En tránsito" es del
-          día (Caja, Destino del efectivo, Operación del día) — acá ya no se
-          muestra. El grid queda en 3 columnas. */}
-      {position && (
-        <Card className="p-4">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <PositionTile icon={Landmark} label="Bancos" data={position.banks} rate={position.latestExchangeRate} />
-            <PositionTile icon={Wallet} label="Por liquidar" data={position.settlement} rate={position.latestExchangeRate} />
-            <PositionTile icon={Vault} label="Caja fuerte" data={position.safe} rate={position.latestExchangeRate} />
-          </div>
-          {position.accountsPendingOpening.length > 0 && (
-            <p className="mt-2 rounded-lg bg-[var(--color-warning-50)] px-3 py-2 text-xs text-[var(--color-warning-700)]">
-              {position.accountsPendingOpening.length} cuenta(s) sin saldo de apertura declarado — su saldo de abajo es solo el movimiento desde que se cargaron, no el real. Abrí la cuenta y tocá "Declarar saldo de apertura".
-            </p>
-          )}
-        </Card>
-      )}
-
-      {/* H-7 (prompt-tesoreria-cerrar-circuito.md) — tasa vigente + histórico. Nunca convierte saldos acá: solo se muestra, con fecha y fuente. */}
-      <ExchangeRatePanel onSaved={() => void load()} />
-
-      {/* Totales consolidados — Tesorería pasa de tablero informativo a operativo: cuánto hay
-          acumulado/para depositar/en tránsito en las sucursales, y cuánto se depositó ya este mes. */}
-      {cashPositions.length > 0 && <TreasuryTotalsBar cashPositions={cashPositions} depositSummary={depositSummary} />}
-
-      {/* Efectivo por sucursal (prompt-ajustes-finales-tesoreria.md §1) — lo que antes vivía
-          comprimido en el sidebar de Master, acá sin ninguna sucursal oculta detrás de un link. */}
-      {cashPositions.length > 0 && (
-        <Card className="p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-[var(--color-master-600)]" />
-              <h2 className="text-sm font-semibold text-[var(--color-text)]">Efectivo por sucursal</h2>
-            </div>
-            {(() => {
-              const urgentCount = cashPositions.filter((r) => FLAGGED_STATES.has(treasuryVisibleState(r.position.state))).length;
-              return urgentCount > 0 ? <Badge variant="warning">{urgentCount} necesitan atención</Badge> : null;
-            })()}
-          </div>
-          <div className="space-y-1.5">
-            {[...cashPositions]
-              .sort((a, b) => STATE_PRIORITY[treasuryVisibleState(a.position.state)] - STATE_PRIORITY[treasuryVisibleState(b.position.state)])
-              .map((row) => (
-                <CashPositionRowItem
-                  key={row.branch.id}
-                  branch={row.branch}
-                  position={row.position}
-                  consecutivePostponements={row.consecutivePostponements}
-                  expanded={expandedCashBranchId === row.branch.id}
-                  onToggle={() => setExpandedCashBranchId((current) => (current === row.branch.id ? null : row.branch.id))}
-                  onRegisterExpense={() => setExpenseSheetBranchId(row.branch.id)}
-                  onDeposit={() => setDepositSheetBranchId(row.branch.id)}
-                  refreshKey={expenseListRefreshKey}
-                />
-              ))}
-          </div>
-        </Card>
-      )}
-
-      {/* 6.2 · Cuentas bancarias, con saldo real */}
-      <Card className="p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Landmark className="h-4 w-4 text-[var(--color-master-600)]" />
-            <h2 className="text-sm font-semibold text-[var(--color-text)]">Cuentas bancarias</h2>
-          </div>
-          <Button variant="success" size="sm" onClick={() => setShowAddAccount(true)} icon={<Plus className="h-3.5 w-3.5" />}>Agregar cuenta</Button>
-        </div>
-        {bankAccountsOnly.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[var(--color-text-muted)]">Sin cuentas registradas todavía.</p>
-        ) : (
-          <div className="space-y-1.5">
-            {bankAccountsOnly.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => setDetailAccountId(a.id)}
-                className="flex w-full items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-left hover:border-[var(--color-border-strong)]"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[var(--color-text)]">{a.bankName}</span>
-                      <Badge variant={a.currencyCode === "USD" ? "success" : "info"}>{a.currencyCode === "USD" ? "Dólares" : "Córdobas"}</Badge>
-                      {!a.isActive && <Badge variant="neutral">Inactiva</Badge>}
-                    </div>
-                    <p className="truncate text-xs text-[var(--color-text-muted)]">{a.owner ?? a.accountAlias} · <span className="font-mono">{a.accountNumber}</span> · {accountBranchesLabel(a)}</p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <div className="text-right">
-                    {a.balance.pendingOpening ? (
-                      <span className="text-xs font-semibold text-[var(--color-warning-600)]">Pendiente de apertura</span>
-                    ) : (
-                      <span className="text-lg font-bold tabular-nums text-[var(--color-text)]">{a.currencyCode === "USD" ? "$" : "C$"}{a.balance.balance.toLocaleString("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    )}
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-[var(--color-text-soft)]" />
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      {/* Tarjetas ligadas + pagos SALIENTES desde una cuenta registrada */}
-      <AccountPaymentsPanel accounts={bankAccountsOnly} onChanged={() => void load()} />
-
-      {/* Cuentas por pagar — prompt-cxp.md Fase 4 */}
-      <PayablesPanel />
-
-      {/* Cuentas de tesorería no-bancarias (SETTLEMENT/CUSTODY/SAFE) — de solo lectura salvo SAFE, que Master crea a mano */}
-      {otherAccounts.length > 0 && (
-        <Card className="p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <ArrowLeftRight className="h-4 w-4 text-[var(--color-master-600)]" />
-            <h2 className="text-sm font-semibold text-[var(--color-text)]">Por liquidar, custodia y caja fuerte</h2>
-          </div>
-          <div className="space-y-1.5">
-            {otherAccounts.map((a) => (
-              <div
-                key={a.id}
-                className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 hover:border-[var(--color-border-strong)]"
-              >
-                <button
-                  type="button"
-                  onClick={() => setDetailAccountId(a.id)}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="neutral">{a.type === "SETTLEMENT" ? "Por liquidar" : a.type === "CUSTODY" ? "Custodia" : "Caja fuerte"}</Badge>
-                      <span className="font-semibold text-[var(--color-text)]">{a.owner ?? a.accountAlias}</span>
-                    </div>
-                    <p className="truncate text-xs text-[var(--color-text-muted)]">{branchName(a.branchId)}</p>
-                  </div>
-                  <span className="shrink-0 text-base font-bold tabular-nums text-[var(--color-text)]">{money(a.balance.balance)}</span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-text-soft)]" />
-                </button>
-                {a.type === "SETTLEMENT" && a.balance.balance > 0 && (
-                  <Button type="button" variant="secondary" size="sm" className="w-full sm:w-auto" onClick={() => setSettlementSheetAccountId(a.id)}>
-                    Confirmar liquidación
-                  </Button>
-                )}
+      {!current && (
+        <>
+          {/* 6.1 · Posición — prompt-tesoreria-sin-transito.md Fase 2: Tesorería es
+              el punto final, el retenido solo se deposita. "En tránsito" es del
+              día (Caja, Destino del efectivo, Operación del día) — acá ya no se
+              muestra. El grid queda en 3 columnas. */}
+          {position && (
+            <Card className="p-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <PositionTile icon={Landmark} label="Bancos" data={position.banks} rate={position.latestExchangeRate} />
+                <PositionTile icon={Wallet} label="Por liquidar" data={position.settlement} rate={position.latestExchangeRate} />
+                <PositionTile icon={Vault} label="Caja fuerte" data={position.safe} rate={position.latestExchangeRate} />
               </div>
-            ))}
-          </div>
-        </Card>
+              {position.accountsPendingOpening.length > 0 && (
+                <p className="mt-2 rounded-lg bg-[var(--color-warning-50)] px-3 py-2 text-xs text-[var(--color-warning-700)]">
+                  {position.accountsPendingOpening.length} cuenta(s) sin saldo de apertura declarado — su saldo de abajo es solo el movimiento desde que se cargaron, no el real. Abrí la cuenta y tocá "Declarar saldo de apertura".
+                </p>
+              )}
+            </Card>
+          )}
+
+          {SECTION_GROUPS.map((group) => (
+            <div key={group} className="space-y-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{group}</h2>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {SECTIONS.filter((s) => s.group === group).map((s) => {
+                  const badge = s.key === "sucursales" && urgentCount > 0 ? `${urgentCount} necesitan atención` : s.key === "confirmar" && pendingConfirm > 0 ? "Pendiente" : null;
+                  return (
+                    <button
+                      key={s.key}
+                      type="button"
+                      onClick={() => go(s.key)}
+                      className="hm-module-card flex min-h-[72px] items-start gap-3 p-3 text-left transition-colors hover:border-[var(--color-master-500)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-master-500)]"
+                    >
+                      <s.icon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-master-500)]" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
+                          {s.title}
+                          {badge && <Badge variant="warning">{badge}</Badge>}
+                        </span>
+                        <span className="block text-xs leading-snug text-[var(--color-text-secondary)]">{s.desc}</span>
+                        {sectionMeta[s.key] && <span className="mt-1 block text-xs font-semibold text-[var(--color-text)]">{sectionMeta[s.key]}</span>}
+                      </span>
+                      <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-text-soft)]" aria-hidden />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </>
       )}
 
-      {/* Confirmación de depósitos — Pantalla 4 */}
-      <DepositConfirmationPanel bankAccounts={bankAccountsOnly} branches={branches} onConfirmed={() => void load()} />
+      {/* Cada sección reusa los bloques de siempre; `key` remonta los paneles que cargan solos al tocar Actualizar. */}
+      {current && (
+        <div key={refreshKey} className="space-y-5">
+          {current.key === "sucursales" && cashPositions.length > 0 && (
+            <>
+              {/* Totales consolidados — cuánto hay acumulado/para depositar en las sucursales, y cuánto se depositó ya este mes. */}
+              <TreasuryTotalsBar cashPositions={cashPositions} depositSummary={depositSummary} />
+              {/* Efectivo por sucursal (prompt-ajustes-finales-tesoreria.md §1) — sin ninguna sucursal oculta detrás de un link. */}
+              <Card className="p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="h-4 w-4 text-[var(--color-master-600)]" />
+                    <h2 className="text-sm font-semibold text-[var(--color-text)]">Efectivo por sucursal</h2>
+                  </div>
+                  {urgentCount > 0 && <Badge variant="warning">{urgentCount} necesitan atención</Badge>}
+                </div>
+                <div className="space-y-1.5">
+                  {[...cashPositions]
+                    .sort((a, b) => STATE_PRIORITY[treasuryVisibleState(a.position.state)] - STATE_PRIORITY[treasuryVisibleState(b.position.state)])
+                    .map((row) => (
+                      <CashPositionRowItem
+                        key={row.branch.id}
+                        branch={row.branch}
+                        position={row.position}
+                        consecutivePostponements={row.consecutivePostponements}
+                        expanded={expandedCashBranchId === row.branch.id}
+                        onToggle={() => setExpandedCashBranchId((current) => (current === row.branch.id ? null : row.branch.id))}
+                        onRegisterExpense={() => setExpenseSheetBranchId(row.branch.id)}
+                        onDeposit={() => setDepositSheetBranchId(row.branch.id)}
+                        refreshKey={expenseListRefreshKey}
+                      />
+                    ))}
+                </div>
+              </Card>
+            </>
+          )}
 
-      {/* §5 · Entradas por cuenta, en un rango */}
-      <EntriesByAccountPanel branches={branches} />
+          {current.key === "confirmar" && (
+            <>
+              {/* Confirmación de depósitos — Pantalla 4 */}
+              <DepositConfirmationPanel bankAccounts={bankAccountsOnly} branches={branches} onConfirmed={() => void load()} />
+              {otherAccountsCard("Tarjeta por liquidar", settlementAccounts)}
+              {pendingConfirm <= 0 && settlementAccounts.length === 0 && (
+                <p className="py-6 text-center text-sm text-[var(--color-text-muted)]">Nada por confirmar: no hay plata enviada desde caja ni tarjeta por liquidar.</p>
+              )}
+            </>
+          )}
 
-      {/* 6.5 · Configuración, al final */}
-      <Card id="sencillo" className="scroll-mt-4 p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <PiggyBank className="h-4 w-4 text-[var(--color-master-600)]" />
-          <h2 className="text-sm font-semibold text-[var(--color-text)]">Sencillo actual por sucursal</h2>
-        </div>
-        <p className="mb-3 text-xs text-[var(--color-text-muted)]">
-          Cuánto sencillo (billetes pequeños y monedas) tiene hoy cada sucursal. Al guardarlo, la caja propone abrir con este monto hasta el próximo cierre contado.
-        </p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {branches.map((branch) => (
-            <CashFundEditor key={branch.id} branch={branch} onSave={saveCashFund} />
-          ))}
-        </div>
-      </Card>
+          {current.key === "cuentas" && (
+            <>
+              {/* 6.2 · Cuentas bancarias, con saldo real */}
+              <Card className="p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Landmark className="h-4 w-4 text-[var(--color-master-600)]" />
+                    <h2 className="text-sm font-semibold text-[var(--color-text)]">Cuentas bancarias</h2>
+                  </div>
+                  <Button variant="success" size="sm" onClick={() => setShowAddAccount(true)} icon={<Plus className="h-3.5 w-3.5" />}>Agregar cuenta</Button>
+                </div>
+                {bankAccountsOnly.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-[var(--color-text-muted)]">Sin cuentas registradas todavía.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {bankAccountsOnly.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => setDetailAccountId(a.id)}
+                        className="flex w-full items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-left hover:border-[var(--color-border-strong)]"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-[var(--color-text)]">{a.bankName}</span>
+                              <Badge variant={a.currencyCode === "USD" ? "success" : "info"}>{a.currencyCode === "USD" ? "Dólares" : "Córdobas"}</Badge>
+                              {!a.isActive && <Badge variant="neutral">Inactiva</Badge>}
+                            </div>
+                            <p className="truncate text-xs text-[var(--color-text-muted)]">{a.owner ?? a.accountAlias} · <span className="font-mono">{a.accountNumber}</span> · {accountBranchesLabel(a)}</p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <div className="text-right">
+                            {a.balance.pendingOpening ? (
+                              <span className="text-xs font-semibold text-[var(--color-warning-600)]">Pendiente de apertura</span>
+                            ) : (
+                              <span className="text-lg font-bold tabular-nums text-[var(--color-text)]">{a.currencyCode === "USD" ? "$" : "C$"}{a.balance.balance.toLocaleString("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            )}
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-[var(--color-text-soft)]" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Card>
+              {/* Cuentas de tesorería no-bancarias (CUSTODY/SAFE) — de solo lectura salvo SAFE, que Master crea a mano */}
+              {otherAccountsCard("Custodia y caja fuerte", safeAndCustodyAccounts)}
+            </>
+          )}
 
-      {/* Política de depósito — la base del indicador de efectivo de la barra lateral */}
-      <Card id="politica-de-deposito" className="scroll-mt-4 p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <AlarmClock className="h-4 w-4 text-[var(--color-master-600)]" />
-          <h2 className="text-sm font-semibold text-[var(--color-text)]">Política de depósito por sucursal</h2>
+          {current.key === "pagos" && (
+            <>
+              {/* Tarjetas ligadas + pagos SALIENTES desde una cuenta registrada */}
+              <AccountPaymentsPanel accounts={bankAccountsOnly} onChanged={() => void load()} />
+              {/* Cuentas por pagar — prompt-cxp.md Fase 4 */}
+              <PayablesPanel />
+            </>
+          )}
+
+          {/* H-7 (prompt-tesoreria-cerrar-circuito.md) — tasa vigente + histórico. Nunca convierte saldos acá: solo se muestra, con fecha y fuente. */}
+          {current.key === "tasa" && <ExchangeRatePanel onSaved={() => void load()} />}
+
+          {/* §5 · Entradas por cuenta, en un rango */}
+          {current.key === "historial" && <EntriesByAccountPanel branches={branches} />}
+
+          {current.key === "ajustes" && (
+            <>
+              <Card id="sencillo" className="scroll-mt-4 p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <PiggyBank className="h-4 w-4 text-[var(--color-master-600)]" />
+                  <h2 className="text-sm font-semibold text-[var(--color-text)]">Sencillo actual por sucursal</h2>
+                </div>
+                <p className="mb-3 text-xs text-[var(--color-text-muted)]">
+                  Cuánto sencillo (billetes pequeños y monedas) tiene hoy cada sucursal. Al guardarlo, la caja propone abrir con este monto hasta el próximo cierre contado.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {branches.map((branch) => (
+                    <CashFundEditor key={branch.id} branch={branch} onSave={saveCashFund} />
+                  ))}
+                </div>
+              </Card>
+
+              {/* Política de depósito — la base del indicador de efectivo de la barra lateral */}
+              <Card id="politica-de-deposito" className="scroll-mt-4 p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <AlarmClock className="h-4 w-4 text-[var(--color-master-600)]" />
+                  <h2 className="text-sm font-semibold text-[var(--color-text)]">Política de depósito por sucursal</h2>
+                </div>
+                <p className="mb-3 text-xs text-[var(--color-text-muted)]">
+                  Umbral de efectivo acumulado y días máximos de retención — sin esto configurado, el indicador de efectivo de esa sucursal no calcula estado ni proyección.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {branches.map((branch) => (
+                    <DepositPolicyEditor key={branch.id} branch={branch} policy={policies.find((p) => p.branchId === branch.id) ?? null} onSave={savePolicy} />
+                  ))}
+                </div>
+              </Card>
+            </>
+          )}
         </div>
-        <p className="mb-3 text-xs text-[var(--color-text-muted)]">
-          Umbral de efectivo acumulado y días máximos de retención — sin esto configurado, el indicador de efectivo de esa sucursal no calcula estado ni proyección.
-        </p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {branches.map((branch) => (
-            <DepositPolicyEditor key={branch.id} branch={branch} policy={policies.find((p) => p.branchId === branch.id) ?? null} onSave={savePolicy} />
-          ))}
-        </div>
-      </Card>
+      )}
 
       {showAddAccount && (
         <AddBankAccountModal
@@ -667,13 +784,12 @@ function CashPositionRowItem({
           {/* prompt-tesoreria-sin-transito.md v2 Commit 2 — sin "Incluye caja
               abierta" (pendingDeposit) ni pendingDepositNote ("sin fondo
               configurado"): el fondo es de caja, no de Tesorería. */}
-          <p className="text-[0.6875rem] text-[var(--color-text-soft)]">Para depositar: {money(position.directDepositAvailable)}</p>
         </div>
       </button>
 
       {expanded && (
         <div className="space-y-3 border-t border-[var(--color-border)] p-3">
-          <CashAccumulationBar position={position} configureHref="#politica-de-deposito" />
+          <CashAccumulationBar position={position} configureHref="?sec=ajustes#politica-de-deposito" />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" onClick={onRegisterExpense}>Registrar gasto con efectivo retenido</Button>
             <Button
