@@ -154,97 +154,14 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="hm-module-card p-4">
-        <h3 className="mb-3 text-sm font-bold text-[var(--color-text)]">Calcular aguinaldo</h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="text-sm text-[var(--color-text-secondary)]">
-            Empleado registrado (opcional)
-            <select className="hm-input mt-1 w-full rounded-lg text-sm" value={employeeId} onChange={(e) => pickEmployee(e.target.value)}>
-              <option value="">— Escribir a mano —</option>
-              {active.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.fullName} ({e.branch.code})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm text-[var(--color-text-secondary)]">
-            Tipo de salario
-            <select
-              className="hm-input mt-1 w-full rounded-lg text-sm"
-              value={salaryType}
-              onChange={(e) => setSalaryType(e.target.value as "fijo" | "variable")}
-            >
-              <option value="fijo">Fijo</option>
-              <option value="variable">Variable</option>
-            </select>
-          </label>
-          {salaryType === "fijo" ? (
-            <label className="text-sm text-[var(--color-text-secondary)]">
-              Salario mensual (C$)
-              <input
-                className="hm-input mt-1 w-full rounded-lg text-sm"
-                inputMode="decimal"
-                value={salary}
-                onChange={(e) => setSalary(e.target.value)}
-                placeholder="0.00"
-              />
-            </label>
-          ) : (
-            <div className="grid grid-cols-3 gap-2 sm:col-span-2 lg:col-span-3">
-              {VARIABLE_MONTHS.map((m, i) => (
-                <label key={m} className="text-sm text-[var(--color-text-secondary)]">
-                  {m}
-                  <input
-                    className="hm-input mt-1 w-full rounded-lg text-sm"
-                    inputMode="decimal"
-                    value={variable[i]}
-                    onChange={(e) => setVariable((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
-                    placeholder="0.00"
-                  />
-                </label>
-              ))}
-            </div>
-          )}
-          <label className="text-sm text-[var(--color-text-secondary)]">
-            Fecha de inicio de labores
-            <input type="date" className="hm-input mt-1 w-full rounded-lg text-sm" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-          </label>
-          <label className="text-sm text-[var(--color-text-secondary)]">
-            Fecha de corte
-            <input type="date" className="hm-input mt-1 w-full rounded-lg text-sm" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
-          </label>
-        </div>
-
-        {manual && seniority && (
-          <div className="mt-4 grid gap-2 rounded-lg bg-[var(--color-surface-alt)] p-3 text-sm sm:grid-cols-2">
-            <div>Antigüedad: <b>{ymdText(seniority.years, seniority.months, seniority.days)}</b></div>
-            <div>
-              Tiempo que cuenta: <b>{periodText(manual.months, manual.days)}</b>{" "}
-              <span className="text-[var(--color-text-soft)]">(desde {fmtDateShort(manual.from.toISOString())})</span>
-            </div>
-            <div>
-              Salario usado: <b>{money(usedSalary)}</b>
-              {salaryType === "variable" && <span className="text-[var(--color-text-soft)]"> (el más alto de junio a noviembre)</span>}
-            </div>
-            <div className="text-base">
-              Aguinaldo: <b className="font-mono text-[var(--color-success-600)]">{money(manual.amount)}</b>
-            </div>
-          </div>
-        )}
-
-        <ul className="mt-3 list-disc space-y-0.5 pl-5 text-[0.75rem] text-[var(--color-text-soft)]">
-          <li>Se calcula del 1 de diciembre del año anterior al 30 de noviembre. Año completo = un salario; si no, salario ÷ 12 por mes y ÷ 360 por día.</li>
-          <li>Tiene derecho todo trabajador con al menos 1 mes laborado al 30 de noviembre, aunque no tenga contrato.</li>
-          <li>Trabajadores del hogar con dormida adentro: 50% adicional (aguinaldo y medio).</li>
-          <li>No lleva deducción de INSS ni IR; solo se puede deducir la pensión de alimentos. Se paga a más tardar el 10 de diciembre.</li>
-        </ul>
-      </div>
-
       <div className="hm-module-card overflow-x-auto">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--color-border)] px-4 py-3">
           <h3 className="text-sm font-bold text-[var(--color-text)]">Pagar aguinaldo {periodYear} y vacaciones</h3>
-          <p className="text-[0.75rem] text-[var(--color-text-soft)]">
+          <label className="flex items-center gap-2 whitespace-nowrap text-xs text-[var(--color-text-secondary)]">
+            Fecha de corte
+            <input type="date" className="hm-input rounded-lg text-sm" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
+          </label>
+          <p className="w-full text-[0.75rem] text-[var(--color-text-soft)]">
             Solo anota lo que pagaste; no saca dinero de caja ni del banco. Si después se liquida, se descuenta lo ya pagado.
           </p>
         </div>
@@ -414,6 +331,89 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
           </tfoot>
         </table>
       </div>
+
+      <details className="hm-module-card p-4">
+        <summary className="mb-3 cursor-pointer text-sm font-bold text-[var(--color-text)]">Calculadora: probar con otro salario o fecha de inicio</summary>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="text-sm text-[var(--color-text-secondary)]">
+            Empleado registrado (opcional)
+            <select className="hm-input mt-1 w-full rounded-lg text-sm" value={employeeId} onChange={(e) => pickEmployee(e.target.value)}>
+              <option value="">— Escribir a mano —</option>
+              {active.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.fullName} ({e.branch.code})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm text-[var(--color-text-secondary)]">
+            Tipo de salario
+            <select
+              className="hm-input mt-1 w-full rounded-lg text-sm"
+              value={salaryType}
+              onChange={(e) => setSalaryType(e.target.value as "fijo" | "variable")}
+            >
+              <option value="fijo">Fijo</option>
+              <option value="variable">Variable</option>
+            </select>
+          </label>
+          {salaryType === "fijo" ? (
+            <label className="text-sm text-[var(--color-text-secondary)]">
+              Salario mensual (C$)
+              <input
+                className="hm-input mt-1 w-full rounded-lg text-sm"
+                inputMode="decimal"
+                value={salary}
+                onChange={(e) => setSalary(e.target.value)}
+                placeholder="0.00"
+              />
+            </label>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:col-span-2 lg:col-span-3">
+              {VARIABLE_MONTHS.map((m, i) => (
+                <label key={m} className="text-sm text-[var(--color-text-secondary)]">
+                  {m}
+                  <input
+                    className="hm-input mt-1 w-full rounded-lg text-sm"
+                    inputMode="decimal"
+                    value={variable[i]}
+                    onChange={(e) => setVariable((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
+                    placeholder="0.00"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          <label className="text-sm text-[var(--color-text-secondary)]">
+            Fecha de inicio de labores
+            <input type="date" className="hm-input mt-1 w-full rounded-lg text-sm" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </label>
+        </div>
+
+        {manual && seniority && (
+          <div className="mt-4 grid gap-2 rounded-lg bg-[var(--color-surface-alt)] p-3 text-sm sm:grid-cols-2">
+            <div>Antigüedad: <b>{ymdText(seniority.years, seniority.months, seniority.days)}</b></div>
+            <div>
+              Tiempo que cuenta: <b>{periodText(manual.months, manual.days)}</b>{" "}
+              <span className="text-[var(--color-text-soft)]">(desde {fmtDateShort(manual.from.toISOString())})</span>
+            </div>
+            <div>
+              Salario usado: <b>{money(usedSalary)}</b>
+              {salaryType === "variable" && <span className="text-[var(--color-text-soft)]"> (el más alto de junio a noviembre)</span>}
+            </div>
+            <div className="text-base">
+              Aguinaldo: <b className="font-mono text-[var(--color-success-600)]">{money(manual.amount)}</b>
+            </div>
+          </div>
+        )}
+
+        <ul className="mt-3 list-disc space-y-0.5 pl-5 text-[0.75rem] text-[var(--color-text-soft)]">
+          <li>Se calcula del 1 de diciembre del año anterior al 30 de noviembre. Año completo = un salario; si no, salario ÷ 12 por mes y ÷ 360 por día.</li>
+          <li>Tiene derecho todo trabajador con al menos 1 mes laborado al 30 de noviembre, aunque no tenga contrato.</li>
+          <li>Trabajadores del hogar con dormida adentro: 50% adicional (aguinaldo y medio).</li>
+          <li>No lleva deducción de INSS ni IR; solo se puede deducir la pensión de alimentos. Se paga a más tardar el 10 de diciembre.</li>
+        </ul>
+      </details>
     </div>
   );
 }
