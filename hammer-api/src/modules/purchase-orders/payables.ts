@@ -7,6 +7,19 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * Cuota fija: el IVA de la compra es costo. Los pedidos INCLUDE_IN_COST creados
+ * desde este corte guardan el IVA dentro del unitCost del PURCHASE_IN (así el
+ * costo, el WAC y el costo de lo vendido lo llevan) y su deuda ya no lo suma
+ * aparte. Los creados antes siguen como se recibieron —movimiento sin IVA, IVA
+ * sumado en la deuda—, para que ninguna deuda ya registrada cambie.
+ */
+export const TAX_IN_RECEIPT_COST_SINCE = new Date("2026-12-12T20:00:00Z");
+
+export function receiptCostIncludesTax(po: { purchaseTaxTreatment?: string | null; createdAt?: Date | null }): boolean {
+  return po.purchaseTaxTreatment === "INCLUDE_IN_COST" && po.createdAt != null && po.createdAt >= TAX_IN_RECEIPT_COST_SINCE;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    Cálculo puro de la deuda (prompt-cxp.md, Fase 1)
    ═══════════════════════════════════════════════════════════════════════ */
@@ -49,13 +62,16 @@ export type PayableDebtMovement = {
  * NUNCA está en el movimiento. Por eso acá se suma siempre, sin condicionar
  * por tratamiento: hacerlo condicional (como pedía la redacción original)
  * dejaría la deuda de una orden INCLUDE_IN_COST subestimada exactamente por
- * el IVA. Si algún día receivePurchaseOrder cambia para respetar el
- * tratamiento en el unitCost del movimiento, esta función hay que revisarla
- * junto con ese cambio — no antes.
+ * el IVA.
+ *
+ * 2026-12-12: receivePurchaseOrder ya respeta INCLUDE_IN_COST para los pedidos
+ * creados desde TAX_IN_RECEIPT_COST_SINCE — ahí el IVA viene dentro del
+ * movimiento y `taxInMovements` evita sumarlo dos veces.
  */
 export function computeOrderDebt(input: {
   lines: PayableDebtLine[];
   movements: PayableDebtMovement[];
+  taxInMovements?: boolean;
 }): number {
   let goodsAndFreight = 0;
   const receivedQtyByProduct = new Map<string, number>();
@@ -65,7 +81,7 @@ export function computeOrderDebt(input: {
   }
 
   let tax = 0;
-  for (const line of input.lines) {
+  if (!input.taxInMovements) for (const line of input.lines) {
     const receivedQty = receivedQtyByProduct.get(line.productId) ?? 0;
     tax += receivedQty * line.unitTaxAmount;
   }
@@ -116,7 +132,7 @@ function computeDaysOverdue(dueDate: Date | null, balance: number, asOf: Date): 
 
 export async function getPurchaseOrderPayable(purchaseOrderId: string, db: DbClient = prisma, asOf: Date = new Date()): Promise<PurchaseOrderPayable> {
   const [po, { lines, movements }, paidAgg] = await Promise.all([
-    db.purchaseOrder.findUniqueOrThrow({ where: { id: purchaseOrderId }, select: { dueDate: true } }),
+    db.purchaseOrder.findUniqueOrThrow({ where: { id: purchaseOrderId }, select: { dueDate: true, purchaseTaxTreatment: true, createdAt: true } }),
     loadOrderDebtInputs(db, purchaseOrderId, asOf),
     db.treasuryEntry.aggregate({
       where: { purchaseOrderId, direction: "OUT", occurredAt: { lte: asOf } },
@@ -124,7 +140,7 @@ export async function getPurchaseOrderPayable(purchaseOrderId: string, db: DbCli
     }),
   ]);
 
-  const debt = computeOrderDebt({ lines, movements });
+  const debt = computeOrderDebt({ lines, movements, taxInMovements: receiptCostIncludesTax(po) });
   const paid = round2(Number(paidAgg._sum.amount ?? 0));
   const balance = round2(debt - paid);
 
@@ -166,7 +182,7 @@ export async function listSupplierPayables(
       date: { lte: asOf },
       ...(params.branchId ? { branchId: params.branchId } : {}),
     },
-    select: { id: true, orderNumber: true, dueDate: true, supplierId: true, supplierNameSnapshot: true, supplier: true },
+    select: { id: true, orderNumber: true, dueDate: true, supplierId: true, supplierNameSnapshot: true, supplier: true, purchaseTaxTreatment: true, createdAt: true },
     orderBy: { date: "asc" },
   });
   if (orders.length === 0) return [];
@@ -210,6 +226,7 @@ export async function listSupplierPayables(
     const debt = computeOrderDebt({
       lines: linesByOrder.get(order.id) ?? [],
       movements: movementsByOrder.get(order.id) ?? [],
+      taxInMovements: receiptCostIncludesTax(order),
     });
     if (debt <= 0) continue;
 

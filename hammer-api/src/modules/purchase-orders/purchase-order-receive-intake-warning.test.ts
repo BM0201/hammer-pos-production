@@ -24,15 +24,17 @@ function hoursAgo(h: number): Date {
 function createPoFakeStore(opts: {
   priorMovements?: Array<{ productId: string; referenceType: string; referenceId: string; movementType: string; createdAt: Date }>;
   intakes?: Array<{ id: string; code: string; kind: string }>;
+  poExtra?: { purchaseTaxTreatment?: string; createdAt?: Date };
 } = {}) {
   const po = {
     id: PO_ID, orderNumber: "PO-TEST-1", status: "APPROVED", branchId: BRANCH_ID,
     supplierId: null as string | null, supplier: "Proveedor Test", supplierNameSnapshot: null as string | null,
     total: new Prisma.Decimal(1000), dueDate: null as Date | null, paymentTermDaysSnapshot: 30,
+    ...opts.poExtra,
   };
   const lines = [{
     id: LINE_ID, purchaseOrderId: PO_ID, productId: PRODUCT_ID,
-    quantity: new Prisma.Decimal(100), unitCostBeforeTax: new Prisma.Decimal(10), unitCost: new Prisma.Decimal(10),
+    quantity: new Prisma.Decimal(100), unitCostBeforeTax: new Prisma.Decimal(10), unitCost: new Prisma.Decimal(10), unitTaxAmount: new Prisma.Decimal(1.5),
     product: { id: PRODUCT_ID, name: "Producto de prueba" },
   }];
   const branch = { id: BRANCH_ID, code: "SUC1", name: "Sucursal 1" };
@@ -153,4 +155,22 @@ test("sin ningún ADD_STOCK manual reciente, la recepción sigue sin avisos de e
   const result = await receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false });
   assert.equal(result.statusAfter, "RECEIVED");
   assert.ok(!result.warnings.some((w: string) => w.includes("sumó a mano")));
+});
+
+test("cuota fija: pedido INCLUDE_IN_COST creado desde el corte — el movimiento lleva el IVA (10 + 1.5)", async () => {
+  const { tx, movements } = createPoFakeStore({ poExtra: { purchaseTaxTreatment: "INCLUDE_IN_COST", createdAt: new Date("2026-12-13T12:00:00Z") } });
+  await receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false });
+  const mv = movements.find((m) => m.movementType === "PURCHASE_IN")!;
+  assert.equal(Number(mv.unitCost), 11.5);
+});
+
+test("pedido anterior al corte o SEPARATE_CREDIT — el movimiento sigue sin IVA (la deuda lo suma aparte)", async () => {
+  for (const poExtra of [
+    { purchaseTaxTreatment: "INCLUDE_IN_COST", createdAt: new Date("2026-12-10T12:00:00Z") },
+    { purchaseTaxTreatment: "SEPARATE_CREDIT", createdAt: new Date("2026-12-13T12:00:00Z") },
+  ]) {
+    const { tx, movements } = createPoFakeStore({ poExtra });
+    await receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false });
+    assert.equal(Number(movements.find((m) => m.movementType === "PURCHASE_IN")!.unitCost), 10);
+  }
 });

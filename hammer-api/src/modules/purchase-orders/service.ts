@@ -1,7 +1,7 @@
 import { PurchaseOrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
-import { getPurchaseOrderPayable } from "@/modules/purchase-orders/payables";
+import { getPurchaseOrderPayable, receiptCostIncludesTax } from "@/modules/purchase-orders/payables";
 import { createInventoryMovementTx } from "@/modules/inventory/service";
 import { getEffectiveProductPricing } from "@/modules/catalog/effective-pricing";
 import { resolvePolicyForProduct } from "@/modules/pricing/category-policy-service";
@@ -730,7 +730,10 @@ export async function receivePurchaseOrderTx(
           ? convertBaseUnitCostToSaleUnitCost({ baseUnitCost: previousBalance.weightedAverageCost, conversionFactor: shared.conversion.conversionFactor })
           : previousBalance.weightedAverageCost)
         : null;
-      const baseUnitCost = item.unitCost ?? Number(line.unitCostBeforeTax ?? line.unitCost);
+      // Cuota fija: con INCLUDE_IN_COST el IVA entra al costo (pedidos nuevos; ver receiptCostIncludesTax).
+      const baseUnitCost = item.unitCost ?? (line.unitCostBeforeTax != null
+        ? Number(line.unitCostBeforeTax) + (receiptCostIncludesTax(po) ? Number(line.unitTaxAmount ?? 0) : 0)
+        : Number(line.unitCost));
       const finalUnitCost = money(baseUnitCost + (item.allocatedFreightPerUnit ?? freightPerUnit) + (item.allocatedOtherChargesPerUnit ?? otherPerUnit));
       const lineWarnings: string[] = [];
 
