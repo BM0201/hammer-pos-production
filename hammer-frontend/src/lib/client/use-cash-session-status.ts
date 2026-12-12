@@ -31,7 +31,12 @@ export function useCashSessionStatus(branchId: string, intervalMs = 12_000) {
   const [operatorRequired, setOperatorRequired] = useState(false);
   const [requiresCashBoxSelection, setRequiresCashBoxSelection] = useState(false);
   const mountedRef = useRef(true);
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  // Volver a true al montar: en desarrollo React monta→desmonta→monta y el
+  // ref se quedaba en false, así Cobros nunca mostraba la caja abierta.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const publishSession = useCallback((session: CashSession, box: CashBox | null) => {
     const canOperate = session.canOperate ?? false;
