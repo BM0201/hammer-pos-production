@@ -225,10 +225,10 @@ export function MissingTab({ network, branchId, onBranchChange, onChanged, onOpe
   }
 
   const moveTitle = (group: MoveGroup) => (
-    <><Truck className="h-4 w-4 text-[var(--color-master-600)]" aria-hidden />{nameOf(group.fromBranchId)} <ArrowRight className="h-4 w-4" aria-label="a" /> {nameOf(group.toBranchId)}</>
+    <><Truck className="h-4 w-4 text-[var(--color-master-700)]" aria-hidden />{nameOf(group.fromBranchId)} <ArrowRight className="h-4 w-4" aria-label="a" /> {nameOf(group.toBranchId)}</>
   );
   const moveCards = suggestions.moves.map((g) => renderGroup(g.key, moveTitle(g), g.rows, g.ideas)).filter(Boolean);
-  const buyCards = suggestions.buys.map((g) => renderGroup(`buy:${g.branchId}`, <><ShoppingCart className="h-4 w-4 text-[var(--color-master-600)]" aria-hidden />Para {nameOf(g.branchId)}</>, g.rows, g.ideas)).filter(Boolean);
+  const buyCards = suggestions.buys.map((g) => renderGroup(`buy:${g.branchId}`, <><ShoppingCart className="h-4 w-4 text-[var(--color-master-700)]" aria-hidden />Para {nameOf(g.branchId)}</>, g.rows, g.ideas)).filter(Boolean);
 
   return (
     <div className="space-y-5">

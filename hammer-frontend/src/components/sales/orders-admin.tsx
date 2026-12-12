@@ -364,7 +364,7 @@ function CancelModal({
             Cancelar
           </button>
           <button
-            className="rounded-lg bg-[var(--color-danger-700)] px-4 py-2 text-sm text-white hover:bg-[var(--color-danger-800)] disabled:opacity-60"
+            className="rounded-lg bg-[var(--btn-danger-bg)] px-4 py-2 text-sm text-white hover:bg-[var(--btn-danger-hover)] disabled:opacity-60"
             onClick={() => onConfirm(reason, cashHandling)}
             disabled={loading || reason.trim().length < 10}
           >
@@ -1221,7 +1221,7 @@ export function OrdersAdmin(props: OrdersAdminProps) {
               key={m}
               className={`rounded border px-2 py-1 text-xs font-medium transition-colors ${
                 dateMode === m
-                  ? "border-[var(--color-master-600)] bg-[var(--color-master-600)] text-white"
+                  ? "border-[var(--color-master-600)] bg-[var(--btn-master-bg)] text-white"
                   : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"
               }`}
               onClick={() => setDateMode(m)}
@@ -1271,7 +1271,7 @@ export function OrdersAdmin(props: OrdersAdminProps) {
           />
           Solo con problemas
           {withProblems > 0 && (
-            <span className="rounded-full bg-[var(--color-danger-600)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+            <span className="rounded-full bg-[var(--btn-danger-bg)] px-1.5 py-0.5 text-[10px] font-bold text-white">
               {withProblems}
             </span>
           )}

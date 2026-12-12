@@ -92,7 +92,7 @@ export function BulkResetResultModal({
             className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
               copied
                 ? "bg-[var(--color-success-50)] text-[var(--color-success-700)] border border-green-300"
-                : "bg-[var(--color-master-600)] text-white hover:bg-[var(--color-master-700)]"
+                : "bg-[var(--btn-master-bg)] text-white hover:bg-[var(--btn-master-hover)]"
             }`}
           >
             {copied ? (

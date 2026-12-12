@@ -125,7 +125,7 @@ export default function ScannerTestPage() {
                       <td className="px-2 py-1.5">{FORMAT_LABEL[h.format] ?? h.format}</td>
                       <td className="px-2 py-1.5 font-mono">{h.code}</td>
                       <td className="px-2 py-1.5 text-center">
-                        {h.checksumValid === null ? <MinusCircle className="mx-auto h-4 w-4 text-[var(--color-text-soft)]" /> : h.checksumValid ? <CheckCircle2 className="mx-auto h-4 w-4 text-[var(--color-success-600)]" /> : <XCircle className="mx-auto h-4 w-4 text-[var(--color-danger-600)]" />}
+                        {h.checksumValid === null ? <MinusCircle className="mx-auto h-4 w-4 text-[var(--color-text-soft)]" /> : h.checksumValid ? <CheckCircle2 className="mx-auto h-4 w-4 text-[var(--color-success-700)]" /> : <XCircle className="mx-auto h-4 w-4 text-[var(--color-danger-600)]" />}
                       </td>
                       <td className="px-2 py-1.5 text-right tabular-nums">{(h.elapsedSinceOpenMs / 1000).toFixed(1)}s</td>
                     </tr>

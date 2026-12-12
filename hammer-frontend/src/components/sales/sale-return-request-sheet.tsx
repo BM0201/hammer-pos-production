@@ -233,7 +233,7 @@ export function SaleReturnRequestSheet({
             type="button"
             onClick={() => void submit()}
             disabled={!canConfirm}
-            className="rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] disabled:opacity-50"
+            className="rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
           >
             {saving ? "Solicitando…" : "Solicitar devolución"}
           </button>

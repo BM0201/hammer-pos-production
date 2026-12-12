@@ -132,7 +132,7 @@ export function IdleLock({ timeoutMinutes = 30 }: { timeoutMinutes?: number }) {
           <button
             type="submit"
             disabled={verifying || !password}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-master-600)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-master-700)] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
           >
             <KeyRound className="h-4 w-4" />
             {verifying ? "Verificando…" : "Desbloquear"}

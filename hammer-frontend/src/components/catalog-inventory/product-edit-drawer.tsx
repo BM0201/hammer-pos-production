@@ -210,7 +210,7 @@ export function ProductEditDrawer({
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`font-mono text-sm ${draft.applySuggestedSku && skuPreview ? "text-[var(--color-text-muted)] line-through" : "font-semibold text-[var(--color-text)]"}`}>{product.sku}</span>
                 {draft.applySuggestedSku && skuPreview && (
-                  <span className="font-mono text-sm font-semibold text-[var(--color-success-600)]">→ {skuPreview}</span>
+                  <span className="font-mono text-sm font-semibold text-[var(--color-success-700)]">→ {skuPreview}</span>
                 )}
                 <button
                   type="button"

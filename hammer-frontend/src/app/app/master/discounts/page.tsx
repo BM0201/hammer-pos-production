@@ -342,7 +342,7 @@ export default function DiscountsPage() {
                 Recomendaciones revisables; no se aplican automáticamente sin intervención humana.
               </p>
               {suggestionsGeneratedAt && (
-                <p className="mt-1 text-[11px] text-[var(--color-master-600)]">
+                <p className="mt-1 text-[11px] text-[var(--color-master-700)]">
                   Último cálculo: {fmtDateTime(suggestionsGeneratedAt)}
                 </p>
               )}
@@ -410,7 +410,7 @@ export default function DiscountsPage() {
                         <button
                           type="button"
                           onClick={() => openCreateFromSuggestion(suggestion)}
-                          className="rounded-md bg-[var(--color-master-600)] px-2.5 py-1.5 text-xs font-semibold text-white"
+                          className="rounded-md bg-[var(--btn-master-bg)] px-2.5 py-1.5 text-xs font-semibold text-white"
                         >
                           Crear desde sugerencia
                         </button>
@@ -785,7 +785,7 @@ export default function DiscountsPage() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-white shadow-md hover:shadow-lg transition-all disabled:opacity-50 bg-[var(--color-master-600)] hover:bg-[var(--color-master-700)]"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-white shadow-md hover:shadow-lg transition-all disabled:opacity-50 bg-[var(--btn-master-bg)] hover:bg-[var(--btn-master-hover)]"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Save className="h-4 w-4" /> : <Check className="h-4 w-4" />}
                   {editingId ? "Guardar Cambios" : "Crear Descuento"}

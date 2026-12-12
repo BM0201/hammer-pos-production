@@ -239,7 +239,7 @@ export default function PayrollConfigPage() {
             type="button"
             onClick={() => setShowConfirm(true)}
             disabled={!hasChanges || saving}
-            className="flex items-center gap-2 rounded-lg bg-[var(--color-primary-600)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-primary-700)] disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
             Guardar cambios
@@ -281,7 +281,7 @@ export default function PayrollConfigPage() {
                 type="button"
                 onClick={() => void confirmSave()}
                 disabled={saving}
-                className="flex items-center gap-2 rounded-lg bg-[var(--color-primary-600)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-primary-700)] disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
               >
                 {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {saving ? "Guardando…" : "Confirmar y guardar"}

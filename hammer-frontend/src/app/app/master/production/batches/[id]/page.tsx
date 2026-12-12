@@ -280,7 +280,7 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
             ✓ Cerrar lote e inyectar costo
           </Button>
         )}
-        <Link href="/app/master/production/batches" className="text-[12.5px] font-medium text-[var(--color-master-600)] hover:underline">Volver a lotes</Link>
+        <Link href="/app/master/production/batches" className="text-[12.5px] font-medium text-[var(--color-master-700)] hover:underline">Volver a lotes</Link>
       </div>
 
       {(batch.status === "DRAFT" || batch.status === "PLANNED") && (

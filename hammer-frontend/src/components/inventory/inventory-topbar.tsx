@@ -330,7 +330,7 @@ export function InventoryTopbar() {
             subsección "Entradas" (antes tab=movements). */}
         <Link
           href={"/app/master/catalog-inventory?tab=intakes" as Route}
-          className="order-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--color-master-600)] px-3 text-xs font-semibold text-white hover:bg-[var(--color-master-700)] md:order-5 md:h-10 md:w-auto"
+          className="order-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--btn-master-bg)] px-3 text-xs font-semibold text-white hover:bg-[var(--btn-master-hover)] md:order-5 md:h-10 md:w-auto"
         >
           <Plus className="h-4 w-4" /> Entrada
         </Link>

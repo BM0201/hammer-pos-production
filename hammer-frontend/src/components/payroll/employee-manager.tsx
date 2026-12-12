@@ -703,7 +703,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
         {activeTab === "employees" && (
           <button
             onClick={() => { setShowForm(true); setEditingId(null); setForm({ fullName: "", position: "Vendedor", branchId: branches[0]?.id ?? "", monthlySalary: "", startDate: new Date().toISOString().slice(0, 10), inssSalary: "", applyIrRetention: false, nationalId: "" }); }}
-            className="ml-auto flex items-center gap-2 bg-[var(--color-info-600)] hover:bg-[var(--color-info-700)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+            className="ml-auto flex items-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
           >
             <Plus className="h-4 w-4" /> Agregar Empleado
           </button>
@@ -765,7 +765,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                 </label>
               </div>
               <div className="flex gap-2">
-                <button onClick={handleSubmit} disabled={loading} className="flex items-center gap-2 bg-[var(--color-info-600)] hover:bg-[var(--color-info-700)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
+                <button onClick={handleSubmit} disabled={loading} className="flex items-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
                   {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                   {editingId ? "Guardar cambios" : "Crear empleado"}
                 </button>
@@ -811,12 +811,12 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                         {isConfirmingDeactivate ? (
                           <div className="flex justify-end items-center gap-1 flex-wrap">
                             <span className="text-xs text-[var(--color-danger-700)]">¿Desactivar?</span>
-                            <button onClick={() => { void handleDeactivate(emp.id); setConfirmDeactivateEmpId(null); }} disabled={loading} className="px-2 py-1 bg-[var(--color-danger-600)] text-white rounded text-xs disabled:opacity-50">Sí</button>
+                            <button onClick={() => { void handleDeactivate(emp.id); setConfirmDeactivateEmpId(null); }} disabled={loading} className="px-2 py-1 bg-[var(--btn-danger-bg)] text-white rounded text-xs disabled:opacity-50">Sí</button>
                             <button onClick={() => setConfirmDeactivateEmpId(null)} className="px-2 py-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] rounded text-xs">No</button>
                           </div>
                         ) : (
                           <div className="flex justify-end gap-1">
-                            <button onClick={() => handleEdit(emp)} className="hm-icon-btn text-[var(--color-info-600)]" title="Editar"><Edit2 className="h-4 w-4" /></button>
+                            <button onClick={() => handleEdit(emp)} className="hm-icon-btn text-[var(--color-info-700)]" title="Editar"><Edit2 className="h-4 w-4" /></button>
                             {emp.isActive && (
                               <button onClick={() => setConfirmDeactivateEmpId(emp.id)} disabled={loading} className="hm-icon-btn text-[var(--color-danger-600)] disabled:opacity-50" title="Desactivar">
                                 <UserMinus className="h-4 w-4" />
@@ -863,26 +863,26 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                     <button
                       type="button"
                       onClick={() => setPayrollView("MONTH")}
-                      className={`px-3 py-1.5 rounded-md text-sm font-medium normal-case transition-colors ${payrollView === "MONTH" ? "bg-[var(--color-info-600)] text-white" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"}`}
+                      className={`px-3 py-1.5 rounded-md text-sm font-medium normal-case transition-colors ${payrollView === "MONTH" ? "bg-[var(--btn-primary-bg)] text-white" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"}`}
                     >
                       Mes completo
                     </button>
                     <button
                       type="button"
                       onClick={() => setPayrollView("BIWEEKLY")}
-                      className={`px-3 py-1.5 rounded-md text-sm font-medium normal-case transition-colors ${payrollView === "BIWEEKLY" ? "bg-[var(--color-info-600)] text-white" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"}`}
+                      className={`px-3 py-1.5 rounded-md text-sm font-medium normal-case transition-colors ${payrollView === "BIWEEKLY" ? "bg-[var(--btn-primary-bg)] text-white" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"}`}
                     >
                       Por quincena
                     </button>
                   </div>
                 </div>
-                <button onClick={() => void handleCalculatePayroll()} disabled={loading} className="flex items-center gap-2 bg-[var(--color-info-600)] hover:bg-[var(--color-info-700)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
+                <button onClick={() => void handleCalculatePayroll()} disabled={loading} className="flex items-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
                   {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
                   {payrollView === "BIWEEKLY" ? "Calcular quincena" : "Calcular nómina"}
                 </button>
                 {payrollResult?.payrollRunStatus === "DRAFT" && !confirmPostPayroll && !confirmDeletePayroll && (
                   <>
-                    <button onClick={() => setConfirmPostPayroll(true)} disabled={loading} className="flex items-center gap-2 bg-[var(--color-success-600)] hover:bg-[var(--color-success-700)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
+                    <button onClick={() => setConfirmPostPayroll(true)} disabled={loading} className="flex items-center gap-2 bg-[var(--btn-success-bg)] hover:bg-[var(--btn-success-hover)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
                       <CheckCircle2 className="h-4 w-4" /> Postear nómina
                     </button>
                     {/* Eliminar borrador: útil cuando la nómina se calculó/subió por error. */}
@@ -895,7 +895,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] px-3 py-2 text-sm text-[var(--color-warning-700)]">
                     <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                     <span>¿Postear? Sincroniza gastos y aplica deducciones. No se puede duplicar.</span>
-                    <button onClick={() => { void handlePostPayroll(); setConfirmPostPayroll(false); }} disabled={loading} className="px-3 py-1 bg-[var(--color-success-600)] text-white rounded-lg text-xs font-medium disabled:opacity-50">Confirmar</button>
+                    <button onClick={() => { void handlePostPayroll(); setConfirmPostPayroll(false); }} disabled={loading} className="px-3 py-1 bg-[var(--btn-success-bg)] text-white rounded-lg text-xs font-medium disabled:opacity-50">Confirmar</button>
                     <button onClick={() => setConfirmPostPayroll(false)} className="px-3 py-1 text-[var(--color-text-muted)] hover:bg-white/50 rounded-lg text-xs">Cancelar</button>
                   </div>
                 )}
@@ -903,7 +903,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-3 py-2 text-sm text-[var(--color-danger-700)]">
                     <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                     <span>¿Eliminar este borrador? Se borra el cálculo y sus desembolsos pendientes. No afecta pagos ya realizados.</span>
-                    <button onClick={() => void handleDeletePayroll()} disabled={loading} className="px-3 py-1 bg-[var(--color-danger-600)] text-white rounded-lg text-xs font-medium disabled:opacity-50">Eliminar</button>
+                    <button onClick={() => void handleDeletePayroll()} disabled={loading} className="px-3 py-1 bg-[var(--btn-danger-bg)] text-white rounded-lg text-xs font-medium disabled:opacity-50">Eliminar</button>
                     <button onClick={() => setConfirmDeletePayroll(false)} className="px-3 py-1 text-[var(--color-text-muted)] hover:bg-white/50 rounded-lg text-xs">Cancelar</button>
                   </div>
                 )}
@@ -922,7 +922,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                       {anyPending && onGoToCuts && (
                         <button
                           onClick={onGoToCuts}
-                          className="flex items-center gap-2 rounded-lg border border-transparent bg-[var(--color-info-600)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-info-700)]"
+                          className="flex items-center gap-2 rounded-lg border border-transparent bg-[var(--btn-primary-bg)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--btn-primary-hover)]"
                         >
                           <Wallet className="h-4 w-4" /> Procesar en Cortes Quincenales →
                         </button>
@@ -966,7 +966,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                                 </div>
                               </div>
                               {!q.paid && onGoToCuts && (
-                                <button onClick={onGoToCuts} className="text-xs font-semibold text-[var(--color-info-600)] hover:underline">
+                                <button onClick={onGoToCuts} className="text-xs font-semibold text-[var(--color-info-700)] hover:underline">
                                   Ir a Cortes Quincenales →
                                 </button>
                               )}
@@ -1011,14 +1011,14 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                         <span className="font-semibold">1ª quincena</span> — {money(totals.first)}
                         {firstHalfPayday && ` · ${fmtPaydayDate(firstHalfPayday)}`}
                         {noteFor(firstHalfPayday) && (
-                          <span className="block text-xs text-[var(--color-warning-600)]">{noteFor(firstHalfPayday)}</span>
+                          <span className="block text-xs text-[var(--color-warning-700)]">{noteFor(firstHalfPayday)}</span>
                         )}
                       </div>
                       <div>
                         <span className="font-semibold">2ª quincena</span> — {money(totals.second)}
                         {secondHalfPayday && ` · ${fmtPaydayDate(secondHalfPayday)}`}
                         {noteFor(secondHalfPayday) && (
-                          <span className="block text-xs text-[var(--color-warning-600)]">{noteFor(secondHalfPayday)}</span>
+                          <span className="block text-xs text-[var(--color-warning-700)]">{noteFor(secondHalfPayday)}</span>
                         )}
                       </div>
                     </div>
@@ -1167,13 +1167,13 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                               const q = splitNetPayBiweekly(v.grossSalary, v.netPay);
                               return (
                                 <>
-                                  <td className="text-right font-mono font-semibold text-[var(--color-success-600)]">{dim ? "—" : money(q.firstHalf)}</td>
-                                  <td className="text-right font-mono font-semibold text-[var(--color-success-600)]">{dim ? "—" : money(q.secondHalf)}</td>
+                                  <td className="text-right font-mono font-semibold text-[var(--color-success-700)]">{dim ? "—" : money(q.firstHalf)}</td>
+                                  <td className="text-right font-mono font-semibold text-[var(--color-success-700)]">{dim ? "—" : money(q.secondHalf)}</td>
                                 </>
                               );
                             })()
                           ) : (
-                            <td className="text-right font-mono font-semibold text-[var(--color-success-600)]">{dim ? "—" : money(v.netPay)}</td>
+                            <td className="text-right font-mono font-semibold text-[var(--color-success-700)]">{dim ? "—" : money(v.netPay)}</td>
                           )}
                           <td className="text-right font-mono">{dim ? "—" : money(v.employerCost)}</td>
                         </tr>
@@ -1189,7 +1189,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                   <button
                     onClick={() => void handleRecalcWithSelection()}
                     disabled={loading}
-                    className="flex items-center gap-2 rounded-lg bg-[var(--color-info-600)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-info-700)] disabled:opacity-50"
+                    className="flex items-center gap-2 rounded-lg bg-[var(--btn-primary-bg)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
                   >
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                     Recalcular con selección
@@ -1262,7 +1262,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                   {loanForm.installmentFrequency === "BIWEEKLY" ? "Cuota por quincena" : "Cuota mensual"}
                   <input type="number" min="0.01" step="0.01" value={loanForm.installmentAmount} onChange={(e) => setLoanForm({ ...loanForm, installmentAmount: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" />
                 </label>
-                <button onClick={handleCreateLoan} disabled={loading} className="self-end flex items-center justify-center gap-2 bg-[var(--color-info-600)] hover:bg-[var(--color-info-700)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
+                <button onClick={handleCreateLoan} disabled={loading} className="self-end flex items-center justify-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
                   <Plus className="h-4 w-4" /> Registrar
                 </button>
                 <label className="grid gap-1 text-[0.6875rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-wide sm:col-span-2 lg:col-span-6">
@@ -1330,13 +1330,13 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                                   onChange={(e) => setManualPaymentAmountStr(e.target.value)}
                                   className="hm-input h-7 w-24 rounded text-xs"
                                 />
-                                <button onClick={() => void handleManualPaymentDirect(loan.id)} disabled={loading || !manualPaymentAmountStr} className="px-2 py-1 bg-[var(--color-info-600)] text-white rounded text-xs disabled:opacity-50">OK</button>
+                                <button onClick={() => void handleManualPaymentDirect(loan.id)} disabled={loading || !manualPaymentAmountStr} className="px-2 py-1 bg-[var(--btn-primary-bg)] text-white rounded text-xs disabled:opacity-50">OK</button>
                                 <button onClick={() => { setManualPaymentLoanId(null); setManualPaymentAmountStr(""); }} className="hm-icon-btn h-6 w-6"><X className="h-3 w-3" /></button>
                               </div>
                             ) : isConfirmingCancel ? (
                               <div className="flex items-center gap-1">
                                 <span className="text-xs text-[var(--color-danger-700)]">¿Cancelar?</span>
-                                <button onClick={() => { void handleCancelLoan(loan.id); setConfirmCancelLoanId(null); }} disabled={loading} className="px-2 py-1 bg-[var(--color-danger-600)] text-white rounded text-xs disabled:opacity-50">Sí</button>
+                                <button onClick={() => { void handleCancelLoan(loan.id); setConfirmCancelLoanId(null); }} disabled={loading} className="px-2 py-1 bg-[var(--btn-danger-bg)] text-white rounded text-xs disabled:opacity-50">Sí</button>
                                 <button onClick={() => setConfirmCancelLoanId(null)} className="px-2 py-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] rounded text-xs">No</button>
                               </div>
                             ) : (
@@ -1418,7 +1418,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                               <button
                                 onClick={() => void handleDeleteRunById(run.payrollRunId)}
                                 disabled={isDeleting}
-                                className="px-2 py-1 bg-[var(--color-danger-600)] text-white rounded-md text-[0.6875rem] font-medium disabled:opacity-50"
+                                className="px-2 py-1 bg-[var(--btn-danger-bg)] text-white rounded-md text-[0.6875rem] font-medium disabled:opacity-50"
                               >
                                 {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : "Sí"}
                               </button>

@@ -141,7 +141,7 @@ export function PrintModal({ orderId, orderNumber, tenders, onClose }: PrintModa
       <div className="mx-4 w-full max-w-md overflow-hidden rounded-xl bg-[var(--color-surface)] shadow-2xl">
         <div className="flex items-center justify-between gap-3 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--color-success-600)]" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--color-success-700)]" />
             <div>
               <p className="text-[0.9375rem] font-semibold text-[var(--color-text)]">Pago registrado</p>
               <p className="font-mono text-xs text-[var(--color-text-soft)]">{orderNumber}</p>
@@ -163,10 +163,10 @@ export function PrintModal({ orderId, orderNumber, tenders, onClose }: PrintModa
                 {breakdown ? <p className="mt-1 text-xs text-[var(--color-text-soft)]">{breakdown}</p> : null}
                 {change > 0 && (
                   <div className="mt-3 flex items-center justify-between border-t border-[var(--color-border)] pt-3">
-                    <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-warning-600)]">
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-warning-700)]">
                       <Coins className="h-4 w-4" /> Vuelto a entregar
                     </span>
-                    <span className="text-2xl font-bold tabular-nums text-[var(--color-warning-600)]">{money(change)}</span>
+                    <span className="text-2xl font-bold tabular-nums text-[var(--color-warning-700)]">{money(change)}</span>
                   </div>
                 )}
               </div>

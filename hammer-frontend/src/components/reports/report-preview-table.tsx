@@ -123,8 +123,8 @@ export function ReportPreviewTable({ rows, count, maxRows, columns, generatedAt,
   function SortIcon({ col }: { col: string }) {
     if (sort?.key !== col) return <Minus className="opacity-25" style={{ width: "0.75rem", height: "0.75rem" }} />;
     return sort.dir === "asc"
-      ? <ArrowUp className="text-[var(--color-info-600)]" style={{ width: "0.75rem", height: "0.75rem" }} />
-      : <ArrowDown className="text-[var(--color-info-600)]" style={{ width: "0.75rem", height: "0.75rem" }} />;
+      ? <ArrowUp className="text-[var(--color-info-700)]" style={{ width: "0.75rem", height: "0.75rem" }} />
+      : <ArrowDown className="text-[var(--color-info-700)]" style={{ width: "0.75rem", height: "0.75rem" }} />;
   }
 
   return (

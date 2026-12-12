@@ -224,7 +224,7 @@ export function BranchMatrix({
       <div>
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-xs font-medium text-[var(--color-text-muted)]">Sucursales</span>
-          <div className="flex gap-2 text-xs font-semibold text-[var(--color-master-600)]">
+          <div className="flex gap-2 text-xs font-semibold text-[var(--color-master-700)]">
             <button type="button" onClick={() => selectBranches(branches.map((b) => b.id))} className="hover:underline">Todas</button>
             <button type="button" onClick={() => selectBranches([])} className="hover:underline">Ninguna</button>
           </div>
@@ -264,7 +264,7 @@ export function BranchMatrix({
                 {candidates.map((p) => (
                   <button key={p.id} type="button" onClick={() => addProduct(p)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-alt)]">
                     <span><span className="font-mono font-semibold">{p.sku}</span> <span className="text-[var(--color-text-secondary)]">{p.name}</span></span>
-                    <Plus className="h-3.5 w-3.5 text-[var(--color-master-600)]" />
+                    <Plus className="h-3.5 w-3.5 text-[var(--color-master-700)]" />
                   </button>
                 ))}
               </div>
@@ -291,7 +291,7 @@ export function BranchMatrix({
             <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={4} placeholder={"SKU-1\t10\nSKU-2\t5"} className="hm-input w-full rounded-lg font-mono text-xs" />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => { setPasteOpen(false); setPasteText(""); }} className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)]">Cancelar</button>
-              <button type="button" onClick={applyPaste} disabled={pasting || !pasteText.trim()} className="rounded-lg bg-[var(--color-master-600)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{pasting ? "Procesando..." : "Aplicar"}</button>
+              <button type="button" onClick={applyPaste} disabled={pasting || !pasteText.trim()} className="rounded-lg bg-[var(--btn-master-bg)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{pasting ? "Procesando..." : "Aplicar"}</button>
             </div>
           </div>
         )}
@@ -419,7 +419,7 @@ export function BranchMatrix({
                 </label>
               </div>
               <details className="mt-2">
-                <summary className="cursor-pointer text-xs font-semibold text-[var(--color-master-600)]">Distinto por sucursal ▾</summary>
+                <summary className="cursor-pointer text-xs font-semibold text-[var(--color-master-700)]">Distinto por sucursal ▾</summary>
                 <div className="mt-2 space-y-2">
                   {selectedBranchIds.map((branchId) => {
                     const overridden = isOverridden(line, branchId);

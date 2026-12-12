@@ -176,7 +176,7 @@ function UnitChip({ unit, selected, onPick }: { unit: string; selected: boolean;
       className={[
         "inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-master-500)]",
         selected
-          ? "border-[var(--color-master-600)] bg-[var(--color-master-600)] text-white"
+          ? "border-[var(--color-master-600)] bg-[var(--btn-master-bg)] text-white"
           : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-master-300)] hover:text-[var(--color-master-700)]",
       ].join(" ")}
     >

@@ -110,7 +110,7 @@ export default function RecipesPage() {
             </div>
           </div>
         </div>
-        <Link href="/app/master/production/recipes/new" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-master-700)]">
+        <Link href="/app/master/production/recipes/new" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)]">
           <Plus className="h-4 w-4" />Crear receta
         </Link>
       </div>
@@ -142,7 +142,7 @@ export default function RecipesPage() {
             key={value}
             type="button"
             onClick={() => setFamily(value)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${family === value ? "bg-[var(--color-master-600)] text-white" : "border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)]"}`}
+            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${family === value ? "bg-[var(--btn-master-bg)] text-white" : "border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)]"}`}
           >
             {label}
           </button>
@@ -154,7 +154,7 @@ export default function RecipesPage() {
       <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm">
         <div className="flex items-center justify-between border-b border-[var(--color-border)] px-4 py-3">
           <p className="text-sm font-semibold text-[var(--color-text)]">{filtered.length} receta{filtered.length === 1 ? "" : "s"}</p>
-          <Link href="/app/master/production" className="text-sm font-medium text-[var(--color-master-600)] hover:underline">Dashboard</Link>
+          <Link href="/app/master/production" className="text-sm font-medium text-[var(--color-master-700)] hover:underline">Dashboard</Link>
         </div>
 
         {loading ? (
@@ -188,7 +188,7 @@ export default function RecipesPage() {
               <tbody className="divide-y divide-[var(--color-border)]">
                 {filtered.map((recipe) => (
                   <tr key={recipe.id} className="hover:bg-[var(--color-surface-alt)]">
-                    <td className="px-4 py-3"><Link href={`/app/master/production/recipes/${recipe.id}` as never} className="font-mono text-xs font-semibold text-[var(--color-master-600)] hover:underline">{recipe.code}</Link></td>
+                    <td className="px-4 py-3"><Link href={`/app/master/production/recipes/${recipe.id}` as never} className="font-mono text-xs font-semibold text-[var(--color-master-700)] hover:underline">{recipe.code}</Link></td>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-[var(--color-text)]">{recipe.name}</p>
                       {recipe.description && <p className="max-w-64 truncate text-xs text-[var(--color-text-muted)]">{recipe.description}</p>}

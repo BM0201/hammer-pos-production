@@ -272,7 +272,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
             <p className="mb-0.5 mt-3 text-[0.625rem] font-bold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">
               Del salario del trabajador
             </p>
-            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("neto")}Neto al empleado</span><span className="font-mono tabular-nums text-[var(--color-success-600)]">{money(b.netPay)}</span></div>
+            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("neto")}Neto al empleado</span><span className="font-mono tabular-nums text-[var(--color-success-700)]">{money(b.netPay)}</span></div>
             <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("ret")}Retenciones <small className="text-[0.6875rem] text-[var(--color-text-soft)]">INSS {fmtRatePct(inssResolved.laboral)}{b.ir > 0 ? " + IR de ley" : " (sin retención de IR)"}</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(amounts.ret)}</span></div>
 
             <p className="mb-0.5 mt-3 text-[0.625rem] font-bold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">
@@ -293,7 +293,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
             </div>
             <div className="mt-1.5 flex items-baseline justify-between border-t border-[var(--color-border-strong)] pt-2.5 text-sm font-bold">
               <span className="text-[var(--color-text-secondary)]">Costo mensual empresa</span>
-              <span className="font-mono tabular-nums text-[var(--color-warning-600)]">{money(cost)}</span>
+              <span className="font-mono tabular-nums text-[var(--color-warning-700)]">{money(cost)}</span>
             </div>
           </section>
 
@@ -319,7 +319,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
             )}
             <div className="mt-1.5 flex items-baseline justify-between border-t border-[var(--color-border-strong)] pt-2.5 text-sm font-bold">
               <span className="text-[var(--color-text-secondary)]">Neto a pagar</span>
-              <span className="font-mono tabular-nums text-[var(--color-success-600)]">{money(b.netPay)}</span>
+              <span className="font-mono tabular-nums text-[var(--color-success-700)]">{money(b.netPay)}</span>
             </div>
             <p className="mt-1.5 text-[0.6875rem] leading-relaxed text-[var(--color-text-soft)]">
               Al trabajador SOLO se le deduce el INSS laboral{b.ir > 0 ? ", el IR de ley" : ""} y las cuotas de
@@ -389,7 +389,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
                 <button
                   onClick={() => void submitVacationEntry(employee.id)}
                   disabled={vacationSaving}
-                  className="self-end rounded-md bg-[var(--color-info-600)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-info-700)] disabled:opacity-50"
+                  className="self-end rounded-md bg-[var(--btn-primary-bg)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
                 >
                   {vacationSaving ? "Guardando…" : "Guardar"}
                 </button>
@@ -431,7 +431,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
               {(b.loanOutstanding ?? 0) > 0 && (
                 <div className={dline}>
                   <span className="text-[var(--color-text-secondary)]">Préstamos pendientes <small className="text-[0.6875rem] text-[var(--color-text-soft)]">se descuentan al liquidar</small></span>
-                  <span className="font-mono tabular-nums text-[var(--color-warning-600)]">{money(b.loanOutstanding ?? 0)}</span>
+                  <span className="font-mono tabular-nums text-[var(--color-warning-700)]">{money(b.loanOutstanding ?? 0)}</span>
                 </div>
               )}
 
@@ -447,13 +447,13 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
                   <div className="hm-tabs-pill mb-2 grid grid-cols-2 gap-1 rounded-lg bg-[var(--color-surface)] p-1 text-[0.7rem]">
                     <button
                       onClick={() => { setSettlementKind("ROLLOVER"); setConfirmLiquidation(false); }}
-                      className={`rounded-md px-2 py-1.5 font-semibold transition-colors ${settlementKind === "ROLLOVER" ? "bg-[var(--color-info-600)] text-white" : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}
+                      className={`rounded-md px-2 py-1.5 font-semibold transition-colors ${settlementKind === "ROLLOVER" ? "bg-[var(--btn-primary-bg)] text-white" : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}
                     >
                       Liquidar y recontratar
                     </button>
                     <button
                       onClick={() => { setSettlementKind("TERMINATION"); setConfirmLiquidation(false); }}
-                      className={`rounded-md px-2 py-1.5 font-semibold transition-colors ${settlementKind === "TERMINATION" ? "bg-[var(--color-danger-600)] text-white" : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}
+                      className={`rounded-md px-2 py-1.5 font-semibold transition-colors ${settlementKind === "TERMINATION" ? "bg-[var(--btn-danger-bg)] text-white" : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}
                     >
                       Dar de baja
                     </button>
@@ -495,7 +495,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
                     )}
                     <div className="flex items-baseline justify-between border-t border-[var(--color-border-strong)] pt-1.5 text-sm font-bold">
                       <span className="text-[var(--color-text)]">TOTAL A PAGAR</span>
-                      <span className="font-mono tabular-nums text-[var(--color-success-600)]">{money(Math.max(0, total))}</span>
+                      <span className="font-mono tabular-nums text-[var(--color-success-700)]">{money(Math.max(0, total))}</span>
                     </div>
                   </div>
                   <p className="mt-2 text-[0.6875rem] leading-relaxed text-[var(--color-text-soft)]">
@@ -507,7 +507,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
                       <>
                         <button
                           onClick={() => setConfirmLiquidation(true)}
-                          className={`rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors ${settlementKind === "ROLLOVER" ? "bg-[var(--color-info-600)] hover:bg-[var(--color-info-700)]" : "bg-[var(--color-danger-600)] hover:bg-[var(--color-danger-700)]"}`}
+                          className={`rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors ${settlementKind === "ROLLOVER" ? "bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)]" : "bg-[var(--btn-danger-bg)] hover:bg-[var(--btn-danger-hover)]"}`}
                         >
                           {settlementKind === "ROLLOVER" ? "Liquidar y recontratar" : "Dar de baja (liquidar)"}
                         </button>
@@ -523,7 +523,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
                         <button
                           onClick={() => void submitSettlement()}
                           disabled={settling}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${settlementKind === "ROLLOVER" ? "bg-[var(--color-info-600)]" : "bg-[var(--color-danger-600)]"}`}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${settlementKind === "ROLLOVER" ? "bg-[var(--btn-primary-bg)]" : "bg-[var(--btn-danger-bg)]"}`}
                         >
                           {settling ? "Procesando…" : "Sí, confirmar"}
                         </button>
@@ -556,7 +556,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
           {onGoToPayroll && (
             <button
               onClick={onGoToPayroll}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--color-info-600)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-info-700)]"
+              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--btn-primary-bg)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover)]"
             >
               <Calculator className="h-4 w-4" /> Calcular nómina
             </button>

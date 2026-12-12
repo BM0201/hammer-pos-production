@@ -175,7 +175,7 @@ function NewBatchContent() {
           <h1 className="text-lg font-bold text-[var(--color-text)]">Planificar lote de producción</h1>
           <p className="text-[12.5px] text-[var(--color-text-muted)]">Calcula insumos por regla de tres desde la receta y reserva lo disponible.</p>
         </div>
-        <Link href="/app/master/production/batches" className="text-[12.5px] font-medium text-[var(--color-master-600)] hover:underline">Volver a lotes</Link>
+        <Link href="/app/master/production/batches" className="text-[12.5px] font-medium text-[var(--color-master-700)] hover:underline">Volver a lotes</Link>
       </div>
 
       {loading ? <p className="text-sm text-[var(--color-text-muted)]">Cargando datos…</p> : null}

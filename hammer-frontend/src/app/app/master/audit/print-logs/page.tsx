@@ -230,7 +230,7 @@ export default function PrintLogsAuditPage() {
                     </td>
                     <td className="px-4 py-3 text-center">
                       {log.isReprint ? (
-                        <span className="text-xs text-[var(--color-warning-600)]" title={log.reprintReason ?? ""}>
+                        <span className="text-xs text-[var(--color-warning-700)]" title={log.reprintReason ?? ""}>
                           Sí {log.reprintReason ? `(${log.reprintReason.substring(0, 30)})` : ""}
                         </span>
                       ) : (

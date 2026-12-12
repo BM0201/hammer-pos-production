@@ -36,7 +36,7 @@ export function TimberTab({ branches, branchId }: { branches: Branch[]; branchId
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[var(--color-text-muted)]">Medidas de madera que se acabaron. La madera se compra por viaje.</p>
-        <Link href="/app/master/timber/new" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--color-master-600)] px-4 text-sm font-semibold text-white hover:bg-[var(--color-master-700)]"><Plus className="h-4 w-4" aria-hidden /> Nuevo viaje de madera</Link>
+        <Link href="/app/master/timber/new" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)]"><Plus className="h-4 w-4" aria-hidden /> Nuevo viaje de madera</Link>
       </div>
       {withItems.length === 0 && <EmptyState tone="success" icon={<Trees />} title="Ninguna medida de madera está en cero" />}
       {withItems.map(({ branch, items }) => (

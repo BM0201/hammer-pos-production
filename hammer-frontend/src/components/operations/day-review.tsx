@@ -292,7 +292,7 @@ export function DayReview({ summary, checklist, tolerance, onConfirm }: Props) {
             <ul className="space-y-1.5">
               {attention.map((item) => (
                 <li key={item.key} className="flex gap-2 text-sm">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--color-warning-600)]" aria-hidden />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--color-warning-700)]" aria-hidden />
                   <span>
                     <span className="font-semibold text-[var(--color-text)]">{item.label}{typeof item.count === "number" ? ` (${item.count})` : ""}</span>
                     {item.message && <span className="block text-xs text-[var(--color-text-muted)]">{item.message}</span>}
@@ -303,7 +303,7 @@ export function DayReview({ summary, checklist, tolerance, onConfirm }: Props) {
           )}
           {checklist.ok.length > 0 && (
             <p className="mt-2 flex gap-2 text-xs text-[var(--color-text-muted)]">
-              <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-success-600)]" aria-hidden />
+              <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-success-700)]" aria-hidden />
               Sin problema: {checklist.ok.map((i) => i.label.toLowerCase()).join(", ")}.
             </p>
           )}

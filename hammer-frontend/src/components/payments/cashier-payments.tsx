@@ -370,7 +370,7 @@ export function CashierPayments({ branchId }: { branchId: string }) {
                   <span className="font-mono font-medium">C$ {subtotalAmt.toFixed(2)}</span>
                 </div>
                 {transportAmt > 0 && (
-                  <div className="flex justify-between text-[var(--color-info-600)]">
+                  <div className="flex justify-between text-[var(--color-info-700)]">
                     <span>Transporte</span>
                     <span className="font-mono font-medium">C$ {transportAmt.toFixed(2)}</span>
                   </div>

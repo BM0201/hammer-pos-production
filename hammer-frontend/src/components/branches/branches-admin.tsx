@@ -166,7 +166,7 @@ export function BranchesAdmin() {
 
       <Card className="space-y-3">
         <div className="flex items-center gap-2">
-          <Plus className="h-4 w-4 text-[var(--color-master-600)]" />
+          <Plus className="h-4 w-4 text-[var(--color-master-700)]" />
           <h2 className="text-sm font-semibold text-[var(--color-text)]">Crear sucursal</h2>
         </div>
         <form className="grid gap-3 lg:grid-cols-[0.8fr_1.4fr_auto]" onSubmit={createBranch}>

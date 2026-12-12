@@ -115,7 +115,7 @@ function InventoryLookupContent() {
       {product ? (
         <div className="rounded-xl border border-[var(--color-border-strong)] p-4">
           <div className="flex items-start gap-3">
-            <PackageSearch className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-master-600)]" />
+            <PackageSearch className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-master-700)]" />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-[var(--color-text)]">{product.name}</p>
               <p className="font-mono text-xs text-[var(--color-text-muted)]">{product.sku}{product.barcode ? ` · ${product.barcode}` : ""} · {product.unit}</p>

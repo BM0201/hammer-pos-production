@@ -481,11 +481,11 @@ function QuickAddProductContent() {
         <Card className="border-2 border-[var(--color-master-300)]">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-master-50)] text-[var(--color-master-600)]">
+              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-master-50)] text-[var(--color-master-700)]">
                 <Package className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-[var(--color-master-600)]">Ya registrado</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-[var(--color-master-700)]">Ya registrado</p>
                 <p className="text-base font-semibold" style={{ color: "var(--color-text)" }}>{step.product.name}</p>
                 <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
                   SKU {step.product.sku} · {step.product.category.name} · {money(step.product.standardSalePrice)}
@@ -622,7 +622,7 @@ function QuickAddProductContent() {
               <label className="inline-flex h-11 cursor-pointer select-none items-center gap-2 text-sm">
                 <input
                   type="checkbox"
-                  className="h-5 w-5 rounded border-gray-300 text-[var(--color-master-600)] focus:ring-[var(--color-master-500)]"
+                  className="h-5 w-5 rounded border-gray-300 text-[var(--color-master-700)] focus:ring-[var(--color-master-500)]"
                   checked={form.allowsFraction}
                   onChange={(e) => setForm({ ...form, allowsFraction: e.target.checked })}
                 />
@@ -634,7 +634,7 @@ function QuickAddProductContent() {
           {!form.showSkuField ? (
             <button
               type="button"
-              className="mt-3 text-xs font-medium text-[var(--color-master-600)] hover:underline"
+              className="mt-3 text-xs font-medium text-[var(--color-master-700)] hover:underline"
               onClick={() => setForm({ ...form, showSkuField: true })}
             >
               Escribir SKU a mano (opcional)
@@ -709,7 +709,7 @@ function QuickAddProductContent() {
                     <td className="px-4 py-2 text-center">
                       <input
                         type="checkbox"
-                        className="h-5 w-5 rounded border-gray-300 text-[var(--color-master-600)]"
+                        className="h-5 w-5 rounded border-gray-300 text-[var(--color-master-700)]"
                         checked={row.printLabel}
                         onChange={() => toggleSessionRowPrint(row.id)}
                         disabled={!row.barcode}

@@ -323,7 +323,7 @@ function TreasuryScreen() {
   const otherAccountsCard = (title: string, list: BankAccount[]) => list.length > 0 && (
     <Card className="p-4">
       <div className="mb-3 flex items-center gap-2">
-        <ArrowLeftRight className="h-4 w-4 text-[var(--color-master-600)]" />
+        <ArrowLeftRight className="h-4 w-4 text-[var(--color-master-700)]" />
         <h2 className="text-sm font-semibold text-[var(--color-text)]">{title}</h2>
       </div>
       <div className="space-y-1.5">
@@ -444,7 +444,7 @@ function TreasuryScreen() {
               <Card className="p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Wallet className="h-4 w-4 text-[var(--color-master-600)]" />
+                    <Wallet className="h-4 w-4 text-[var(--color-master-700)]" />
                     <h2 className="text-sm font-semibold text-[var(--color-text)]">Efectivo por sucursal</h2>
                   </div>
                   {urgentCount > 0 && <Badge variant="warning">{urgentCount} necesitan atención</Badge>}
@@ -487,7 +487,7 @@ function TreasuryScreen() {
               <Card className="p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Landmark className="h-4 w-4 text-[var(--color-master-600)]" />
+                    <Landmark className="h-4 w-4 text-[var(--color-master-700)]" />
                     <h2 className="text-sm font-semibold text-[var(--color-text)]">Cuentas bancarias</h2>
                   </div>
                   <Button variant="success" size="sm" onClick={() => setShowAddAccount(true)} icon={<Plus className="h-3.5 w-3.5" />}>Agregar cuenta</Button>
@@ -516,7 +516,7 @@ function TreasuryScreen() {
                         <div className="flex shrink-0 items-center gap-2">
                           <div className="text-right">
                             {a.balance.pendingOpening ? (
-                              <span className="text-xs font-semibold text-[var(--color-warning-600)]">Pendiente de apertura</span>
+                              <span className="text-xs font-semibold text-[var(--color-warning-700)]">Pendiente de apertura</span>
                             ) : (
                               <span className="text-lg font-bold tabular-nums text-[var(--color-text)]">{a.currencyCode === "USD" ? "$" : "C$"}{a.balance.balance.toLocaleString("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             )}
@@ -552,7 +552,7 @@ function TreasuryScreen() {
             <>
               <Card id="sencillo" className="scroll-mt-4 p-4">
                 <div className="mb-3 flex items-center gap-2">
-                  <PiggyBank className="h-4 w-4 text-[var(--color-master-600)]" />
+                  <PiggyBank className="h-4 w-4 text-[var(--color-master-700)]" />
                   <h2 className="text-sm font-semibold text-[var(--color-text)]">Sencillo actual por sucursal</h2>
                 </div>
                 <p className="mb-3 text-xs text-[var(--color-text-muted)]">
@@ -568,7 +568,7 @@ function TreasuryScreen() {
               {/* Política de depósito — la base del indicador de efectivo de la barra lateral */}
               <Card id="politica-de-deposito" className="scroll-mt-4 p-4">
                 <div className="mb-3 flex items-center gap-2">
-                  <AlarmClock className="h-4 w-4 text-[var(--color-master-600)]" />
+                  <AlarmClock className="h-4 w-4 text-[var(--color-master-700)]" />
                   <h2 className="text-sm font-semibold text-[var(--color-text)]">Política de depósito por sucursal</h2>
                 </div>
                 <p className="mb-3 text-xs text-[var(--color-text-muted)]">
@@ -914,7 +914,7 @@ function EntriesByAccountPanel({ branches }: { branches: Branch[] }) {
   return (
     <Card className="p-4">
       <div className="mb-3 flex items-center gap-2">
-        <ListFilter className="h-4 w-4 text-[var(--color-master-600)]" />
+        <ListFilter className="h-4 w-4 text-[var(--color-master-700)]" />
         <h2 className="text-sm font-semibold text-[var(--color-text)]">Entradas por cuenta</h2>
       </div>
       <div className="mb-3 flex flex-wrap items-end gap-2">
@@ -1646,7 +1646,7 @@ function DepositConfirmationPanel({ bankAccounts, branches, onConfirmed }: { ban
   return (
     <Card className="p-4">
       <div className="mb-1 flex items-center gap-2">
-        <Users className="h-4 w-4 text-[var(--color-master-600)]" />
+        <Users className="h-4 w-4 text-[var(--color-master-700)]" />
         <h2 className="text-sm font-semibold text-[var(--color-text)]">Enviado desde caja, por confirmar</h2>
       </div>
       <p className="mb-3 text-xs text-[var(--color-text-muted)]">Efectivo que un cajero despachó hoy con alguien. Confirmalo cuando llegue al banco.</p>
@@ -1888,7 +1888,7 @@ function AccountPaymentsPanel({ accounts, onChanged }: { accounts: BankAccount[]
   return (
     <Card className="p-4">
       <div className="mb-3 flex items-center gap-2">
-        <Banknote className="h-4 w-4 text-[var(--color-master-600)]" />
+        <Banknote className="h-4 w-4 text-[var(--color-master-700)]" />
         <h2 className="text-sm font-semibold text-[var(--color-text)]">Pagos desde cuentas</h2>
       </div>
       <p className="mb-3 text-xs text-[var(--color-text-muted)]">

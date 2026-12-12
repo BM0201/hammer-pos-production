@@ -401,7 +401,7 @@ function PaginationBar({ pagination, onPageChange }: { pagination: Pagination; o
             onClick={() => onPageChange(p)}
             className={`inline-flex items-center justify-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
               p === page
-                ? "border-[var(--color-master-600)] bg-[var(--color-master-600)] text-white"
+                ? "border-[var(--color-master-600)] bg-[var(--btn-master-bg)] text-white"
                 : "border-[var(--color-border)] bg-white hover:bg-gray-50"
             }`}
           >
@@ -557,7 +557,7 @@ export function CatalogInventoryAdmin() {
           Código {removed.code} quitado.
           <button
             type="button"
-            className="font-semibold text-[var(--color-info-600)] hover:underline"
+            className="font-semibold text-[var(--color-info-700)] hover:underline"
             onClick={async () => {
               toast.dismiss(t.id);
               try {
@@ -1013,7 +1013,7 @@ export function CatalogInventoryAdmin() {
                 <label className="inline-flex items-center gap-2 text-sm cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 rounded border-gray-300 text-[var(--color-master-600)] focus:ring-[var(--color-master-500)]"
+                    className="h-4 w-4 rounded border-gray-300 text-[var(--color-master-700)] focus:ring-[var(--color-master-500)]"
                     checked={newProduct.allowsFraction}
                     onChange={(e) => setNewProduct({ ...newProduct, allowsFraction: e.target.checked })}
                   />
@@ -1039,7 +1039,7 @@ export function CatalogInventoryAdmin() {
                     {presentation.base ? (
                       <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--color-surface-alt)] px-3 py-2 text-sm">
                         <span><span className="font-mono text-xs text-[var(--color-text-muted)]">{presentation.base.sku}</span> {presentation.base.name} <span className="text-[var(--color-text-muted)]">· se vende por {presentation.base.unit}</span></span>
-                        <button type="button" className="text-xs font-semibold text-[var(--color-info-600)] hover:underline" onClick={() => setPresentation({ ...presentation, base: null })}>Cambiar</button>
+                        <button type="button" className="text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => setPresentation({ ...presentation, base: null })}>Cambiar</button>
                       </div>
                     ) : (
                       <div className="relative">

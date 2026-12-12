@@ -348,7 +348,7 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
             {isEdit ? "Los lotes ya planificados conservan los insumos con que se crearon; los cambios aplican a lotes nuevos." : "Selecciona producto terminado e insumos reales del catalogo."}
           </p>
         </div>
-        <Link href={backHref as never} className="text-sm font-medium text-[var(--color-master-600)] hover:underline">{isEdit ? "Volver a la receta" : "Volver a recetas"}</Link>
+        <Link href={backHref as never} className="text-sm font-medium text-[var(--color-master-700)] hover:underline">{isEdit ? "Volver a la receta" : "Volver a recetas"}</Link>
       </div>
 
       {error && <div className="rounded-lg border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] p-3 text-sm text-[var(--color-danger-700)]">{error}</div>}
@@ -515,7 +515,7 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
               </div>
             )}
             <div className="mt-5 flex gap-2">
-              <button type="submit" disabled={saving} className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] disabled:opacity-50"><Save className="h-4 w-4" />{saving ? "Guardando..." : "Guardar"}</button>
+              <button type="submit" disabled={saving} className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"><Save className="h-4 w-4" />{saving ? "Guardando..." : "Guardar"}</button>
               <Link href={backHref as never} className="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold">Cancelar</Link>
             </div>
           </div>

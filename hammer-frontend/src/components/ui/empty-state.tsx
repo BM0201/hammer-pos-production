@@ -12,9 +12,9 @@ type EmptyStateProps = {
 
 const TONE_ICON_BG: Record<string, string> = {
   default: "bg-[var(--color-surface-alt)] border-[var(--color-border)] text-[var(--color-text-muted)]",
-  info:    "bg-[var(--color-info-50)]    border-[var(--color-info-100)]    text-[var(--color-info-600)]",
-  success: "bg-[var(--color-success-50)] border-[var(--color-success-100)] text-[var(--color-success-600)]",
-  warning: "bg-[var(--color-warning-50)] border-[var(--color-warning-100)] text-[var(--color-warning-600)]",
+  info:    "bg-[var(--color-info-50)]    border-[var(--color-info-100)]    text-[var(--color-info-700)]",
+  success: "bg-[var(--color-success-50)] border-[var(--color-success-100)] text-[var(--color-success-700)]",
+  warning: "bg-[var(--color-warning-50)] border-[var(--color-warning-100)] text-[var(--color-warning-700)]",
 };
 
 export function EmptyState({ icon, title, description, action, tone = "default" }: EmptyStateProps) {

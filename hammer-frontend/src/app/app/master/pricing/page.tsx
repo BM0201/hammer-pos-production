@@ -623,7 +623,7 @@ function PricingTrayTab({
         <button
           type="button"
           onClick={() => setGainOrderPreference(gainOrderPreference === "cost" ? "price" : "cost")}
-          className="text-xs font-medium text-[var(--color-master-600)] hover:underline"
+          className="text-xs font-medium text-[var(--color-master-700)] hover:underline"
         >
           Mostrar primero: {gainOrderPreference === "cost" ? "% sobre costo" : "% sobre precio"}
         </button>
@@ -1400,7 +1400,7 @@ function CurrentPricesTab({ branchId, onOpenCalculator, onSendToLoads }: { branc
                           )}
                           {row.costLooksWrong && (
                             <span title={row.costSuspicionMessage ?? "Costo dudoso: revisar antes"}>
-                              <AlertTriangle className="h-3.5 w-3.5 text-[var(--color-warning-600)]" aria-hidden="true" />
+                              <AlertTriangle className="h-3.5 w-3.5 text-[var(--color-warning-700)]" aria-hidden="true" />
                             </span>
                           )}
                           {row.effectiveCost > 0 ? fmt(row.effectiveCost) : <span className="text-[var(--color-text-soft)]">—</span>}

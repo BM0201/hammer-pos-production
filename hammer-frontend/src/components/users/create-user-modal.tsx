@@ -118,7 +118,7 @@ export function CreateUserModal({
                       className={`flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
                         copied
                           ? "bg-[var(--color-success-50)] text-[var(--color-success-700)] border border-green-300"
-                          : "bg-[var(--color-master-600)] text-white hover:bg-[var(--color-master-700)]"
+                          : "bg-[var(--btn-master-bg)] text-white hover:bg-[var(--btn-master-hover)]"
                       }`}
                     >
                       {copied ? (
@@ -244,7 +244,7 @@ export function CreateUserModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-master-700)] transition-colors"
+                className="rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--btn-master-hover)] transition-colors"
               >
                 Cerrar
               </button>

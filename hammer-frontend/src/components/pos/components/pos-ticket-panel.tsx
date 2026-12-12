@@ -187,7 +187,7 @@ export function PosTicketPanel({
                                 </button>
                               );
                             })}
-                            {!line.brand ? <span className="self-center text-[11px] text-[var(--color-warning-600,#b45309)]">¿Qué marca?</span> : null}
+                            {!line.brand ? <span className="self-center text-[11px] text-[var(--color-warning-700)]">¿Qué marca?</span> : null}
                           </div>
                         ) : null}
                       </div>

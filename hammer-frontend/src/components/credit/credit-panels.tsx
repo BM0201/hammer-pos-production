@@ -154,7 +154,7 @@ function InvoiceRow({ inv, branchId, showBranch, onChanged }: { inv: CreditInvoi
           <p className="text-sm font-bold tabular-nums text-[var(--color-text)]">{money(inv.balance)}</p>
           {inv.collected > 0 ? <p className="text-xs text-[var(--color-text-muted)]">de {money(inv.credit)}</p> : null}
           {branchId && !collecting && inv.balance > 0.005 ? (
-            <button type="button" className="min-h-11 text-xs font-semibold text-[var(--color-info-600)] hover:underline" onClick={() => setCollecting(true)}>Registrar pago</button>
+            <button type="button" className="min-h-11 text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => setCollecting(true)}>Registrar pago</button>
           ) : null}
         </div>
       </div>
@@ -383,7 +383,7 @@ export function MasterCreditOverview() {
                     </div>
                     <div className="flex shrink-0 items-center gap-3 text-right">
                       <span className="text-xs text-[var(--color-text-secondary)]">Debe <strong className="text-[var(--color-text)]">{money(c.outstanding)}</strong><br />de {money(c.limit)}</span>
-                      <button type="button" className="min-h-11 px-2 text-xs font-semibold text-[var(--color-info-600)] hover:underline" onClick={() => setEditing(c)}>Editar</button>
+                      <button type="button" className="min-h-11 px-2 text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => setEditing(c)}>Editar</button>
                     </div>
                   </div>
                 )}
@@ -418,7 +418,7 @@ export function MasterCreditSummaryCard() {
           {data.pickups.length ? <> · {data.pickups.length} por entregar</> : null}
         </span>
       </p>
-      <Link href="/app/master/credits" className="flex min-h-11 items-center text-sm font-semibold text-[var(--color-info-600)] hover:underline">Ver créditos →</Link>
+      <Link href="/app/master/credits" className="flex min-h-11 items-center text-sm font-semibold text-[var(--color-info-700)] hover:underline">Ver créditos →</Link>
     </Card>
   );
 }

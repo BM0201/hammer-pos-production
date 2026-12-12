@@ -447,7 +447,7 @@ export function PricingCalculatorPanel({
             {/* Margen */}
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                <Percent className="h-3.5 w-3.5 text-[var(--color-info-600)]" />
+                <Percent className="h-3.5 w-3.5 text-[var(--color-info-700)]" />
                 Margen de Utilidad
               </label>
               <div className="relative">
@@ -471,7 +471,7 @@ export function PricingCalculatorPanel({
             {/* Unidades */}
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                <Package className="h-3.5 w-3.5 text-[var(--color-info-600)]" />
+                <Package className="h-3.5 w-3.5 text-[var(--color-info-700)]" />
                 Unidades vendidas estimadas al mes en esta sucursal
               </label>
               <div className="relative">
@@ -494,7 +494,7 @@ export function PricingCalculatorPanel({
             {/* Método de prorrateo */}
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                <PieChart className="h-3.5 w-3.5 text-[var(--color-info-600)]" />
+                <PieChart className="h-3.5 w-3.5 text-[var(--color-info-700)]" />
                 Método de Prorrateo
               </label>
               <select
@@ -1048,7 +1048,7 @@ export function PricingCalculatorPanel({
                   <div className="grid grid-cols-2 gap-3 mt-6 w-full max-w-xs">
                     <div className="rounded-xl bg-white/90 dark:bg-[var(--color-surface)]/5 border border-[var(--color-border-strong)] dark:border-slate-700 p-3 text-center shadow-sm">
                       <p className="text-[10px] font-bold uppercase text-[var(--color-text-secondary)]">Margen real</p>
-                      <p className="text-lg font-bold text-[var(--color-master-600)] dark:text-[var(--color-master-400)]">{calcResult.grossMarginPercent.toFixed(1)}%</p>
+                      <p className="text-lg font-bold text-[var(--color-master-700)] dark:text-[var(--color-master-400)]">{calcResult.grossMarginPercent.toFixed(1)}%</p>
                     </div>
                     <div className="rounded-xl bg-white/90 dark:bg-[var(--color-surface)]/5 border border-[var(--color-border-strong)] dark:border-slate-700 p-3 text-center shadow-sm">
                       <p className="text-[10px] font-bold uppercase text-[var(--color-text-secondary)]">Markup</p>
@@ -1096,7 +1096,7 @@ export function PricingCalculatorPanel({
                             key={opt.value}
                             type="button"
                             onClick={() => { setApplyScope(opt.value); setApplyPreview(null); }}
-                            className={`flex-1 rounded-md px-2 py-1 font-medium transition-colors ${applyScope === opt.value ? "bg-[var(--color-master-600)] text-white" : "text-[var(--color-text-muted)]"}`}
+                            className={`flex-1 rounded-md px-2 py-1 font-medium transition-colors ${applyScope === opt.value ? "bg-[var(--btn-master-bg)] text-white" : "text-[var(--color-text-muted)]"}`}
                           >
                             {opt.label}
                           </button>

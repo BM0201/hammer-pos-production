@@ -214,7 +214,7 @@ const REPORTS: ReportDef[] = [
     // quedan como vistas alternativas, no reportes aparte.
     key: "sales", label: "Ventas", category: "ventas",
     description: "Qué se vendió, a qué categoría, con costo y margen al momento de la venta.",
-    icon: ShoppingCart, iconColor: "text-[var(--color-warning-600)]", iconBg: "bg-[var(--color-warning-50)] border-[var(--color-warning-100)]",
+    icon: ShoppingCart, iconColor: "text-[var(--color-warning-700)]", iconBg: "bg-[var(--color-warning-50)] border-[var(--color-warning-100)]",
     endpoint: "/api/reports/sales", csvFilename: "reporte-ventas.csv", maxRows: REPORT_ROW_CAP,
     columns: [C.fecha, C.suc, C.orden, C.sku, C.producto, C.categoria, C.cantidad, C.precio_unit, C.costo_unit, C.subtotal, C.margen_pct, C.costo_fuente],
     filters: { dateRange: true, status: true, statusLabel: "Estado de orden", statusOptions: SALE_STATUS_OPTIONS, actor: false },
@@ -253,7 +253,7 @@ const REPORTS: ReportDef[] = [
   {
     key: "dispatch", label: "Despachos", category: "logistica",
     description: "Tickets de despacho con estado, despachador y fecha. Seguimiento de cumplimiento de entregas.",
-    icon: Truck, iconColor: "text-[var(--color-info-600)]", iconBg: "bg-[var(--color-info-50)] border-[var(--color-info-100)]",
+    icon: Truck, iconColor: "text-[var(--color-info-700)]", iconBg: "bg-[var(--color-info-50)] border-[var(--color-info-100)]",
     endpoint: "/api/reports/dispatch", csvFilename: "reporte-despachos.csv", maxRows: REPORT_ROW_CAP,
     columns: [C.fecha, C.suc, C.suc_nombre, C.orden, C.estado, C.despachador, C.fecha_despacho, C.notas],
     filters: { dateRange: true, status: true, statusLabel: "Estado de despacho", statusOptions: DISPATCH_STATUS_OPTIONS, actor: false },
@@ -289,7 +289,7 @@ const REPORTS: ReportDef[] = [
     // usa groupOptions, no el FilterConfig estándar (concepto propio).
     key: "inventory-movements", label: "Movimientos de materiales", category: "inventario",
     description: "Cada movimiento de inventario — envíos, ingresos, conteos/ajustes y ventas de materiales.",
-    icon: Layers, iconColor: "text-[var(--color-info-600)]", iconBg: "bg-[var(--color-info-50)] border-[var(--color-info-100)]",
+    icon: Layers, iconColor: "text-[var(--color-info-700)]", iconBg: "bg-[var(--color-info-50)] border-[var(--color-info-100)]",
     endpoint: "/api/reports/inventory-movements", csvFilename: "reporte-movimientos.csv", maxRows: REPORT_ROW_CAP,
     columns: [C.fecha, C.suc, C.grupo, C.tipo, C.producto, C.categoria, C.cantidad, C.costo_unit, C.valor, C.origen_destino, C.referencia, C.motivo],
     filters: { dateRange: true, status: false, actor: false },
@@ -304,7 +304,7 @@ const REPORTS: ReportDef[] = [
   {
     key: "payroll", label: "Nómina", category: "rrhh",
     description: "Líneas de nómina por empleado y período: bruto, deducciones, neto y costo empresa.",
-    icon: Users, iconColor: "text-[var(--color-master-600)]", iconBg: "bg-[var(--color-master-50)] border-[var(--color-master-100)]",
+    icon: Users, iconColor: "text-[var(--color-master-700)]", iconBg: "bg-[var(--color-master-50)] border-[var(--color-master-100)]",
     endpoint: "/api/reports/payroll", csvFilename: "reporte-nomina.csv", maxRows: REPORT_ROW_CAP,
     columns: [C.ano, C.mes, C.sucursal_txt, C.empleado, C.puesto, C.salario_bruto, C.desc_prestamos, C.otras_desc, C.neto, C.costo_empresa, C.estado_run],
     filters: { dateRange: true, status: false, actor: false },
@@ -358,7 +358,7 @@ function KpiTile({ label, value, sub, icon: Icon, tone }: {
   icon: React.ElementType; tone: "ok" | "warn" | "alert" | "default";
 }) {
   const s = {
-    ok:      { tile: "border-[var(--color-success-100)] bg-[color-mix(in_srgb,var(--color-success-50)_25%,white)]", bar: "from-[var(--color-success-400)] to-[var(--color-success-600)]", ring: "bg-[var(--color-success-50)] border-[var(--color-success-100)]", icon: "text-[var(--color-success-600)]" },
+    ok:      { tile: "border-[var(--color-success-100)] bg-[color-mix(in_srgb,var(--color-success-50)_25%,white)]", bar: "from-[var(--color-success-400)] to-[var(--color-success-600)]", ring: "bg-[var(--color-success-50)] border-[var(--color-success-100)]", icon: "text-[var(--color-success-700)]" },
     warn:    { tile: "border-[var(--color-warning-200)] bg-[color-mix(in_srgb,var(--color-warning-50)_25%,white)]", bar: "from-[var(--color-warning-400)] to-[var(--color-warning-600)]", ring: "bg-[var(--color-warning-50)] border-[var(--color-warning-100)]", icon: "text-[var(--color-warning-700)]" },
     alert:   { tile: "border-[var(--color-danger-200)] bg-[color-mix(in_srgb,var(--color-danger-50)_30%,white)]",   bar: "from-[var(--color-danger-400)] to-[var(--color-danger-600)]",   ring: "bg-[var(--color-danger-50)] border-[var(--color-danger-100)]",   icon: "text-[var(--color-danger-600)]" },
     default: { tile: "", bar: "from-[var(--color-info-400)] to-[var(--color-info-600)]", ring: "bg-[var(--color-surface-alt)] border-[var(--color-border)]", icon: "text-[var(--color-text-muted)]" },
@@ -531,8 +531,8 @@ export function ReportsHub({ masterMode = false, defaultBranchId = "" }: Reports
           className={[
             "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[0.8125rem] font-semibold border transition-all duration-150",
             category === "dashboard"
-              ? "bg-[var(--color-info-600)] text-white border-[var(--color-info-600)] shadow-sm"
-              : "bg-[var(--color-surface)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:text-[var(--color-info-600)] hover:border-[var(--color-info-300)]",
+              ? "bg-[var(--btn-primary-bg)] text-white border-[var(--color-info-600)] shadow-sm"
+              : "bg-[var(--color-surface)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:text-[var(--color-info-700)] hover:border-[var(--color-info-300)]",
           ].join(" ")}
         >
           <BarChart3 style={{ width: "0.8125rem", height: "0.8125rem" }} />

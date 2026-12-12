@@ -271,7 +271,7 @@ export function CameraScanner({ onDecode, onClose, onManualEntry, className = ""
           {phase === "ready" && (
             <div className="absolute right-2 top-2 flex flex-col gap-2">
               {hasTorch && (
-                <button type="button" onClick={() => void toggleTorch()} aria-label="Linterna" className={`flex h-11 w-11 items-center justify-center rounded-full ${torchOn ? "bg-[var(--color-warning-500)]" : "bg-black/60"} text-white`}>
+                <button type="button" onClick={() => void toggleTorch()} aria-label="Linterna" className={`flex h-11 w-11 items-center justify-center rounded-full ${torchOn ? "bg-[var(--btn-warning-bg)]" : "bg-black/60"} text-white`}>
                   {torchOn ? <Flashlight className="h-5 w-5" /> : <FlashlightOff className="h-5 w-5" />}
                 </button>
               )}

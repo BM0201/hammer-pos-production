@@ -32,7 +32,7 @@ const ROW_CONFIG: Record<ChecklistItem["status"], RowConfig> = {
   ATTENTION: {
     container: "border-[var(--color-warning-200)] bg-[color-mix(in_srgb,var(--color-warning-50)_30%,var(--color-surface))]",
     icon: AlertTriangle,
-    iconColor: "text-[var(--color-warning-600)]",
+    iconColor: "text-[var(--color-warning-700)]",
     labelColor: "text-[var(--color-text)]",
     badge: "warning",
     badgeLabel: "Atención",
@@ -40,7 +40,7 @@ const ROW_CONFIG: Record<ChecklistItem["status"], RowConfig> = {
   OK: {
     container: "border-[var(--color-border)] bg-[var(--color-surface-muted)]",
     icon: CheckCircle2,
-    iconColor: "text-[var(--color-success-600)]",
+    iconColor: "text-[var(--color-success-700)]",
     labelColor: "text-[var(--color-text-secondary)]",
     badge: "success",
     badgeLabel: "OK",

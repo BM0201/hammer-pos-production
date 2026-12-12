@@ -137,7 +137,7 @@ export function AnalyticsDashboard() {
         <button
           onClick={handleClassify}
           disabled={classifyLoading}
-          className="flex items-center gap-2 bg-[var(--color-info-600)] hover:bg-[var(--color-info-700)] text-white px-5 py-2.5 rounded-lg text-sm font-medium min-h-[44px] disabled:opacity-50 transition-colors"
+          className="flex items-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-5 py-2.5 rounded-lg text-sm font-medium min-h-[44px] disabled:opacity-50 transition-colors"
         >
           {classifyLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
           Ejecutar Clasificación ABC-XYZ
@@ -363,7 +363,7 @@ export function AnalyticsDashboard() {
                       <td className="px-4 py-3 text-sm text-right font-mono">{Number(p.rotationIndex ?? 0).toFixed(2)}</td>
                       <td className="px-4 py-3 text-sm text-right font-mono">{Number(p.averageDailySales ?? 0).toFixed(1)}</td>
                       <td className="px-4 py-3 text-sm text-right">
-                        <span className={`font-semibold ${(p.daysInStock ?? 0) > 60 ? "text-[var(--color-danger-600)]" : (p.daysInStock ?? 0) > 30 ? "text-[var(--color-warning-600)]" : "text-[var(--color-text-secondary)]"}`}>
+                        <span className={`font-semibold ${(p.daysInStock ?? 0) > 60 ? "text-[var(--color-danger-600)]" : (p.daysInStock ?? 0) > 30 ? "text-[var(--color-warning-700)]" : "text-[var(--color-text-secondary)]"}`}>
                           {p.daysInStock ?? "—"}
                         </span>
                       </td>
@@ -388,7 +388,7 @@ export function AnalyticsDashboard() {
         <div className="space-y-6">
           {/* Recommendations */}
           <div className="bg-[var(--color-surface)] rounded-xl shadow-sm border border-[var(--color-border)] p-6">
-            <h4 className="font-semibold text-[var(--color-text)] mb-4 flex items-center gap-2"><Target className="h-5 w-5 text-[var(--color-info-600)]" />Recomendaciones Automáticas</h4>
+            <h4 className="font-semibold text-[var(--color-text)] mb-4 flex items-center gap-2"><Target className="h-5 w-5 text-[var(--color-info-700)]" />Recomendaciones Automáticas</h4>
             {dashboard.recommendations.length === 0 ? (
               <p className="text-sm text-[var(--color-text-soft)]">No hay recomendaciones en este momento. Ejecute la clasificación primero.</p>
             ) : (

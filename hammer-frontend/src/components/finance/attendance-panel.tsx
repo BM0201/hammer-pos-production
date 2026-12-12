@@ -57,10 +57,10 @@ type PendingRollCall = {
 
 /** El cajero solo marca Presente/Ausente — este detalle lo agrega Master al confirmar. */
 const MARK_STATUS_OPTIONS: Array<{ value: RollCallMarkStatus; label: string; activeCls: string }> = [
-  { value: "PRESENT", label: "Presente", activeCls: "bg-[var(--color-success-600)] text-white border-transparent" },
-  { value: "PRESENT_LATE", label: "Llegó tarde", activeCls: "bg-[var(--color-info-600)] text-white border-transparent" },
-  { value: "JUSTIFIED", label: "Falta just.", activeCls: "bg-[var(--color-warning-600)] text-white border-transparent" },
-  { value: "UNJUSTIFIED", label: "Falta injust.", activeCls: "bg-[var(--color-danger-600)] text-white border-transparent" },
+  { value: "PRESENT", label: "Presente", activeCls: "bg-[var(--btn-success-bg)] text-white border-transparent" },
+  { value: "PRESENT_LATE", label: "Llegó tarde", activeCls: "bg-[var(--btn-primary-bg)] text-white border-transparent" },
+  { value: "JUSTIFIED", label: "Falta just.", activeCls: "bg-[var(--btn-warning-bg)] text-white border-transparent" },
+  { value: "UNJUSTIFIED", label: "Falta injust.", activeCls: "bg-[var(--btn-danger-bg)] text-white border-transparent" },
 ];
 
 /** "hh:mm am/pm" en hora LOCAL del dispositivo, para la hora de llegada. */
@@ -155,7 +155,7 @@ function PendingAttendanceReview() {
       }`}
     >
       <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
-        <ShieldCheck className="h-4 w-4 text-[var(--color-warning-600)]" /> Pendientes de confirmar{pending.length > 0 ? ` (${pending.length})` : ""}
+        <ShieldCheck className="h-4 w-4 text-[var(--color-warning-700)]" /> Pendientes de confirmar{pending.length > 0 ? ` (${pending.length})` : ""}
       </h3>
       <p className="text-xs text-[var(--color-text-muted)]">
         El cajero pasa esta lista desde el POS antes de abrir caja. Aquí revisas la hora de llegada de cada quien y
@@ -177,7 +177,7 @@ function PendingAttendanceReview() {
               <button
                 onClick={() => void confirm(rc)}
                 disabled={confirmingId === rc.id}
-                className="rounded-lg bg-[var(--color-info-600)] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-info-700)] disabled:opacity-50"
+                className="rounded-lg bg-[var(--btn-primary-bg)] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
               >
                 {confirmingId === rc.id ? "Confirmando…" : "Confirmar asistencia"}
               </button>
@@ -399,7 +399,7 @@ export function AttendancePanel() {
         <button
           onClick={() => void submit()}
           disabled={saving}
-          className="flex items-center gap-2 rounded-lg bg-[var(--color-info-600)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-info-700)] disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg bg-[var(--btn-primary-bg)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarX2 className="h-4 w-4" />}
           Registrar falta

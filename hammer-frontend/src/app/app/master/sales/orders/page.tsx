@@ -52,7 +52,7 @@ function MasterSalesOrdersContent() {
         <Link
           className={`rounded-lg border px-3 py-1.5 font-medium transition-colors ${
             !branchId
-              ? "bg-[var(--color-master-600)] text-white border-[var(--color-master-600)]"
+              ? "bg-[var(--btn-master-bg)] text-white border-[var(--color-master-600)]"
               : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]"
           }`}
           href="/app/master/sales/orders"
@@ -64,7 +64,7 @@ function MasterSalesOrdersContent() {
             key={branch.id}
             className={`rounded-lg border px-3 py-1.5 font-medium transition-colors ${
               branchId === branch.id
-                ? "bg-[var(--color-master-600)] text-white border-[var(--color-master-600)]"
+                ? "bg-[var(--btn-master-bg)] text-white border-[var(--color-master-600)]"
                 : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:bg-[var(--color-surface-alt)]"
             }`}
             href={`/app/master/sales/orders?branchId=${branch.id}`}

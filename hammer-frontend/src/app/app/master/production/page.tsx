@@ -595,7 +595,7 @@ export default function ProductionHubPage() {
             </div>
           ) : attentionItems.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-5 py-10 text-center">
-              <CheckCircle2 className="h-8 w-8 text-[var(--color-success-600)]" aria-hidden="true" />
+              <CheckCircle2 className="h-8 w-8 text-[var(--color-success-700)]" aria-hidden="true" />
               <p className="font-semibold text-[var(--color-text)]">Todo en orden</p>
               <p className="max-w-sm text-sm text-[var(--color-text-muted)]">No hay lotes trabados, precios por aprobar ni recetas incompletas.</p>
             </div>

@@ -51,7 +51,7 @@ export function OfflineBanner({ isOffline, pendingCount, syncState, lastSyncResu
         <button
           onClick={onSync}
           className="rounded-lg px-3 py-1 text-xs font-medium transition-colors"
-          style={{ background: "var(--color-warning-600)", color: "#fff" }}
+          style={{ background: "var(--btn-warning-bg)", color: "#fff" }}
         >
           Sincronizar
         </button>

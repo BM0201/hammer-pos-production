@@ -91,7 +91,7 @@ export function BelowCostOverrideDialog({ pending, isSubmitting, onCancel, onCon
 
         <label className="grid flex-none gap-1.5">
           <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-            Razón del override <span className="font-bold text-[var(--color-warning-600)]">*</span>
+            Razón del override <span className="font-bold text-[var(--color-warning-700)]">*</span>
           </span>
           <textarea
             className="hm-input min-h-[4.5rem] resize-none rounded-lg px-3 py-2 text-sm"
@@ -102,7 +102,7 @@ export function BelowCostOverrideDialog({ pending, isSubmitting, onCancel, onCon
             autoFocus
           />
           {reason.trim().length > 0 && !reasonOk && (
-            <span className="text-xs text-[var(--color-warning-600)]">
+            <span className="text-xs text-[var(--color-warning-700)]">
               Mínimo {MIN_REASON_LENGTH} caracteres ({reason.trim().length}/{MIN_REASON_LENGTH})
             </span>
           )}

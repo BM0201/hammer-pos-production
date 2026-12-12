@@ -697,10 +697,10 @@ export function IntakeSheet({
                       <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">2. ¿A qué sucursales?</h4>
                       <div className="flex gap-3">
                         {primaryBranch ? (
-                          <button type="button" onClick={() => { setBranchIds([primaryBranch.id]); onSelectBranch(primaryBranch.id); }} className="text-xs font-semibold text-[var(--color-master-600)] hover:underline">Solo {primaryBranch.code}</button>
+                          <button type="button" onClick={() => { setBranchIds([primaryBranch.id]); onSelectBranch(primaryBranch.id); }} className="text-xs font-semibold text-[var(--color-master-700)] hover:underline">Solo {primaryBranch.code}</button>
                         ) : null}
                         {kind !== "PHYSICAL_COUNT" ? (
-                          <button type="button" onClick={() => setBranchIds(branches.map((b) => b.id))} className="text-xs font-semibold text-[var(--color-master-600)] hover:underline">Todas</button>
+                          <button type="button" onClick={() => setBranchIds(branches.map((b) => b.id))} className="text-xs font-semibold text-[var(--color-master-700)] hover:underline">Todas</button>
                         ) : null}
                       </div>
                     </div>
@@ -733,7 +733,7 @@ export function IntakeSheet({
                       ))}
                     </div>
                     <Input ref={reasonInputRef} className="mt-2" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (podés escribir el tuyo)" />
-                    <button type="button" onClick={() => setNotesOpen((v) => !v)} className="mt-2 flex items-center gap-1 text-xs font-semibold text-[var(--color-master-600)]">
+                    <button type="button" onClick={() => setNotesOpen((v) => !v)} className="mt-2 flex items-center gap-1 text-xs font-semibold text-[var(--color-master-700)]">
                       <ChevronDown className={`h-3 w-3 transition-transform ${notesOpen ? "rotate-180" : ""}`} /> Nota opcional
                     </button>
                     {notesOpen ? <Input className="mt-1" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Observación opcional" /> : null}
@@ -810,7 +810,7 @@ export function IntakeSheet({
                                   <div className="truncate font-semibold text-[var(--color-text)]">{product.name}</div>
                                   <div className="text-[var(--color-text-muted)]">{product.sku}{product.barcode ? ` · ${product.barcode}` : ""}</div>
                                 </div>
-                                {alreadyAdded ? <Check className="h-4 w-4 shrink-0 text-[var(--color-success-600)]" /> : null}
+                                {alreadyAdded ? <Check className="h-4 w-4 shrink-0 text-[var(--color-success-700)]" /> : null}
                               </button>
                             );
                           }) : <div className="px-3 py-3 text-xs text-[var(--color-text-muted)]">Sin resultados.</div>}
@@ -831,7 +831,7 @@ export function IntakeSheet({
                       <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={4} placeholder={"SKU-1\t10\nSKU-2\t5"} className="hm-input w-full rounded-lg font-mono text-xs" />
                       <div className="flex justify-end gap-2">
                         <button type="button" onClick={() => { setPasteOpen(false); setPasteText(""); }} className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)]">Cancelar</button>
-                        <button type="button" onClick={() => void applyPaste()} disabled={pasting || !pasteText.trim()} className="rounded-lg bg-[var(--color-master-600)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{pasting ? "Procesando..." : "Aplicar"}</button>
+                        <button type="button" onClick={() => void applyPaste()} disabled={pasting || !pasteText.trim()} className="rounded-lg bg-[var(--btn-master-bg)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{pasting ? "Procesando..." : "Aplicar"}</button>
                       </div>
                     </div>
                   ) : null}
@@ -1094,7 +1094,7 @@ function RowMessages({ messages, expanded, onToggleExpanded }: { messages: Previ
           {expanded ? rest.map((m, i) => (
             <div key={`${m.code}-${i}`} className="text-[10.5px] leading-tight text-[var(--color-text-muted)]">{m.text}</div>
           )) : null}
-          <button type="button" onClick={onToggleExpanded} className="text-[10.5px] font-semibold text-[var(--color-master-600)]">
+          <button type="button" onClick={onToggleExpanded} className="text-[10.5px] font-semibold text-[var(--color-master-700)]">
             {expanded ? "ocultar ▴" : `y ${rest.length} más ▾`}
           </button>
         </>
@@ -1309,7 +1309,7 @@ function IntakeTableRow({ line, kind, branches, branchIds, cells, lineMessages, 
           {showUseForAllHint && firstOverrideValue !== null ? (
             <div className="mt-1 text-[10.5px] leading-tight text-[var(--color-text-muted)]">
               Las otras sucursales quedan sin cantidad.{" "}
-              <button type="button" onClick={() => onUpdate({ quantity: firstOverrideValue })} className="font-semibold text-[var(--color-master-600)] hover:underline">
+              <button type="button" onClick={() => onUpdate({ quantity: firstOverrideValue })} className="font-semibold text-[var(--color-master-700)] hover:underline">
                 ¿Usar {qty(firstOverrideValue)} para todas?
               </button>
             </div>
@@ -1363,7 +1363,7 @@ function IntakeTableRow({ line, kind, branches, branchIds, cells, lineMessages, 
               })
             : showPriceExpandToggle ? (
                 <td className="hm-num">
-                  <button type="button" onClick={onTogglePriceEditor} className="text-xs font-semibold text-[var(--color-master-600)]">
+                  <button type="button" onClick={onTogglePriceEditor} className="text-xs font-semibold text-[var(--color-master-700)]">
                     Precio de venta · {branchIds.length} suc. {priceEditorOpen ? "▴" : "▾"}
                   </button>
                 </td>
@@ -1434,7 +1434,7 @@ function IntakeCardRow({ line, kind, branches, branchIds, cells, lineMessages, p
           {showUseForAllHint && firstOverrideValue !== null ? (
             <span className="mt-1 block text-[10.5px] leading-tight text-[var(--color-text-muted)]">
               Las otras sucursales quedan sin cantidad.{" "}
-              <button type="button" onClick={() => onUpdate({ quantity: firstOverrideValue })} className="font-semibold text-[var(--color-master-600)] hover:underline">
+              <button type="button" onClick={() => onUpdate({ quantity: firstOverrideValue })} className="font-semibold text-[var(--color-master-700)] hover:underline">
                 ¿Usar {qty(firstOverrideValue)} para todas?
               </button>
             </span>
@@ -1459,7 +1459,7 @@ function IntakeCardRow({ line, kind, branches, branchIds, cells, lineMessages, p
       </div>
       {branchIds.length > 1 ? (
         <details className="mt-2">
-          <summary className="cursor-pointer text-xs font-semibold text-[var(--color-master-600)]">Distinto por sucursal ▾</summary>
+          <summary className="cursor-pointer text-xs font-semibold text-[var(--color-master-700)]">Distinto por sucursal ▾</summary>
           <div className="mt-2 space-y-2">
             {branchIds.map((id) => {
               const value = quantityForIntakeBranch(line, id);

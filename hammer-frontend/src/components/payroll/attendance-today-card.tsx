@@ -171,7 +171,7 @@ export function AttendanceTodayCard({ branches, readOnly = false }: { branches: 
   if (!rows || rows.length === 0) return null;
   const open = rows.filter((r) => r.kind !== "done");
   const done = rows.filter((r) => r.kind === "done");
-  const accent = open.length > 0 ? "var(--color-warning-600)" : "var(--color-success-600)";
+  const accent = open.length > 0 ? "var(--color-warning-700)" : "var(--color-success-700)";
 
   if (readOnly) {
     return (
@@ -269,7 +269,7 @@ export function AttendanceTodayCard({ branches, readOnly = false }: { branches: 
                   <div className="flex gap-1" role="radiogroup" aria-label={`Asistencia de ${p.fullName}`}>
                     {([true, false] as const).map((present) => {
                       const active = here === present;
-                      const tone = present ? "var(--color-success-600)" : "var(--color-danger-600)";
+                      const tone = present ? "var(--btn-success-bg)" : "var(--btn-danger-bg)";
                       return (
                         <button
                           key={String(present)}

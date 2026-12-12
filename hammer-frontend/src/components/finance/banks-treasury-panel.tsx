@@ -80,7 +80,7 @@ export function BanksTreasuryPanel() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Landmark className="h-4 w-4 text-[var(--color-master-600)]" />
+          <Landmark className="h-4 w-4 text-[var(--color-master-700)]" />
           <h2 className="text-sm font-semibold text-[var(--color-text)]">Bancos y efectivo</h2>
         </div>
         <div className="flex items-center gap-2">
@@ -113,7 +113,7 @@ export function BanksTreasuryPanel() {
                     <td className="text-xs">{branchName(a.branchId)}</td>
                     <td className="text-right font-mono text-sm font-semibold">
                       {a.balance.pendingOpening ? (
-                        <span className="text-xs font-semibold text-[var(--color-warning-600)]">Pendiente de apertura</span>
+                        <span className="text-xs font-semibold text-[var(--color-warning-700)]">Pendiente de apertura</span>
                       ) : (
                         `${a.currencyCode === "USD" ? "$" : "C$"} ${a.balance.balance.toFixed(2)}`
                       )}

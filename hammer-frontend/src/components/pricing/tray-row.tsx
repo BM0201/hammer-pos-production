@@ -148,7 +148,7 @@ export function PriceDecisionBody({ row, priceInput, onPriceInputChange, method,
         </div>
       )}
       <div className="flex gap-2">
-        <button type="button" onClick={onApply} disabled={colorState === "BELOW_COST" || validPrice === null} className="rounded-lg bg-[var(--color-master-600)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-master-700)] disabled:opacity-40">
+        <button type="button" onClick={onApply} disabled={colorState === "BELOW_COST" || validPrice === null} className="rounded-lg bg-[var(--btn-master-bg)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-40">
           Aplicar
         </button>
         <button type="button" onClick={onKeep} className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]">
@@ -170,7 +170,7 @@ export function TrayRow(props: TrayRowProps) {
       <tr className={["hidden xl:table-row border-b border-[var(--color-border)] last:border-0 align-top", !row.applicable ? "opacity-60" : ""].join(" ")}>
         <td className="px-3 py-3">
           {row.costLooksWrong ? (
-            <AlertTriangle className="h-4 w-4 text-[var(--color-warning-600)]" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 text-[var(--color-warning-700)]" aria-hidden="true" />
           ) : (
             <input type="checkbox" checked={selected} onChange={onToggleSelect} disabled={!row.applicable} className="h-4 w-4 rounded border-[var(--color-border-strong)]" />
           )}

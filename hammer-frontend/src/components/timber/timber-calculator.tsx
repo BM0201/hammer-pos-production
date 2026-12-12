@@ -420,7 +420,7 @@ export function TimberCalculator({ showHeader = true }: { showHeader?: boolean }
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
                 <p className="text-xs font-semibold text-[var(--color-text)] flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--color-master-600)]" />
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--color-master-700)]" />
                   Crear producto desde calculo
                 </p>
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">

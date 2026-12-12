@@ -380,7 +380,7 @@ export function CashMovementsPanel({
         <div className="rounded-lg border border-[var(--color-warning-300)] bg-[var(--color-warning-50)] p-3 text-xs text-[var(--color-warning-700)] space-y-2">
           <p>{merchandiseWarning}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="rounded-lg bg-[var(--color-warning-600)] px-3 py-1.5 font-semibold text-white" onClick={() => { setMerchandiseWarning(null); setConceptId(""); setSelection({ kind: "purchase" }); setStep("confirm"); }}>Sí, es para vender: anotar como compra</button>
+            <button type="button" className="rounded-lg bg-[var(--btn-warning-bg)] px-3 py-1.5 font-semibold text-white" onClick={() => { setMerchandiseWarning(null); setConceptId(""); setSelection({ kind: "purchase" }); setStep("confirm"); }}>Sí, es para vender: anotar como compra</button>
             <button type="button" className="rounded-lg border border-[var(--color-warning-300)] px-3 py-1.5 font-semibold" onClick={() => { setMerchandiseWarning(null); setNotMerchandiseConfirmed(true); void register(false, true); }}>No, es un gasto</button>
           </div>
         </div>
@@ -390,7 +390,7 @@ export function CashMovementsPanel({
         <div className="rounded-lg border border-[var(--color-warning-300)] bg-[var(--color-warning-50)] p-3 text-xs text-[var(--color-warning-700)] space-y-2">
           <p>Parecido a uno de hoy: {duplicateInfo.description} ({money(duplicateInfo.amount)}). ¿Es otro distinto?</p>
           <div className="flex gap-2">
-            <button type="button" className="rounded-lg bg-[var(--color-warning-600)] px-3 py-1.5 font-semibold text-white" onClick={() => { setDuplicateInfo(null); void register(true); }}>Sí, es otro distinto</button>
+            <button type="button" className="rounded-lg bg-[var(--btn-warning-bg)] px-3 py-1.5 font-semibold text-white" onClick={() => { setDuplicateInfo(null); void register(true); }}>Sí, es otro distinto</button>
             <button type="button" className="rounded-lg border border-[var(--color-warning-300)] px-3 py-1.5 font-semibold" onClick={() => setDuplicateInfo(null)}>Revisar</button>
           </div>
         </div>
@@ -409,7 +409,7 @@ export function CashMovementsPanel({
           {canCreate && (
             <button
               type="button"
-              className="hidden sm:block shrink-0 rounded-lg bg-[var(--color-master-600)] hover:bg-[var(--color-master-700)] px-3 py-2 text-xs font-semibold text-white transition-colors"
+              className="hidden sm:block shrink-0 rounded-lg bg-[var(--btn-master-bg)] hover:bg-[var(--btn-master-hover)] px-3 py-2 text-xs font-semibold text-white transition-colors"
               onClick={() => { resetForm(); setOpen((v) => !v); }}
             >
               {open ? "Cancelar" : "Registrar salida"}
@@ -419,7 +419,7 @@ export function CashMovementsPanel({
         {canCreate && (
           <button
             type="button"
-            className="sm:hidden mt-2.5 w-full rounded-lg bg-[var(--color-master-600)] hover:bg-[var(--color-master-700)] px-4 py-2.5 text-sm font-semibold text-white transition-colors"
+            className="sm:hidden mt-2.5 w-full rounded-lg bg-[var(--btn-master-bg)] hover:bg-[var(--btn-master-hover)] px-4 py-2.5 text-sm font-semibold text-white transition-colors"
             onClick={() => { resetForm(); setOpen((v) => !v); }}
           >
             {open ? "Cancelar" : "+ Registrar salida"}
@@ -448,7 +448,7 @@ export function CashMovementsPanel({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7rem] font-semibold">
             {(["pick", "detail", "confirm"] as const).map((s, i) => (
               <div key={s} className="flex items-center gap-2">
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${step === s ? "border-[var(--color-master-600)] bg-[var(--color-master-600)] text-white" : (["pick", "detail", "confirm"].indexOf(step) > i) ? "border-[var(--color-success-400)] bg-[var(--color-success-100)] text-[var(--color-success-700)]" : "border-[var(--color-border)] text-[var(--color-text-soft)]"}`}>
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${step === s ? "border-[var(--color-master-600)] bg-[var(--btn-master-bg)] text-white" : (["pick", "detail", "confirm"].indexOf(step) > i) ? "border-[var(--color-success-400)] bg-[var(--color-success-100)] text-[var(--color-success-700)]" : "border-[var(--color-border)] text-[var(--color-text-soft)]"}`}>
                   {(["pick", "detail", "confirm"].indexOf(step) > i) ? "✓" : i + 1}
                 </span>
                 <span className={`whitespace-nowrap ${step === s ? "text-[var(--color-text)]" : "text-[var(--color-text-soft)]"}`}>
@@ -530,7 +530,7 @@ export function CashMovementsPanel({
                     <span className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-semibold leading-tight text-[var(--color-text)]">
                       <Package className="h-4 w-4 text-[var(--color-text-muted)]" aria-hidden /> {MATERIAL_ITEM.label}
                     </span>
-                    <button type="button" className="min-h-9 shrink-0 px-1 text-xs font-semibold text-[var(--color-info-600)] hover:underline" onClick={() => { setMaterialMode(false); setStep("pick"); }}>← Cambiar</button>
+                    <button type="button" className="min-h-9 shrink-0 px-1 text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => { setMaterialMode(false); setStep("pick"); }}>← Cambiar</button>
                   </div>
                   <MaterialPurchasePanel
                     branchId={branchId}
@@ -559,7 +559,7 @@ export function CashMovementsPanel({
                     <span className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-semibold leading-tight text-[var(--color-text)]">
                       {SelectedIcon ? <SelectedIcon className="h-4 w-4 text-[var(--color-text-muted)]" aria-hidden /> : null} {selectionTitle(selection).label}
                     </span>
-                    <button type="button" className="min-h-9 shrink-0 px-1 text-xs font-semibold text-[var(--color-info-600)] hover:underline" onClick={() => { setSelection(null); setStep("pick"); }}>← Cambiar</button>
+                    <button type="button" className="min-h-9 shrink-0 px-1 text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => { setSelection(null); setStep("pick"); }}>← Cambiar</button>
                   </div>
 
                   {isExpense && (
@@ -659,11 +659,11 @@ export function CashMovementsPanel({
                       <div className="space-y-2 lg:hidden">{notices}</div>
 
                       {step === "detail" ? (
-                        <button type="submit" className="block w-full rounded-lg bg-[var(--color-info-600)] px-4 py-2.5 text-sm font-semibold text-white lg:hidden" disabled={submitting}>
+                        <button type="submit" className="block w-full rounded-lg bg-[var(--btn-primary-bg)] px-4 py-2.5 text-sm font-semibold text-white lg:hidden" disabled={submitting}>
                           Siguiente →
                         </button>
                       ) : (
-                        <button type="submit" className="block w-full rounded-lg bg-[var(--color-master-600)] px-4 py-2.5 text-sm font-semibold text-white lg:hidden disabled:opacity-50" disabled={submitting || uploadingReceipt}>
+                        <button type="submit" className="block w-full rounded-lg bg-[var(--btn-master-bg)] px-4 py-2.5 text-sm font-semibold text-white lg:hidden disabled:opacity-50" disabled={submitting || uploadingReceipt}>
                           {submitting ? "Registrando…" : `Registrar salida de ${money(isNaN(amt) ? 0 : amt)}`}
                         </button>
                       )}
@@ -695,7 +695,7 @@ export function CashMovementsPanel({
                   {step === "confirm" && (
                     <button
                       type="button"
-                      className="mt-2 hidden w-full rounded-lg bg-[var(--color-master-600)] px-4 py-2.5 text-sm font-semibold text-white lg:block disabled:opacity-50"
+                      className="mt-2 hidden w-full rounded-lg bg-[var(--btn-master-bg)] px-4 py-2.5 text-sm font-semibold text-white lg:block disabled:opacity-50"
                       disabled={submitting || uploadingReceipt}
                       onClick={() => void register(false)}
                     >
@@ -703,7 +703,7 @@ export function CashMovementsPanel({
                     </button>
                   )}
                   {step === "detail" && (
-                    <button type="button" className="mt-2 hidden w-full rounded-lg bg-[var(--color-info-600)] px-4 py-2.5 text-sm font-semibold text-white lg:block" onClick={goToConfirm} disabled={submitting}>
+                    <button type="button" className="mt-2 hidden w-full rounded-lg bg-[var(--btn-primary-bg)] px-4 py-2.5 text-sm font-semibold text-white lg:block" onClick={goToConfirm} disabled={submitting}>
                       Siguiente →
                     </button>
                   )}

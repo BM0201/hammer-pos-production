@@ -332,7 +332,7 @@ export default function AbcXyzPage() {
                 onClick={() => setView("table")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium transition-colors ${
                   view === "table"
-                    ? "bg-[var(--color-master-600)] text-white"
+                    ? "bg-[var(--btn-master-bg)] text-white"
                     : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"
                 }`}
               >
@@ -342,7 +342,7 @@ export default function AbcXyzPage() {
                 onClick={() => setView("matrix")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium transition-colors ${
                   view === "matrix"
-                    ? "bg-[var(--color-master-600)] text-white"
+                    ? "bg-[var(--btn-master-bg)] text-white"
                     : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"
                 }`}
               >
@@ -370,7 +370,7 @@ export default function AbcXyzPage() {
                       onClick={() => setFilterAbc(v)}
                       className={`rounded px-2 py-1 text-xs font-medium border transition-colors ${
                         filterAbc === v
-                          ? "bg-[var(--color-master-600)] text-white border-[var(--color-master-600)]"
+                          ? "bg-[var(--btn-master-bg)] text-white border-[var(--color-master-600)]"
                           : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]"
                       }`}
                     >
@@ -385,7 +385,7 @@ export default function AbcXyzPage() {
                       onClick={() => setFilterXyz(v)}
                       className={`rounded px-2 py-1 text-xs font-medium border transition-colors ${
                         filterXyz === v
-                          ? "bg-[var(--color-master-600)] text-white border-[var(--color-master-600)]"
+                          ? "bg-[var(--btn-master-bg)] text-white border-[var(--color-master-600)]"
                           : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]"
                       }`}
                     >

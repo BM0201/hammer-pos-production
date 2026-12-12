@@ -155,7 +155,7 @@ export function PurchaseListTab({ branches, branchId, onOrdered }: { branches: B
         return (
           <Card key={draft.id} header={
             <>
-              <h3 className="flex min-h-11 flex-1 items-center gap-2 text-sm font-bold text-[var(--color-text)]"><ShoppingCart className="h-4 w-4 text-[var(--color-master-600)]" aria-hidden />Para {draft.branchName}</h3>
+              <h3 className="flex min-h-11 flex-1 items-center gap-2 text-sm font-bold text-[var(--color-text)]"><ShoppingCart className="h-4 w-4 text-[var(--color-master-700)]" aria-hidden />Para {draft.branchName}</h3>
               <Button variant="ghost" className="min-h-11" onClick={() => setDiscarding(draft)}>Vaciar</Button>
               <Button className="min-h-11" onClick={() => setOrdering(draft)}>Hacer pedido</Button>
             </>
@@ -197,7 +197,7 @@ export function PurchaseListTab({ branches, branchId, onOrdered }: { branches: B
           </ul>
         </Card>
       )}
-      <p className="text-[13px] text-[var(--color-text-muted)]">Los pedidos se aprueban y reciben en <Link href="/app/master/purchase-orders" className="font-semibold text-[var(--color-master-600)] underline">Pedidos de compra</Link>.</p>
+      <p className="text-[13px] text-[var(--color-text-muted)]">Los pedidos se aprueban y reciben en <Link href="/app/master/purchase-orders" className="font-semibold text-[var(--color-master-700)] underline">Pedidos de compra</Link>.</p>
 
       {ordering && (
         <ConfirmDialog tone="primary" title={`¿Hacer el pedido para ${ordering.branchName}?`} message="Se crea un pedido de compra en borrador por cada proveedor. No se paga ni entra nada al inventario todavía." confirmLabel="Hacer pedido" busy={busy} onCancel={() => setOrdering(null)} onConfirm={() => convert(ordering)} />

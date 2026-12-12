@@ -117,7 +117,7 @@ export function CashSessionStatusList({ sessions, branchId, dayLifecycle }: Prop
               const urgency = sessionUrgency(session, dayLifecycle);
               const diff = Number(session.differenceAmount ?? 0);
               const Icon = urgency === "hard" ? AlertTriangle : urgency === "soft" ? Clock : CheckCircle2;
-              const iconColor = urgency === "hard" ? "text-[var(--color-danger-600)]" : urgency === "soft" ? "text-[var(--color-warning-600)]" : "text-[var(--color-success-600)]";
+              const iconColor = urgency === "hard" ? "text-[var(--color-danger-600)]" : urgency === "soft" ? "text-[var(--color-warning-700)]" : "text-[var(--color-success-700)]";
 
               return (
                 <div key={session.id} className={`rounded-xl border ${URGENCY_BORDER[urgency]} overflow-hidden`}>

@@ -57,10 +57,10 @@ export function RetainedCashExpenseList({ branchId, refreshKey }: { branchId: st
     <Card className="p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Receipt className="h-4 w-4 text-[var(--color-master-600)]" />
+          <Receipt className="h-4 w-4 text-[var(--color-master-700)]" />
           <h2 className="text-sm font-semibold text-[var(--color-text)]">Gastos pagados con efectivo retenido</h2>
         </div>
-        <Link href="/app/master/finance" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-master-600)] hover:underline">
+        <Link href="/app/master/finance" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-master-700)] hover:underline">
           Ver todos los gastos <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </Link>
       </div>

@@ -918,7 +918,7 @@ function BranchPricingBlock({
                   <p className="flex items-center gap-1.5 font-medium text-[var(--color-text)]">
                     {b.branchName}
                     {/* isAvailable = asignación manual (BranchProductSetting): sin ella el producto igual aparece si tiene stock o historial. */}
-                    {assigned ? <Star className="h-3.5 w-3.5 fill-current text-[var(--color-success-600)]" aria-label="Asignado a la sucursal" /> : null}
+                    {assigned ? <Star className="h-3.5 w-3.5 fill-current text-[var(--color-success-700)]" aria-label="Asignado a la sucursal" /> : null}
                   </p>
                   <p
                     title={status}

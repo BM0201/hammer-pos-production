@@ -64,7 +64,7 @@ export function ProductSizesTab({ productId }: { productId: string }) {
               </div>
               <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums text-[var(--color-text-secondary)]">
                 {branches.map((b) => <span key={b}>{b} <b className="text-[var(--color-text)]">{r.stock[b] ?? 0}</b></span>)}
-                {r.id !== productId ? <Link href={`/app/master/catalog-inventory/products/${r.id}?tab=sizes`} className="font-semibold text-[var(--color-info-600)] hover:underline">Abrir</Link> : null}
+                {r.id !== productId ? <Link href={`/app/master/catalog-inventory/products/${r.id}?tab=sizes`} className="font-semibold text-[var(--color-info-700)] hover:underline">Abrir</Link> : null}
               </div>
             </li>
           ))}

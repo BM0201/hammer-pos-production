@@ -593,7 +593,7 @@ export function PayrollFinancePanel() {
           </button>
           <button
             onClick={() => setTab("payroll")}
-            className="flex items-center gap-2 rounded-lg bg-[var(--color-info-600)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-info-700)]"
+            className="flex items-center gap-2 rounded-lg bg-[var(--btn-primary-bg)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover)]"
           >
             <Calculator className="h-4 w-4" /> Calcular nómina
           </button>
@@ -684,7 +684,7 @@ export function PayrollFinancePanel() {
                     <div className="mt-1.5 space-y-1 text-[0.8125rem]">
                       <div className="flex items-baseline justify-between"><span className="text-[var(--color-text-secondary)]">Cuota laboral <small className="text-[0.6875rem] text-[var(--color-text-soft)]">retenida a los trabajadores</small></span><span className="font-mono tabular-nums">{money(patronInvoice.laboral)}</span></div>
                       <div className="flex items-baseline justify-between"><span className="text-[var(--color-text-secondary)]">Cuota patronal <small className="text-[0.6875rem] text-[var(--color-text-soft)]">la paga el patrón</small></span><span className="font-mono tabular-nums">{money(patronInvoice.patronal)}</span></div>
-                      <div className="flex items-baseline justify-between border-t border-[var(--color-border-strong)] pt-1 font-bold"><span className="text-[var(--color-text)]">Total a pagar al INSS</span><span className="font-mono tabular-nums text-[var(--color-warning-600)]">{money(patronInvoice.inssTotal)}</span></div>
+                      <div className="flex items-baseline justify-between border-t border-[var(--color-border-strong)] pt-1 font-bold"><span className="text-[var(--color-text)]">Total a pagar al INSS</span><span className="font-mono tabular-nums text-[var(--color-warning-700)]">{money(patronInvoice.inssTotal)}</span></div>
                     </div>
                     <p className="mt-2 text-[0.6875rem] leading-relaxed text-[var(--color-text-soft)]">
                       El INSS se cobra <strong>una vez al mes</strong> (no por quincena): la factura de {periodLabel.toLowerCase()} vence ≈ {patronInvoice.dueLabel}.
@@ -699,7 +699,7 @@ export function PayrollFinancePanel() {
                     </div>
                     <div className="mt-1.5 space-y-1 text-[0.8125rem]">
                       <div className="flex items-baseline justify-between"><span className="text-[var(--color-text-secondary)]">2% sobre la base cotizable <small className="text-[0.6875rem] text-[var(--color-text-soft)]">la paga el patrón</small></span><span className="font-mono tabular-nums">{money(patronInvoice.inatec)}</span></div>
-                      <div className="flex items-baseline justify-between border-t border-[var(--color-border-strong)] pt-1 font-bold"><span className="text-[var(--color-text)]">Total a pagar al INATEC</span><span className="font-mono tabular-nums text-[var(--color-warning-600)]">{money(patronInvoice.inatec)}</span></div>
+                      <div className="flex items-baseline justify-between border-t border-[var(--color-border-strong)] pt-1 font-bold"><span className="text-[var(--color-text)]">Total a pagar al INATEC</span><span className="font-mono tabular-nums text-[var(--color-warning-700)]">{money(patronInvoice.inatec)}</span></div>
                     </div>
                     <p className="mt-2 text-[0.6875rem] leading-relaxed text-[var(--color-text-soft)]">
                       Ninguna de estas facturas sale del salario del trabajador: a él solo se le retiene la cuota laboral,
@@ -904,7 +904,7 @@ export function PayrollFinancePanel() {
                   </label>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => void handleSubmitForm()} disabled={loading} className="flex items-center gap-2 rounded-lg bg-[var(--color-info-600)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-info-700)] disabled:opacity-50">
+                  <button onClick={() => void handleSubmitForm()} disabled={loading} className="flex items-center gap-2 rounded-lg bg-[var(--btn-primary-bg)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50">
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                     {editingId ? "Guardar cambios" : "Crear empleado"}
                   </button>
@@ -1052,7 +1052,7 @@ export function PayrollFinancePanel() {
                               </div>
                             </td>
                             <td className="text-[var(--color-text-muted)]">{fmtDateShort(emp.startDate)}</td>
-                            <td className="text-right font-mono font-semibold text-[var(--color-success-600)]">
+                            <td className="text-right font-mono font-semibold text-[var(--color-success-700)]">
                               {money(b.netPay)}
                               {estimated && <span className="hm-badge hm-badge-warning ml-1.5 align-middle text-[0.5rem]">EST</span>}
                             </td>
@@ -1087,14 +1087,14 @@ export function PayrollFinancePanel() {
                               {isConfirming ? (
                                 <div className="flex flex-wrap items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                                   <span className="text-xs text-[var(--color-danger-700)]">¿Desactivar?</span>
-                                  <button onClick={() => { void handleDeactivate(emp.id); setConfirmDeactivateId(null); }} disabled={loading} className="rounded bg-[var(--color-danger-600)] px-2 py-1 text-xs text-white disabled:opacity-50">Sí</button>
+                                  <button onClick={() => { void handleDeactivate(emp.id); setConfirmDeactivateId(null); }} disabled={loading} className="rounded bg-[var(--btn-danger-bg)] px-2 py-1 text-xs text-white disabled:opacity-50">Sí</button>
                                   <button onClick={() => setConfirmDeactivateId(null)} className="rounded px-2 py-1 text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)]">No</button>
                                 </div>
                               ) : (
                                 <div className="flex justify-end gap-1">
                                   <button
                                     onClick={(e) => { e.stopPropagation(); openEditForm(emp); }}
-                                    className="hm-icon-btn text-[var(--color-info-600)]"
+                                    className="hm-icon-btn text-[var(--color-info-700)]"
                                     title="Editar"
                                     aria-label={`Editar a ${emp.fullName}`}
                                   >
@@ -1128,8 +1128,8 @@ export function PayrollFinancePanel() {
                       <td className="border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-3.5 py-3 text-right font-mono text-[0.8125rem] font-bold text-[var(--color-text)]">{money(visibleTotals.base)}</td>
                       <td className="hidden border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] md:table-cell" />
                       <td className="border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)]" />
-                      <td className="border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-3.5 py-3 text-right font-mono text-[0.8125rem] font-bold text-[var(--color-success-600)]">{money(visibleTotals.net)}</td>
-                      <td className="hidden border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-3.5 py-3 text-right font-mono text-[0.8125rem] font-bold text-[var(--color-warning-600)] md:table-cell">{money(visibleTotals.cost)}</td>
+                      <td className="border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-3.5 py-3 text-right font-mono text-[0.8125rem] font-bold text-[var(--color-success-700)]">{money(visibleTotals.net)}</td>
+                      <td className="hidden border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)] px-3.5 py-3 text-right font-mono text-[0.8125rem] font-bold text-[var(--color-warning-700)] md:table-cell">{money(visibleTotals.cost)}</td>
                       <td colSpan={2} className="border-t-[1.5px] border-[var(--color-border-strong)] bg-[var(--color-surface-alt)]" />
                     </tr>
                   </tfoot>

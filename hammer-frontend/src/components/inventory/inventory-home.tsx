@@ -399,7 +399,7 @@ function QuickLink({ href, icon: Icon, label, primary }: { href: string; icon: t
       href={href as Route}
       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
         primary
-          ? "bg-[var(--color-master-600)] text-white hover:bg-[var(--color-master-700)]"
+          ? "bg-[var(--btn-master-bg)] text-white hover:bg-[var(--btn-master-hover)]"
           : "border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"
       }`}
     >

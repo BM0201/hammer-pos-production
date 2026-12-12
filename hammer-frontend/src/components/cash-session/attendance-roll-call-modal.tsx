@@ -140,7 +140,7 @@ export function AttendanceRollCallModal({
                         onClick={() => setStatuses((s) => ({ ...s, [emp.id]: "PRESENT" }))}
                         className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                           status === "PRESENT"
-                            ? "border-transparent bg-[var(--color-success-600)] text-white"
+                            ? "border-transparent bg-[var(--btn-success-bg)] text-white"
                             : "border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                         }`}
                       >
@@ -153,7 +153,7 @@ export function AttendanceRollCallModal({
                         onClick={() => setStatuses((s) => ({ ...s, [emp.id]: "ABSENT" }))}
                         className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                           status === "ABSENT"
-                            ? "border-transparent bg-[var(--color-danger-600)] text-white"
+                            ? "border-transparent bg-[var(--btn-danger-bg)] text-white"
                             : "border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                         }`}
                       >
@@ -177,7 +177,7 @@ export function AttendanceRollCallModal({
             type="button"
             onClick={() => void confirm()}
             disabled={saving || loading}
-            className="rounded-lg bg-[var(--color-info-600)] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-info-700)] disabled:opacity-50"
+            className="rounded-lg bg-[var(--btn-primary-bg)] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
           >
             {saving ? "Guardando…" : "Confirmar y continuar"}
           </button>

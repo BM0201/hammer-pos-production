@@ -73,7 +73,7 @@ export function PayrollSuggestedCard() {
   const monthKey = `${data.year}-${String(data.month).padStart(2, "0")}`;
   const monthName = new Date(Date.UTC(data.year, data.month - 1, 15)).toLocaleDateString("es-NI", { month: "long", timeZone: "UTC" });
   const whenLabel = payday.daysUntil <= 0 ? "HOY" : payday.daysUntil === 1 ? "MAÑANA" : `en ${payday.daysUntil} días`;
-  const accent = payday.daysUntil <= 1 ? "var(--color-warning-600)" : "var(--color-info-600)";
+  const accent = payday.daysUntil <= 1 ? "var(--color-warning-700)" : "var(--color-info-700)";
 
   const approve = async () => {
     setBusy(true);

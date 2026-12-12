@@ -366,7 +366,7 @@ export function DecisionCenter() {
 
   const healthIcon = health_?.level === "ok" ? CircleCheck : health_?.level === "partial" ? CircleAlert : health_?.level === "stale" ? CircleX : HelpCircle;
   const HealthIcon = healthIcon;
-  const healthColor = health_?.level === "ok" ? "text-[var(--color-success-600)]" : health_?.level === "partial" ? "text-[var(--color-warning-600)]" : health_?.level === "stale" ? "text-[var(--color-danger-600)]" : "text-[var(--color-text-soft)]";
+  const healthColor = health_?.level === "ok" ? "text-[var(--color-success-700)]" : health_?.level === "partial" ? "text-[var(--color-warning-700)]" : health_?.level === "stale" ? "text-[var(--color-danger-600)]" : "text-[var(--color-text-soft)]";
 
   return (
     <section className="space-y-5 pb-10">

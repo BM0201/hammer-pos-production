@@ -279,7 +279,7 @@ export default function PrintSettingsPage() {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={handleSave} disabled={saving} className="flex items-center gap-2 rounded-lg bg-[var(--color-primary-600)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-primary-700)] disabled:opacity-50">
+            <button type="button" onClick={handleSave} disabled={saving} className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50">
               {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               {saving ? "Guardando..." : "Guardar configuracion"}
             </button>

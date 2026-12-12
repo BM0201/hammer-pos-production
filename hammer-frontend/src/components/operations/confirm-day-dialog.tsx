@@ -183,7 +183,7 @@ export function ConfirmDayDialog({ summary, checklist, cashDifferenceTolerance =
           <span className="text-xs font-semibold text-[var(--color-text-muted)] flex items-center gap-1">
             <PenLine style={{ width: "0.75rem", height: "0.75rem" }} />
             Nota de confirmación
-            {needsNote && <span className="text-[var(--color-warning-600)] font-bold">*</span>}
+            {needsNote && <span className="text-[var(--color-warning-700)] font-bold">*</span>}
           </span>
           <textarea
             className="hm-input min-h-[4.5rem] resize-none rounded-lg px-3 py-2 text-sm"
@@ -192,13 +192,13 @@ export function ConfirmDayDialog({ summary, checklist, cashDifferenceTolerance =
             placeholder={needsNote ? "Obligatoria porque hay ítems en atención (mín. 5 caracteres)…" : "Opcional — recomendada para tener contexto en auditoría."}
           />
           {needsNote && note.trim().length > 0 && note.trim().length < 5 && (
-            <span className="text-xs text-[var(--color-warning-600)]">Mínimo 5 caracteres ({note.trim().length}/5)</span>
+            <span className="text-xs text-[var(--color-warning-700)]">Mínimo 5 caracteres ({note.trim().length}/5)</span>
           )}
         </label>
 
         {!checklist && (
           <div className="flex items-start gap-2.5 rounded-lg border border-[var(--color-info-200)] bg-[color-mix(in_srgb,var(--color-info-50)_30%,var(--color-surface))] px-3.5 py-2.5">
-            <Info className="mt-0.5 flex-shrink-0 text-[var(--color-info-600)]" style={{ width: "0.875rem", height: "0.875rem" }} />
+            <Info className="mt-0.5 flex-shrink-0 text-[var(--color-info-700)]" style={{ width: "0.875rem", height: "0.875rem" }} />
             <p className="text-xs leading-relaxed text-[var(--color-info-700)]">Calcula el resumen primero para poder confirmar.</p>
           </div>
         )}

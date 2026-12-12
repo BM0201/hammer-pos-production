@@ -106,8 +106,8 @@ export function PayrollCostHero({ totals, periodLabel, branchLabel, provisionsIn
             <div className="mt-3 flex flex-wrap gap-6">
               {[
                 { k: "Nómina base", v: money(totals.base), cls: "text-[var(--color-text-secondary)]" },
-                { k: "+ Cargas patronales", v: money(totals.cost - totals.base), cls: "text-[var(--color-warning-600)]" },
-                { k: "Neto a pagar", v: money(totals.net), cls: "text-[var(--color-success-600)]" },
+                { k: "+ Cargas patronales", v: money(totals.cost - totals.base), cls: "text-[var(--color-warning-700)]" },
+                { k: "Neto a pagar", v: money(totals.net), cls: "text-[var(--color-success-700)]" },
               ].map((item, i) => (
                 <span key={item.k} className={i > 0 ? "border-l border-[var(--color-border-strong)] pl-6" : ""}>
                   <span className="block text-[0.6875rem] font-semibold uppercase tracking-[0.05em] text-[var(--color-text-soft)]">

@@ -179,7 +179,7 @@ export default function CashDestinationPage() {
       ) : cashSessionId && blindCount ? (
         <Card className="p-4" data-testid="cash-destination-count-first">
           <div className="py-8 text-center">
-            <Clock className="mx-auto mb-2 h-6 w-6 text-[var(--color-warning-600)]" aria-hidden="true" />
+            <Clock className="mx-auto mb-2 h-6 w-6 text-[var(--color-warning-700)]" aria-hidden="true" />
             <p className="text-sm font-semibold text-[var(--color-text)]">Primero cuenta la gaveta</p>
             <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--color-text-muted)]">
               Es hora del conteo de cierre. Cuenta billete por billete y cierra la caja; después decides el destino del dinero.

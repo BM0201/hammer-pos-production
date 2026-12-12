@@ -474,7 +474,7 @@ function ReceivePurchaseOrderModal({
             <button
               onClick={handleSubmit}
               disabled={submitting}
-              className="flex items-center gap-2 rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />}
               Confirmar recepción
@@ -1012,7 +1012,7 @@ export default function PurchaseOrdersPage() {
         </div>
         <button
           onClick={openCreate}
-          className="flex items-center gap-2 rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] transition-colors"
+          className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] transition-colors"
         >
           <Plus className="h-4 w-4" />
           Nuevo pedido
@@ -1145,7 +1145,7 @@ export default function PurchaseOrdersPage() {
                   <td className="text-center" onClick={(e) => e.stopPropagation()}>
                     {confirmApproveId === order.id ? (
                       <div className="flex items-center justify-center gap-1">
-                        <button onClick={() => handleApprove(order.id)} disabled={actionLoading === order.id} className="hm-icon-btn text-[var(--color-success-600)]" title="Confirmar aprobación">
+                        <button onClick={() => handleApprove(order.id)} disabled={actionLoading === order.id} className="hm-icon-btn text-[var(--color-success-700)]" title="Confirmar aprobación">
                           {actionLoading === order.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
                         </button>
                         <button onClick={() => setConfirmApproveId(null)} className="hm-icon-btn" title="Cancelar"><X className="h-4 w-4" /></button>
@@ -1164,7 +1164,7 @@ export default function PurchaseOrdersPage() {
                         </button>
                         {order.status === "DRAFT" && (
                           <>
-                            <button onClick={() => setConfirmApproveId(order.id)} className="hm-icon-btn text-[var(--color-success-600)]" title="Aprobar">
+                            <button onClick={() => setConfirmApproveId(order.id)} className="hm-icon-btn text-[var(--color-success-700)]" title="Aprobar">
                               <CheckCircle className="h-4 w-4" />
                             </button>
                             <button onClick={() => setConfirmCancelId(order.id)} className="hm-icon-btn hm-icon-btn-danger" title="Cancelar">
@@ -1334,7 +1334,7 @@ export default function PurchaseOrdersPage() {
                       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-info-200)] bg-[var(--color-info-50)] px-3 py-2 text-sm">
                         <AlertTriangle className="h-4 w-4 flex-shrink-0 text-[var(--color-info-700)]" />
                         <span className="text-[var(--color-info-700)]">¿Aprobar este pedido? El inventario se recibirá en un paso separado.</span>
-                        <button onClick={() => handleApprove(selectedOrderDetail.id)} disabled={actionLoading === selectedOrderDetail.id} className="ml-auto rounded-lg bg-[var(--color-success-600)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-success-700)] disabled:opacity-50">
+                        <button onClick={() => handleApprove(selectedOrderDetail.id)} disabled={actionLoading === selectedOrderDetail.id} className="ml-auto rounded-lg bg-[var(--btn-success-bg)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--btn-success-hover)] disabled:opacity-50">
                           Confirmar
                         </button>
                         <button onClick={() => setConfirmApproveId(null)} className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]">
@@ -1345,7 +1345,7 @@ export default function PurchaseOrdersPage() {
                       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-3 py-2 text-sm">
                         <AlertTriangle className="h-4 w-4 flex-shrink-0 text-[var(--color-danger-700)]" />
                         <span className="text-[var(--color-danger-700)]">¿Cancelar este pedido? Esta acción no se puede deshacer.</span>
-                        <button onClick={() => handleCancel(selectedOrderDetail.id)} disabled={actionLoading === selectedOrderDetail.id} className="ml-auto rounded-lg bg-[var(--color-danger-600)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-danger-700)] disabled:opacity-50">
+                        <button onClick={() => handleCancel(selectedOrderDetail.id)} disabled={actionLoading === selectedOrderDetail.id} className="ml-auto rounded-lg bg-[var(--btn-danger-bg)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--btn-danger-hover)] disabled:opacity-50">
                           Confirmar
                         </button>
                         <button onClick={() => setConfirmCancelId(null)} className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]">
@@ -1355,7 +1355,7 @@ export default function PurchaseOrdersPage() {
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {selectedOrderDetail.status === "DRAFT" && (
-                          <button onClick={() => setConfirmApproveId(selectedOrderDetail.id)} className="flex items-center gap-2 rounded-lg bg-[var(--color-success-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-success-700)]">
+                          <button onClick={() => setConfirmApproveId(selectedOrderDetail.id)} className="flex items-center gap-2 rounded-lg bg-[var(--btn-success-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-success-hover)]">
                             <CheckCircle className="h-4 w-4" /> Aprobar
                           </button>
                         )}
@@ -1363,7 +1363,7 @@ export default function PurchaseOrdersPage() {
                           <button
                             onClick={() => openReceiveModal(selectedOrderDetail.id)}
                             disabled={actionLoading === selectedOrderDetail.id}
-                            className="flex items-center gap-2 rounded-lg bg-[var(--color-info-700)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-info-800)] disabled:opacity-50"
+                            className="flex items-center gap-2 rounded-lg bg-[var(--btn-primary-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
                           >
                             {actionLoading === selectedOrderDetail.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />} Recibir
                           </button>
@@ -1418,8 +1418,8 @@ export default function PurchaseOrdersPage() {
             </div>
 
             <div className="flex gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-1 text-sm font-semibold">
-              <button type="button" onClick={() => setCreateMode("SINGLE")} className={`flex-1 rounded-lg px-3 py-2 ${createMode === "SINGLE" ? "bg-[var(--color-master-600)] text-white" : "text-[var(--color-text-secondary)]"}`}>Una sucursal</button>
-              <button type="button" onClick={() => setCreateMode("MULTI")} className={`flex-1 rounded-lg px-3 py-2 ${createMode === "MULTI" ? "bg-[var(--color-master-600)] text-white" : "text-[var(--color-text-secondary)]"}`}>Varias sucursales</button>
+              <button type="button" onClick={() => setCreateMode("SINGLE")} className={`flex-1 rounded-lg px-3 py-2 ${createMode === "SINGLE" ? "bg-[var(--btn-master-bg)] text-white" : "text-[var(--color-text-secondary)]"}`}>Una sucursal</button>
+              <button type="button" onClick={() => setCreateMode("MULTI")} className={`flex-1 rounded-lg px-3 py-2 ${createMode === "MULTI" ? "bg-[var(--btn-master-bg)] text-white" : "text-[var(--color-text-secondary)]"}`}>Varias sucursales</button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1525,7 +1525,7 @@ export default function PurchaseOrdersPage() {
                     type="button"
                     onClick={handleQuickCreateSupplier}
                     disabled={actionLoading === "supplier"}
-                    className="flex items-center gap-2 rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] disabled:opacity-50"
+                    className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
                   >
                     {actionLoading === "supplier" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                     Guardar proveedor
@@ -1601,7 +1601,7 @@ export default function PurchaseOrdersPage() {
                 <h3 className="text-sm font-semibold text-[var(--color-text)]">Líneas del Pedido</h3>
                 <button
                   onClick={addLine}
-                  className="flex items-center gap-1 text-xs font-medium text-[var(--color-master-600)] hover:text-[var(--color-master-700)]"
+                  className="flex items-center gap-1 text-xs font-medium text-[var(--color-master-700)] hover:text-[var(--color-master-700)]"
                 >
                   <Plus className="h-3.5 w-3.5" /> Agregar línea
                 </button>
@@ -1709,7 +1709,7 @@ export default function PurchaseOrdersPage() {
                 {saveTemplateOpen && (
                   <div className="flex gap-2">
                     <input value={saveTemplateName} onChange={(e) => setSaveTemplateName(e.target.value)} placeholder="Nombre de la plantilla" className="hm-input flex-1 rounded-lg text-sm" />
-                    <button type="button" onClick={saveAsTemplate} className="rounded-lg bg-[var(--color-master-600)] px-3 py-2 text-xs font-semibold text-white">Guardar</button>
+                    <button type="button" onClick={saveAsTemplate} className="rounded-lg bg-[var(--btn-master-bg)] px-3 py-2 text-xs font-semibold text-white">Guardar</button>
                   </div>
                 )}
 
@@ -1752,7 +1752,7 @@ export default function PurchaseOrdersPage() {
                 <button
                   onClick={handleCreate}
                   disabled={actionLoading === "create"}
-                  className="flex items-center gap-2 rounded-lg bg-[var(--color-master-600)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] shadow-md hover:shadow-lg transition-all disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] shadow-md hover:shadow-lg transition-all disabled:opacity-50"
                 >
                   {actionLoading === "create" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
                   Crear Pedido
@@ -1761,7 +1761,7 @@ export default function PurchaseOrdersPage() {
                 <button
                   onClick={() => setMultiPreviewOpen(true)}
                   disabled={multiBranchIds.length < 2 || multiLines.length === 0}
-                  className="flex items-center gap-2 rounded-lg bg-[var(--color-master-600)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] shadow-md hover:shadow-lg transition-all disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] shadow-md hover:shadow-lg transition-all disabled:opacity-50"
                 >
                   Vista previa
                 </button>
@@ -1769,7 +1769,7 @@ export default function PurchaseOrdersPage() {
                 <button
                   onClick={handleMultiCreate}
                   disabled={multiSubmitting}
-                  className="flex items-center gap-2 rounded-lg bg-[var(--color-master-600)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-master-700)] shadow-md hover:shadow-lg transition-all disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)] shadow-md hover:shadow-lg transition-all disabled:opacity-50"
                 >
                   {multiSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
                   Confirmar {multiBranchIds.length} pedido(s)
@@ -1849,8 +1849,8 @@ export default function PurchaseOrdersPage() {
                   </div>
                   <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--color-border)] pt-3">
                     <button onClick={handleGroupCancelPending} disabled={groupActionLoading} className="rounded-lg border border-[var(--color-danger-200)] px-4 py-2 text-sm font-semibold text-[var(--color-danger-600)] hover:bg-[var(--color-danger-50)] disabled:opacity-50">Cancelar las pendientes</button>
-                    <button onClick={handleGroupApproveAll} disabled={groupActionLoading} className="rounded-lg bg-[var(--color-success-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-success-700)] disabled:opacity-50">Aprobar todas</button>
-                    <button onClick={() => { setSelectedGroupId(null); openCreate(); setCreateMode("MULTI"); applyRepeatGroup(selectedGroupDetail.id); }} className="rounded-lg bg-[var(--color-master-600)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-master-700)]">Repetir pedido</button>
+                    <button onClick={handleGroupApproveAll} disabled={groupActionLoading} className="rounded-lg bg-[var(--btn-success-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-success-hover)] disabled:opacity-50">Aprobar todas</button>
+                    <button onClick={() => { setSelectedGroupId(null); openCreate(); setCreateMode("MULTI"); applyRepeatGroup(selectedGroupDetail.id); }} className="rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-master-hover)]">Repetir pedido</button>
                   </div>
                 </>
               )}

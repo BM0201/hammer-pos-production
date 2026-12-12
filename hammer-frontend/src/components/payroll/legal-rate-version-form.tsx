@@ -245,7 +245,7 @@ export function LegalRateVersionForm({
             type="button"
             onClick={() => setShowConfirm(true)}
             disabled={!canConfirm}
-            className="flex items-center gap-2 rounded-lg bg-[var(--color-primary-600)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-primary-700)] disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
           >
             Continuar
           </button>
@@ -271,7 +271,7 @@ export function LegalRateVersionForm({
                   type="button"
                   onClick={() => void submit()}
                   disabled={saving}
-                  className="flex items-center gap-2 rounded-lg bg-[var(--color-primary-600)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-primary-700)] disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-lg bg-[var(--btn-master-bg)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--btn-master-hover)] disabled:opacity-50"
                 >
                   <Check className="h-4 w-4" />
                   {saving ? "Guardando…" : "Confirmar reforma"}

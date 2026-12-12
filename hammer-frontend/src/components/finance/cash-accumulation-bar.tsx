@@ -104,7 +104,7 @@ function NoPolicyBar({ accumulatedAmount, configureHref }: { accumulatedAmount: 
       <div className="mt-2 flex items-center justify-between gap-2">
         <p className="text-xs text-[var(--color-text-muted)]">Sin política de depósito configurada — sin umbral ni techo que mostrar.</p>
         {configureHref && (
-          <a href={configureHref} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--color-master-600)] hover:underline">
+          <a href={configureHref} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--color-master-700)] hover:underline">
             <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
             Configurar
           </a>

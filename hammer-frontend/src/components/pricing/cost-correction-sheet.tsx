@@ -194,9 +194,9 @@ export function CostCorrectionSheet({
             {!result && (
               <div className="mt-1 flex gap-1 text-xs">
                 <button type="button" onClick={() => { setGlobalMode("AUTO"); setItems((prev) => Object.fromEntries(Object.entries(prev).map(([id, it]) => [id, { ...it, mode: "AUTO" }]))); }}
-                  className={["rounded-full px-2.5 py-1 font-medium", globalMode === "AUTO" ? "bg-[var(--color-primary-600)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Automático</button>
+                  className={["rounded-full px-2.5 py-1 font-medium", globalMode === "AUTO" ? "bg-[var(--btn-master-bg)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Automático</button>
                 <button type="button" onClick={() => { setGlobalMode("MANUAL"); setItems((prev) => Object.fromEntries(Object.entries(prev).map(([id, it]) => [id, { ...it, mode: "MANUAL" }]))); }}
-                  className={["rounded-full px-2.5 py-1 font-medium", globalMode === "MANUAL" ? "bg-[var(--color-primary-600)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Manual</button>
+                  className={["rounded-full px-2.5 py-1 font-medium", globalMode === "MANUAL" ? "bg-[var(--btn-master-bg)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Manual</button>
               </div>
             )}
           </div>
@@ -349,8 +349,8 @@ function ProductCorrectionCard({
       )}
 
       <div className="mb-2 flex gap-1 text-xs">
-        <button type="button" onClick={() => onSetMode("AUTO")} className={["rounded-full px-2.5 py-1 font-medium", item.mode === "AUTO" ? "bg-[var(--color-primary-600)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Automático</button>
-        <button type="button" onClick={() => onSetMode("MANUAL")} className={["rounded-full px-2.5 py-1 font-medium", item.mode === "MANUAL" ? "bg-[var(--color-primary-600)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Manual</button>
+        <button type="button" onClick={() => onSetMode("AUTO")} className={["rounded-full px-2.5 py-1 font-medium", item.mode === "AUTO" ? "bg-[var(--btn-master-bg)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Automático</button>
+        <button type="button" onClick={() => onSetMode("MANUAL")} className={["rounded-full px-2.5 py-1 font-medium", item.mode === "MANUAL" ? "bg-[var(--btn-master-bg)] text-white" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"].join(" ")}>Manual</button>
       </div>
 
       {item.mode === "AUTO" ? (

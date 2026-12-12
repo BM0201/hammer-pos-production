@@ -110,8 +110,8 @@ function CashStateCard({ position, branchLabel, onSendDeposit }: { position: Cas
         <span
           className={[
             "rounded-full px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase tracking-wide",
-            meta.tone === "critical" ? "bg-[var(--color-danger-600)] text-white" :
-            meta.tone === "amber" ? "bg-[var(--color-warning-500)] text-white" :
+            meta.tone === "critical" ? "bg-[var(--btn-danger-bg)] text-white" :
+            meta.tone === "amber" ? "bg-[var(--btn-warning-bg)] text-white" :
             "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]",
           ].join(" ")}
         >

@@ -211,7 +211,7 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
               ) : (
                 <div className="flex gap-2">
                   <button
-                    className="rounded-lg bg-[var(--color-success-700)] px-3 py-1.5 text-white text-sm disabled:opacity-60"
+                    className="rounded-lg bg-[var(--btn-success-bg)] px-3 py-1.5 text-white text-sm disabled:opacity-60"
                     disabled={busyId === item.id}
                     onClick={() => resolve(item.id, "APPROVE")}
                   >
@@ -291,7 +291,7 @@ function MaterialPurchaseActions({ item, busy, onResolve }: {
             {money(payload.amount)} vuelve a {payload.paidFrom === "RETAINED" ? "lo guardado sin depositar" : "la caja abierta (o a lo guardado si la caja ya cerró)"}. El material no entra; la sucursal la vuelve a meter bien.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button className={`${btn} bg-[var(--color-danger-600)] text-white`} disabled={busy || reason.trim().length < 3}
+            <button className={`${btn} bg-[var(--btn-danger-bg)] text-white`} disabled={busy || reason.trim().length < 3}
               onClick={() => onResolve("REJECT", { resolutionNotes: reason.trim(), doneMessage: `Rechazada. ${money(payload.amount)} devuelto.` })}>
               Rechazar y devolver el dinero
             </button>
@@ -300,7 +300,7 @@ function MaterialPurchaseActions({ item, busy, onResolve }: {
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button className={`${btn} bg-[var(--color-success-700)] text-white`} disabled={busy || (mode === "change" && materials === null)}
+          <button className={`${btn} bg-[var(--btn-success-bg)] text-white`} disabled={busy || (mode === "change" && materials === null)}
             onClick={() => onResolve("APPROVE", { ...(changed ? { materialProductId: productId, resolutionNotes: `Material corregido a ${chosen?.name ?? productId}` } : {}), doneMessage: changed ? "Material corregido y cargado al inventario." : "Compra confirmada: el material entró al inventario." })}>
             {changed ? "Confirmar con este material" : "Confirmar"}
           </button>

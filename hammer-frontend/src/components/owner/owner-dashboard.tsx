@@ -147,7 +147,7 @@ export function OwnerDashboard() {
           <Card className="p-4 hover:shadow-md transition-shadow cursor-pointer">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <ShoppingCart className="h-5 w-5 text-[var(--color-master-600)]" />
+                <ShoppingCart className="h-5 w-5 text-[var(--color-master-700)]" />
                 <div>
                   <p className="text-sm font-semibold text-[var(--color-text)]">Panel Master</p>
                   <p className="text-xs text-[var(--color-text-muted)]">Operaciones, inventario, ventas</p>

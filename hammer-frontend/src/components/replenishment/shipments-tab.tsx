@@ -47,7 +47,7 @@ function Steps({ status }: { status: Transfer["status"] }) {
     <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]" aria-label={`Estado: ${STEPS[current]}`}>
       {STEPS.map((label, i) => (
         <li key={label} aria-current={i === current ? "step" : undefined} className={`flex items-center gap-1.5 ${i === current ? "font-bold text-[var(--color-text)]" : "text-[var(--color-text-muted)]"}`}>
-          <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[11px] ${i <= current ? "border-[var(--color-master-600)] bg-[var(--color-master-600)] text-white" : "border-[var(--color-border-strong)]"}`} aria-hidden>
+          <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[11px] ${i <= current ? "border-[var(--color-master-600)] bg-[var(--btn-master-bg)] text-white" : "border-[var(--color-border-strong)]"}`} aria-hidden>
             {i < current || current === 2 ? <Check className="h-3 w-3" /> : i + 1}
           </span>
           {label}

@@ -120,7 +120,7 @@ export function CategoryWalkMode({ categories, branches }: { categories: Categor
             </div>
 
             <div className="rounded-xl border-2 border-[var(--color-master-400)] bg-[var(--color-master-50)] p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-master-600)]">Resaltado</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-master-700)]">Resaltado</p>
               <p className="mt-1 text-lg font-semibold text-[var(--color-text)]">{current.name}</p>
               <p className="font-mono text-xs text-[var(--color-text-muted)]">{current.sku} · stock {qty(current.stockInBranch)}</p>
             </div>

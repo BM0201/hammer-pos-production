@@ -101,7 +101,7 @@ export function ResetPasswordModal({
                     className={`flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
                       copied
                         ? "bg-[var(--color-success-50)] text-[var(--color-success-700)] border border-green-300"
-                        : "bg-[var(--color-master-600)] text-white hover:bg-[var(--color-master-700)]"
+                        : "bg-[var(--btn-master-bg)] text-white hover:bg-[var(--btn-master-hover)]"
                     }`}
                     title="Copiar al portapapeles"
                   >
@@ -147,7 +147,7 @@ export function ResetPasswordModal({
               type="button"
               onClick={() => onConfirm()}
               disabled={loading}
-              className="flex items-center gap-2 rounded-lg bg-[var(--color-warning-600)] px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 transition-colors disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg bg-[var(--btn-warning-bg)] px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 transition-colors disabled:opacity-50"
             >
               {loading ? (
                 <><Loader2 className="h-4 w-4 animate-spin" />Reseteando...</>

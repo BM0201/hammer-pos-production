@@ -107,7 +107,7 @@ type KpiTileProps = {
 
 function KpiTile({ label, value, icon: Icon, tone = "default", subtext }: KpiTileProps) {
   const styles = {
-    ok:      { tile: "hm-kpi-tile border-[var(--color-success-100)] bg-[color-mix(in_srgb,var(--color-success-50)_25%,var(--color-surface))]", bar: "linear-gradient(90deg,var(--color-success-400),var(--color-success-600))", iconBg: "bg-[var(--color-success-50)] border border-[var(--color-success-100)]", iconColor: "text-[var(--color-success-600)]" },
+    ok:      { tile: "hm-kpi-tile border-[var(--color-success-100)] bg-[color-mix(in_srgb,var(--color-success-50)_25%,var(--color-surface))]", bar: "linear-gradient(90deg,var(--color-success-400),var(--color-success-600))", iconBg: "bg-[var(--color-success-50)] border border-[var(--color-success-100)]", iconColor: "text-[var(--color-success-700)]" },
     alert:   { tile: "hm-kpi-tile border-[var(--color-danger-200)] bg-[color-mix(in_srgb,var(--color-danger-50)_35%,var(--color-surface))]",   bar: "linear-gradient(90deg,var(--color-danger-400),var(--color-danger-600))",  iconBg: "bg-[var(--color-danger-50)] border border-[var(--color-danger-100)]",   iconColor: "text-[var(--color-danger-600)]" },
     warn:    { tile: "hm-kpi-tile border-[var(--color-warning-200)] bg-[color-mix(in_srgb,var(--color-warning-50)_30%,var(--color-surface))]", bar: "linear-gradient(90deg,var(--color-warning-400),var(--color-warning-600))", iconBg: "bg-[var(--color-warning-50)] border border-[var(--color-warning-100)]", iconColor: "text-[var(--color-warning-700)]" },
     default: { tile: "hm-kpi-tile", bar: "linear-gradient(90deg,var(--color-info-400),var(--color-info-600))", iconBg: "bg-[var(--color-surface-alt)] border border-[var(--color-border)]", iconColor: "text-[var(--color-text-muted)]" },
@@ -148,7 +148,7 @@ export function OperationalDaySummary({ day, cashDifferenceTolerance = FALLBACK_
         <div className="hm-module-card-header">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="hm-icon-wrap hm-icon-wrap-md bg-[var(--color-info-50)] border border-[var(--color-info-100)] flex-shrink-0">
-              <Building2 className="text-[var(--color-info-600)]" style={{ width: "1.125rem", height: "1.125rem" }} />
+              <Building2 className="text-[var(--color-info-700)]" style={{ width: "1.125rem", height: "1.125rem" }} />
             </div>
             <div className="min-w-0">
               <p className="text-[0.625rem] font-bold uppercase tracking-[0.1em] text-[var(--color-text-muted)]">Día Operativo 360</p>

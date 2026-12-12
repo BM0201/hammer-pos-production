@@ -432,7 +432,7 @@ export default function MasterOperationsPage() {
           </div>
 
           <div className="-mt-5 flex flex-wrap items-center gap-4 text-xs">
-            <button type="button" onClick={() => setShowLifecycleInfo((v) => !v)} aria-expanded={showLifecycleInfo} className="font-semibold text-[var(--color-master-600)] hover:underline">
+            <button type="button" onClick={() => setShowLifecycleInfo((v) => !v)} aria-expanded={showLifecycleInfo} className="font-semibold text-[var(--color-master-700)] hover:underline">
               ¿Cómo funciona?
             </button>
             <button
@@ -463,7 +463,7 @@ export default function MasterOperationsPage() {
             />
             {pendingRows.length === 0 ? (
               <Card className="border-dashed p-8 text-center">
-                <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[var(--color-success-600)]" aria-hidden />
+                <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-[var(--color-success-700)]" aria-hidden />
                 <p className="text-sm text-[var(--color-text-muted)]">Todos los días están confirmados.</p>
               </Card>
             ) : (
@@ -585,7 +585,7 @@ export default function MasterOperationsPage() {
                         {weekdayLabel(selectedHistoryDay.businessDate)} · {selectedHistoryDay.branch.code} {selectedHistoryDay.branch.name}
                       </p>
                       <p className="text-xs text-[var(--color-text-soft)]">
-                        <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-[var(--color-success-600)]" aria-hidden />
+                        <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-[var(--color-success-700)]" aria-hidden />
                         Confirmado{selectedHistoryDay.reviewedBy ? ` por ${selectedHistoryDay.reviewedBy.fullName ?? selectedHistoryDay.reviewedBy.username}` : ""}
                         {historyReport.day?.reviewedAt ? ` · ${new Date(historyReport.day.reviewedAt).toLocaleString("es-NI", { dateStyle: "short", timeStyle: "short" })}` : ""}
                       </p>
@@ -707,7 +707,7 @@ export default function MasterOperationsPage() {
                 )}
                 <div className="hm-alert hm-alert-info">
                   La hora en que la caja se cierra sola (después del cierre del negocio) se administra aparte, en{" "}
-                  <a href="/app/master/settings/cash-auto-close" className="font-semibold text-[var(--color-master-600)] hover:underline">Cierre automático de cajas</a>.
+                  <a href="/app/master/settings/cash-auto-close" className="font-semibold text-[var(--color-master-700)] hover:underline">Cierre automático de cajas</a>.
                 </div>
               </Card>
             </div>

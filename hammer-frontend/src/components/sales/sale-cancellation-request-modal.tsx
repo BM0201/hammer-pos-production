@@ -98,7 +98,7 @@ export function SaleCancellationRequestModal({
             type="button"
             onClick={() => void submit()}
             disabled={!canConfirm}
-            className="flex items-center gap-1.5 rounded-lg bg-[var(--color-danger-700)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-danger-800)] disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg bg-[var(--btn-danger-bg)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--btn-danger-hover)] disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
             {saving ? "Solicitando…" : "Solicitar anulación"}

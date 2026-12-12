@@ -60,7 +60,7 @@ export function BarcodeManagerPage() {
   return (
     <div className="space-y-4 p-4">
       <div className="flex items-center gap-2">
-        <Barcode className="h-5 w-5 text-[var(--color-master-600)]" />
+        <Barcode className="h-5 w-5 text-[var(--color-master-700)]" />
         <div>
           <h1 className="text-lg font-semibold text-[var(--color-text)]">Códigos de barra</h1>
           <p className="text-xs text-[var(--color-text-muted)]">Escaneá, editá, limpiá y etiqueta el catálogo entero desde acá.</p>

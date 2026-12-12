@@ -87,7 +87,7 @@ export default function ChangePasswordPage() {
       <div className="min-h-screen flex items-center justify-center bg-[var(--color-page-bg)]">
         <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl shadow-lg p-8 max-w-md w-full text-center animate-fade-in">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-success-100)]">
-            <CheckCircle2 className="h-10 w-10 text-[var(--color-success-600)]" />
+            <CheckCircle2 className="h-10 w-10 text-[var(--color-success-700)]" />
           </div>
           <h3 className="text-xl font-bold text-[var(--color-text)] mb-2">¡Contraseña Actualizada!</h3>
           <p className="text-[var(--color-text-muted)] mb-4">Tu contraseña ha sido cambiada exitosamente.</p>
@@ -107,7 +107,7 @@ export default function ChangePasswordPage() {
         {/* First login banner */}
         {isFirstLogin && (
           <div className="mb-6 flex items-start gap-3 rounded-lg border border-[var(--color-info-300)] bg-[var(--color-info-50)] p-4">
-            <ShieldAlert className="h-5 w-5 text-[var(--color-info-600)] flex-shrink-0 mt-0.5" />
+            <ShieldAlert className="h-5 w-5 text-[var(--color-info-700)] flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-semibold text-[var(--color-info-800)]">Debe cambiar su contraseña inicial</p>
               <p className="text-xs text-[var(--color-info-700)] mt-1">
@@ -232,7 +232,7 @@ export default function ChangePasswordPage() {
               </p>
             )}
             {passwordsMatch && (
-              <p className="text-xs text-[var(--color-success-600)] mt-1 flex items-center gap-1">
+              <p className="text-xs text-[var(--color-success-700)] mt-1 flex items-center gap-1">
                 <CheckCircle2 className="h-3 w-3" /> Las contraseñas coinciden
               </p>
             )}
@@ -260,7 +260,7 @@ export default function ChangePasswordPage() {
           <button
             type="submit"
             disabled={!allValid || loading}
-            className="w-full bg-[var(--color-info-600)] text-white py-2.5 rounded-lg font-semibold text-sm hover:bg-[var(--color-info-700)] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
+            className="w-full bg-[var(--btn-primary-bg)] text-white py-2.5 rounded-lg font-semibold text-sm hover:bg-[var(--btn-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2"
           >
             {loading ? (
               <>

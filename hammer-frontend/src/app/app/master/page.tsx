@@ -583,7 +583,7 @@ function AttentionStrip({ items }: { items: AttentionItem[] }) {
       style={{ boxShadow: "var(--shadow-card)" }}
     >
       <div className="flex items-center gap-2 mb-2">
-        <AlertTriangle className="h-3.5 w-3.5 text-[var(--color-warning-600)]" />
+        <AlertTriangle className="h-3.5 w-3.5 text-[var(--color-warning-700)]" />
         <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--color-text-secondary)]">
           Requiere tu atención
         </span>
@@ -730,7 +730,7 @@ function ClosuresTable({
             {showDifference && (
               <TD className="text-right font-mono text-xs">
                 {r.differenceAmount === null ? "—" : (
-                  <span className={Math.abs(r.differenceAmount) < 0.01 ? "text-[var(--color-success-600)]" : "text-[var(--color-danger-600)] font-semibold"}>
+                  <span className={Math.abs(r.differenceAmount) < 0.01 ? "text-[var(--color-success-700)]" : "text-[var(--color-danger-600)] font-semibold"}>
                     {money(r.differenceAmount)}
                   </span>
                 )}

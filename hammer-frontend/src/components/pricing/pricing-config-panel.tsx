@@ -116,7 +116,7 @@ export function PricingConfigPanel({ branchId, onSaved }: { branchId: string; on
           {/* Margen */}
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-              <Percent className="h-3.5 w-3.5 text-[var(--color-info-600)]" />
+              <Percent className="h-3.5 w-3.5 text-[var(--color-info-700)]" />
               Margen de Utilidad
             </label>
             <div className="relative">
@@ -140,7 +140,7 @@ export function PricingConfigPanel({ branchId, onSaved }: { branchId: string; on
           {/* Unidades */}
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-              <Package className="h-3.5 w-3.5 text-[var(--color-info-600)]" />
+              <Package className="h-3.5 w-3.5 text-[var(--color-info-700)]" />
               Unidades vendidas estimadas al mes en esta sucursal
             </label>
             <div className="relative">
@@ -163,7 +163,7 @@ export function PricingConfigPanel({ branchId, onSaved }: { branchId: string; on
           {/* Método de prorrateo */}
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-              <PieChart className="h-3.5 w-3.5 text-[var(--color-info-600)]" />
+              <PieChart className="h-3.5 w-3.5 text-[var(--color-info-700)]" />
               Método de Prorrateo
             </label>
             <select

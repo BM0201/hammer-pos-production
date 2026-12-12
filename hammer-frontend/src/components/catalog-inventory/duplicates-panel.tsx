@@ -255,7 +255,7 @@ export function DuplicatesPanel({ onMerged }: { onMerged?: () => void }) {
                     {[pair.productA, pair.productB].map((p) => (
                       <div key={p.id} className="text-sm">
                         <Link href={`/app/master/catalog-inventory/products/${p.id}` as Route} className="font-medium text-[var(--color-text)] hover:underline">{p.name}</Link>
-                        {p.id === pair.suggestedPrimaryId ? <span className="ml-1.5 text-[11px] font-semibold text-[var(--color-info-600)]">sugerido para quedar</span> : null}
+                        {p.id === pair.suggestedPrimaryId ? <span className="ml-1.5 text-[11px] font-semibold text-[var(--color-info-700)]">sugerido para quedar</span> : null}
                         <p className="text-xs text-[var(--color-text-muted)]">
                           <span className="font-mono">{p.sku}</span>{p.categoryName ? ` · ${p.categoryName}` : ""} · {p.unit} · stock {qty(p.totalStock)}{p.barcode ? "" : " · sin código"}
                         </p>
@@ -469,7 +469,7 @@ export function MergeWizard({ pair, onClose, onDone }: { pair: Pick<DuplicatePai
             <div className="text-center py-4">
               {result.ok ? (
                 <>
-                  <Check className="h-10 w-10 mx-auto mb-3 text-[var(--color-success-600)]" />
+                  <Check className="h-10 w-10 mx-auto mb-3 text-[var(--color-success-700)]" />
                   <p className="text-sm font-semibold text-[var(--color-text)]">Unificado correctamente.</p>
                   <Link href={`/app/master/catalog-inventory/products/${survivor.id}` as Route} className="mt-2 inline-block text-sm text-[var(--color-info-700)] hover:underline">
                     Ver {survivor.name}

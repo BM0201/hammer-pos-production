@@ -65,7 +65,7 @@ function OrderSummaryLine({ lines, total, transportAmount, cuttingAmount }: { li
 function OrderReadOnlyPanel({ lines, total, transportAmount, cuttingAmount, onBack }: { lines: TicketLine[]; total: number; transportAmount: number; cuttingAmount: number; onBack: () => void }) {
   return (
     <div className="hidden min-h-0 flex-col md:flex">
-      <button type="button" onClick={onBack} className="mb-3 flex-none text-left text-xs font-semibold text-[var(--color-info-600)] hover:underline">
+      <button type="button" onClick={onBack} className="mb-3 flex-none text-left text-xs font-semibold text-[var(--color-info-700)] hover:underline">
         ← Volver a productos
       </button>
       <p className="mb-2 flex-none text-xs font-bold uppercase tracking-wide text-[var(--color-text-soft)]">Pedido</p>

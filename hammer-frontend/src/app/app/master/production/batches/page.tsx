@@ -152,7 +152,7 @@ function BatchesContent() {
                     return (
                       <tr key={b.id} className="hm-row-dense">
                         <td>
-                          <Link href={`/app/master/production/batches/${b.id}`} className="font-mono text-[11px] font-semibold text-[var(--color-master-600)] hover:underline">{b.batchNumber}</Link>
+                          <Link href={`/app/master/production/batches/${b.id}`} className="font-mono text-[11px] font-semibold text-[var(--color-master-700)] hover:underline">{b.batchNumber}</Link>
                           <br /><span className="text-[10.5px] text-[var(--color-text-muted)]">{fmtDateNumeric(b.createdAt)}</span>
                         </td>
                         <td>{b.recipe.name}</td>
@@ -175,7 +175,7 @@ function BatchesContent() {
         ⏪ <div><b>Reversar lote completado:</b> si te equivocaste al cerrar, un lote completado se puede revertir con un movimiento inverso auditado (devuelve los insumos al stock y retira el producto terminado) desde su detalle — sin ajustes manuales que descuadran el inventario.</div>
       </div>
 
-      <Link href="/app/master/production" className="text-[12.5px] font-medium text-[var(--color-master-600)] hover:underline">← Volver al dashboard</Link>
+      <Link href="/app/master/production" className="text-[12.5px] font-medium text-[var(--color-master-700)] hover:underline">← Volver al dashboard</Link>
     </section>
   );
 }

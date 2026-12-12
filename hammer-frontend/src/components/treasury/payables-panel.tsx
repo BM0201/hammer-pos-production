@@ -62,7 +62,7 @@ export function PayablesPanel() {
   return (
     <Card className="p-4">
       <div className="mb-3 flex items-center gap-2">
-        <Landmark className="h-4 w-4 text-[var(--color-master-600)]" />
+        <Landmark className="h-4 w-4 text-[var(--color-master-700)]" />
         <h2 className="text-sm font-semibold text-[var(--color-text)]">Por pagar</h2>
         <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={() => void load()} icon={<RefreshCcw className="h-3.5 w-3.5" />}>
           Actualizar

@@ -107,7 +107,7 @@ export function AttendanceCalendar() {
       <div className="hm-module-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
-            <CalendarDays className="h-4 w-4 text-[var(--color-info-600)]" /> Calendario de asistencia
+            <CalendarDays className="h-4 w-4 text-[var(--color-info-700)]" /> Calendario de asistencia
           </h3>
           <div className="flex flex-wrap items-center gap-2">
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="hm-input rounded-lg text-sm">

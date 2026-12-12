@@ -103,7 +103,7 @@ export function BranchPriceComparison({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--color-text)]">
-            <Building2 className="h-4 w-4 text-[var(--color-master-600)]" />
+            <Building2 className="h-4 w-4 text-[var(--color-master-700)]" />
             Comparar por sucursal
           </h3>
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">

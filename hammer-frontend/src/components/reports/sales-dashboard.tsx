@@ -378,7 +378,7 @@ export function SalesDashboard({ masterMode = false, defaultBranchId = "", branc
         <div className="hm-module-card-header">
           <div className="flex items-center gap-2">
             <div className="hm-icon-wrap hm-icon-wrap-sm border bg-[var(--color-info-50)] border-[var(--color-info-100)]">
-              <BarChart3 className="text-[var(--color-info-600)]" style={{ width: "0.75rem", height: "0.75rem" }} />
+              <BarChart3 className="text-[var(--color-info-700)]" style={{ width: "0.75rem", height: "0.75rem" }} />
             </div>
             <div>
               <p className="font-semibold text-sm text-[var(--color-text)] leading-none">Dashboard de ventas</p>
@@ -653,7 +653,7 @@ export function SalesDashboard({ masterMode = false, defaultBranchId = "", branc
                       <td className="text-right">
                         <button
                           type="button"
-                          className="text-[0.625rem] text-[var(--color-info-600)] hover:underline"
+                          className="text-[0.625rem] text-[var(--color-info-700)] hover:underline"
                           onClick={() => void openDrilldown(r.date)}
                         >
                           Ver productos

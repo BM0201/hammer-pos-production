@@ -137,7 +137,7 @@ export function WacHistoryTab({ productId, branches }: { productId: string; bran
           {/* ── Nota de fusión ── */}
           {data.isDerived && data.fusionNote && (
             <div className="rounded-xl border border-[var(--color-info-200)] bg-[var(--color-info-50)] px-4 py-3 flex items-start gap-3">
-              <Activity className="h-4 w-4 text-[var(--color-info-600)] shrink-0 mt-0.5" />
+              <Activity className="h-4 w-4 text-[var(--color-info-700)] shrink-0 mt-0.5" />
               <p className="text-sm text-[var(--color-info-800)]">{data.fusionNote}</p>
             </div>
           )}

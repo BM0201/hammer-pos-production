@@ -275,7 +275,7 @@ export default function CashClosureReportsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-xl font-bold text-[var(--color-text)] flex items-center gap-2">
-            <BarChart3 className="h-6 w-6 text-[var(--color-master-600)]" />
+            <BarChart3 className="h-6 w-6 text-[var(--color-master-700)]" />
             Reportes de Cierre de Caja
           </h3>
           <p className="text-sm text-[var(--color-text-muted)] mt-1">
@@ -284,7 +284,7 @@ export default function CashClosureReportsPage() {
         </div>
         <button
           onClick={fetchClosures}
-          className="flex items-center gap-2 px-3 py-2 text-sm bg-[var(--color-master-600)] text-white rounded-lg hover:bg-[var(--color-master-700)] transition-colors"
+          className="flex items-center gap-2 px-3 py-2 text-sm bg-[var(--btn-master-bg)] text-white rounded-lg hover:bg-[var(--btn-master-hover)] transition-colors"
         >
           <RefreshCw className="h-4 w-4" />
           Actualizar

@@ -21,7 +21,7 @@ const ICONS = {
 const STYLES: Record<ToastType, { container: string; icon: string; bar: string }> = {
   success: {
     container: "bg-[var(--color-surface)] border border-[var(--color-success-200)] text-[var(--color-success-700)]",
-    icon: "text-[var(--color-success-600)]",
+    icon: "text-[var(--color-success-700)]",
     bar: "bg-[var(--color-success-500)]",
   },
   error: {
@@ -31,12 +31,12 @@ const STYLES: Record<ToastType, { container: string; icon: string; bar: string }
   },
   warning: {
     container: "bg-[var(--color-surface)] border border-[var(--color-warning-200)] text-[var(--color-warning-700)]",
-    icon: "text-[var(--color-warning-600)]",
+    icon: "text-[var(--color-warning-700)]",
     bar: "bg-[var(--color-warning-500)]",
   },
   info: {
     container: "bg-[var(--color-surface)] border border-[var(--color-info-200)] text-[var(--color-info-700)]",
-    icon: "text-[var(--color-info-600)]",
+    icon: "text-[var(--color-info-700)]",
     bar: "bg-[var(--color-info-500)]",
   },
 };

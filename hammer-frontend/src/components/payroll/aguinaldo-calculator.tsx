@@ -195,7 +195,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
                     <td className="text-right font-mono">{money(b.amount)}</td>
                     <td className="text-right font-mono">{paid > 0 ? money(paid) : "—"}</td>
                     <td className="text-right font-mono font-semibold">
-                      {pending > 0 ? money(pending) : b.amount > 0 ? <span className="text-[var(--color-success-600)]">Pagado ✓</span> : "—"}
+                      {pending > 0 ? money(pending) : b.amount > 0 ? <span className="text-[var(--color-success-700)]">Pagado ✓</span> : "—"}
                     </td>
                     <td className="text-right">
                       <div className="font-mono">{vacDays.toLocaleString("es-NI", { maximumFractionDigits: 1 })} días</div>
@@ -325,7 +325,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
               <td colSpan={2} className="text-right font-bold">Total ({rows.length} empleados)</td>
               <td className="text-right font-mono font-bold">{money(total)}</td>
               <td className="text-right font-mono font-bold">{money(totalPaid)}</td>
-              <td className="text-right font-mono font-bold text-[var(--color-success-600)]">{money(totalPending)}</td>
+              <td className="text-right font-mono font-bold text-[var(--color-success-700)]">{money(totalPending)}</td>
               <td colSpan={2} />
             </tr>
           </tfoot>
@@ -402,7 +402,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
               {salaryType === "variable" && <span className="text-[var(--color-text-soft)]"> (el más alto de junio a noviembre)</span>}
             </div>
             <div className="text-base">
-              Aguinaldo: <b className="font-mono text-[var(--color-success-600)]">{money(manual.amount)}</b>
+              Aguinaldo: <b className="font-mono text-[var(--color-success-700)]">{money(manual.amount)}</b>
             </div>
           </div>
         )}
