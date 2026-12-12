@@ -610,6 +610,18 @@ function mockTicketJson() {
   };
 }
 const mockBranchPrices = new Map<string, { price: number; reason: string }>();
+// Precio especial de una línea (line-price-request.ts): aquí siempre se pide como cajero y se aprueba en Aprobaciones.
+type MockPriceRequest = { id: string; lineId: string; status: "REQUESTED" | "APPROVED" | "REJECTED"; requestedPrice: number; currentPrice: number; productName: string; quantity: number; note: string; resolutionNotes: string | null; createdAt: string };
+const mockPriceRequests: MockPriceRequest[] = [];
+function mockPriceRequestApproval(r: MockPriceRequest) {
+  return {
+    id: r.id, type: "PRICE_OVERRIDE", status: r.status, branchId: "br-central", referenceType: "SALE_LINE_PRICE", referenceId: r.lineId, createdAt: r.createdAt,
+    reason: `Precio especial: ${r.productName} de C$ ${r.currentPrice.toFixed(2)} a C$ ${r.requestedPrice.toFixed(2)}. ${r.note}`,
+    requestedBy: { id: "caj-1", username: "cajero", fullName: "Cajero Central" },
+    branch: { id: "br-central", code: "CEN", name: "Central" },
+    payloadJson: { orderNumber: mockTicket.orderNumber, productName: r.productName, quantity: r.quantity, currentPrice: r.currentPrice, requestedPrice: r.requestedPrice, effectiveCost: 70, note: r.note },
+  };
+}
 // Misma regla que productTextSearchSql: cada palabra en nombre o SKU.
 const mockMatches = (p: MockProduct, q: string) => q.trim().toUpperCase().split(/\s+/).filter(Boolean).every((t) => `${p.sku} ${p.name}`.toUpperCase().includes(t));
 function mockProductRow(p: MockProduct) {
@@ -700,9 +712,20 @@ const server = http.createServer(async (req, res) => {
     return ok(res, [{ id: `cb-${branchId}`, code: "CAJA-01", description: branchId === "br-central" ? "Caja principal Central" : "Caja principal" }]);
   }
   // Tipo de cambio (Configuración y Tesorería): arranca vacío, como producción; guardar agrega al histórico.
+  const approvalMatch = path.match(/^\/api\/approvals\/([^/]+)$/);
+  if (approvalMatch && method === "PATCH") {
+    const r = mockPriceRequests.find((x) => x.id === approvalMatch[1]);
+    if (!r) return ok(res, { id: approvalMatch[1] });
+    const body = await readJson(req);
+    r.status = body.decision === "APPROVE" ? "APPROVED" : "REJECTED";
+    r.resolutionNotes = (body.resolutionNotes as string | undefined) ?? null;
+    const line = mockTicket.lines.find((l) => l.id === r.lineId);
+    if (r.status === "APPROVED" && line) line.unitPrice = r.requestedPrice;
+    return ok(res, mockPriceRequestApproval(r));
+  }
   if (path === "/api/approvals" && method === "GET") {
     // Una solicitud de préstamo de muestra para la cola del Centro de mando.
-    return ok(res, [{
+    return ok(res, [...mockPriceRequests.filter((r) => r.status === "REQUESTED").map(mockPriceRequestApproval), {
       id: "apr-loan-1", type: "OPERATION_OVERRIDE", status: "REQUESTED", branchId: "br-central",
       reason: "Emergencia médica de su mamá", referenceType: "EMPLOYEE_LOAN", referenceId: "e2",
       createdAt: new Date().toISOString(),
@@ -1227,6 +1250,16 @@ const server = http.createServer(async (req, res) => {
     const line = mockTicket.lines.find((l) => l.id === ticketLines[2]);
     if (line) line.quantity = Number(body.quantity ?? line.quantity);
     return ok(res, mockTicketJson());
+  }
+  const priceReq = path.match(/^\/api\/sales\/orders\/([^/]+)\/price-requests$/);
+  if (priceReq && method === "GET") return ok(res, [...mockPriceRequests].reverse().map(({ id, lineId, status, requestedPrice, resolutionNotes, createdAt }) => ({ id, lineId, status, requestedPrice, resolutionNotes, createdAt })));
+  if (priceReq && method === "POST") {
+    const body = await readJson(req);
+    const line = mockTicket.lines.find((l) => l.id === body.lineId);
+    if (!line) return send(res, 404, { ok: false, error: { code: "SALE_ORDER_LINE_NOT_FOUND", message: "Esa línea ya no está en la venta." } });
+    if (!(Number(body.unitPrice) < line.unitPrice)) return send(res, 400, { ok: false, error: { code: "VALIDATION_ERROR", message: `El precio especial tiene que ser menor que C$ ${line.unitPrice.toFixed(2)}.` } });
+    mockPriceRequests.push({ id: `apr-price-${randomUUID().slice(0, 6)}`, lineId: line.id, status: "REQUESTED", requestedPrice: Number(body.unitPrice), currentPrice: line.unitPrice, productName: mockProducts.find((p) => p.id === line.productId)?.name ?? "", quantity: line.quantity, note: String(body.note ?? ""), resolutionNotes: null, createdAt: new Date().toISOString() });
+    return send(res, 201, { ok: true, data: { applied: false, created: true } });
   }
   if (ticketLines?.[2] && method === "DELETE") {
     mockTicket.lines = mockTicket.lines.filter((l) => l.id !== ticketLines[2]);
