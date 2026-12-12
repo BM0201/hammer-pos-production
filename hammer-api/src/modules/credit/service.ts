@@ -301,6 +301,29 @@ export async function listCreditInvoices(params: { branchId?: string | null; inc
   return params.includePaid ? rows : rows.filter((r) => r.balance > 0.005);
 }
 
+/** Nota del despacho al marcar "Entregado": así se distinguen de las ventas que salieron en el momento. */
+const PICKUP_DELIVERED_NOTE = "Cliente retiró la factura pendiente de entrega";
+
+/** Lo que el cliente ya retiró en los últimos `days` días: cuándo y quién lo entregó. */
+export async function listDeliveredPickups(params: { branchId: string; days?: number; now?: Date }) {
+  const since = new Date((params.now ?? new Date()).getTime() - (params.days ?? 7) * 86_400_000);
+  const tickets = await prisma.dispatchTicket.findMany({
+    where: { branchId: params.branchId, notes: PICKUP_DELIVERED_NOTE, dispatchedAt: { gte: since } },
+    orderBy: { dispatchedAt: "desc" },
+    take: 100,
+    select: {
+      dispatchedAt: true,
+      processedBy: { select: { fullName: true } },
+      saleOrder: { select: { id: true, orderNumber: true, grandTotal: true, customer: { select: { displayName: true } }, lines: { select: { quantity: true, product: { select: { name: true } } } } } },
+    },
+  });
+  return tickets.map((t) => ({
+    saleOrderId: t.saleOrder.id, orderNumber: t.saleOrder.orderNumber, total: Number(t.saleOrder.grandTotal),
+    customerName: t.saleOrder.customer?.displayName ?? null, deliveredAt: t.dispatchedAt?.toISOString() ?? null, deliveredBy: t.processedBy?.fullName ?? null,
+    lines: t.saleOrder.lines.map((l) => ({ name: l.product.name, quantity: Number(l.quantity) })),
+  }));
+}
+
 /** Facturas pagadas (o al crédito) que el cliente retira después. */
 export async function listPendingPickups(params: { branchId?: string | null }) {
   const orders = await prisma.saleOrder.findMany({
@@ -326,7 +349,7 @@ export async function listPendingPickups(params: { branchId?: string | null }) {
 export async function markPickupDelivered(input: { saleOrderId: string }, session: SessionPayload) {
   const order = await prisma.saleOrder.findUniqueOrThrow({ where: { id: input.saleOrderId }, select: { branchId: true } });
   if (!canInBranch(session, order.branchId, CAPABILITIES.CASH_MOVEMENT_CREATE)) throw new Error("FORBIDDEN_BRANCH");
-  return markOrderDispatched({ orderId: input.saleOrderId, actorUserId: session.userId, notes: "Cliente retiró la factura pendiente de entrega" });
+  return markOrderDispatched({ orderId: input.saleOrderId, actorUserId: session.userId, notes: PICKUP_DELIVERED_NOTE });
 }
 
 // ─── Abonos ──────────────────────────────────────────────────────────────

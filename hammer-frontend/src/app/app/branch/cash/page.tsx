@@ -1,12 +1,14 @@
 "use client";
 
 import { CashSessionPanel } from "@/components/cash-session/cash-session-panel";
+import { BranchCreditPanel } from "@/components/credit/credit-panels";
 import { useSession } from "@/lib/client/session";
 import { getActiveBranchId } from "@/lib/client/active-branch";
 
 /**
  * Pantalla "Caja": la gaveta del turno (cuánto debe haber, salidas de dinero,
  * gastos de hoy y el cierre con conteo). Cobrar órdenes vive en "Cobros".
+ * Abajo, lo que los clientes retiran después: pendiente y ya entregado.
  */
 export default function BranchCashPage() {
   const sessionState = useSession();
@@ -30,6 +32,7 @@ export default function BranchCashPage() {
         <p className="text-sm text-[var(--color-text-muted)]">La gaveta de tu turno. Para cobrar órdenes usa <strong>Cobros</strong>.</p>
       </header>
       <CashSessionPanel branchId={branchId} />
+      <BranchCreditPanel branchId={branchId} />
     </section>
   );
 }

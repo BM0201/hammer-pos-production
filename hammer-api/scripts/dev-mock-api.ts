@@ -1022,7 +1022,8 @@ const server = http.createServer(async (req, res) => {
       { id: "cus-1", name: "Constructora El Pino", taxId: "J0310000012345", phone: "8888-1234", limit: 50000, outstanding: 18500, available: 31500, termsDays: 30 },
       { id: "cus-2", name: "Juan Pérez", taxId: null, phone: "8765-4321", limit: 5000, outstanding: 4200, available: 800, termsDays: 15 },
     ];
-    return ok(res, path === "/api/master/credits" ? { invoices, pickups, customers } : { invoices, pickups });
+    const delivered = [{ saleOrderId: "so-d1", orderNumber: "MGA-000801", total: 5037.98, customerName: "Ferretería Los Ángeles", deliveredAt: days(0.1), deliveredBy: "Carolina Méndez", lines: [{ name: "REGLA 1X3X6", quantity: 20 }] }];
+    return ok(res, path === "/api/master/credits" ? { invoices, pickups, customers } : { invoices, pickups, delivered });
   }
   if (path === "/api/branch/material-purchases") {
     if (req.method === "POST") return ok(res, { requestId: "mp-mock", cashPurchaseId: "cp-mock" });

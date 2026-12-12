@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { NotebookPen, PackageCheck } from "lucide-react";
+import { CheckCheck, NotebookPen, PackageCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { money, fmtDate, qty2 } from "@/lib/format";
+import { money, fmtDate, fmtDateTimeShort, qty2 } from "@/lib/format";
 import type { BankAccountOption } from "@/components/payments/payment-composer";
 import type { CreditCustomer } from "@/components/payments/credit-customer-picker";
 
@@ -39,6 +39,17 @@ export type PendingPickup = {
   paidAt: string | null;
   method: string | null;
   lines: { name: string; unit: string; quantity: number }[];
+};
+
+/** Lo que el cliente ya retiró (últimos 7 días): cuándo y quién lo entregó. */
+export type DeliveredPickup = {
+  saleOrderId: string;
+  orderNumber: string;
+  total: number;
+  customerName: string | null;
+  deliveredAt: string | null;
+  deliveredBy: string | null;
+  lines: { name: string; quantity: number }[];
 };
 
 function errorMessage(raw: unknown, fallback: string) {
@@ -183,20 +194,21 @@ function PickupRow({ p, canDeliver, showBranch, onChanged }: { p: PendingPickup;
   );
 }
 
-/** Mi día: lo que los clientes deben y lo que vienen a retirar después. Se oculta si no hay nada. */
+/** Mi día y Caja: lo que los clientes deben, lo que vienen a retirar y lo ya entregado. Se oculta si no hay nada. */
 export function BranchCreditPanel({ branchId }: { branchId: string }) {
-  const [data, setData] = useState<{ invoices: CreditInvoice[]; pickups: PendingPickup[] } | null>(null);
+  const [data, setData] = useState<{ invoices: CreditInvoice[]; pickups: PendingPickup[]; delivered?: DeliveredPickup[] } | null>(null);
   const load = useCallback(async () => {
     try {
       const r = await apiFetch(`/api/branch/credits?branchId=${encodeURIComponent(branchId)}`);
-      setData(r.ok ? (unwrapApiData(await r.json()) as { invoices: CreditInvoice[]; pickups: PendingPickup[] }) : null);
+      setData(r.ok ? (unwrapApiData(await r.json()) as { invoices: CreditInvoice[]; pickups: PendingPickup[]; delivered?: DeliveredPickup[] }) : null);
     } catch {
       setData(null);
     }
   }, [branchId]);
   useEffect(() => { void load(); }, [load]);
 
-  if (!data || (data.invoices.length === 0 && data.pickups.length === 0)) return null;
+  const delivered = data?.delivered ?? [];
+  if (!data || (data.invoices.length === 0 && data.pickups.length === 0 && delivered.length === 0)) return null;
   const owed = data.invoices.reduce((s, i) => s + i.balance, 0);
   const overdue = data.invoices.filter((i) => i.overdue).length;
   return (
@@ -218,6 +230,22 @@ export function BranchCreditPanel({ branchId }: { branchId: string }) {
             <PackageCheck className="h-3.5 w-3.5" aria-hidden /> Por entregar · {data.pickups.length}
           </p>
           <ul className="space-y-2">{data.pickups.map((p) => <PickupRow key={p.saleOrderId} p={p} canDeliver onChanged={() => void load()} />)}</ul>
+        </section>
+      ) : null}
+      {delivered.length > 0 ? (
+        <section className="space-y-2" data-testid="credit-delivered">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            <CheckCheck className="h-3.5 w-3.5" aria-hidden /> Entregadas · últimos 7 días
+          </p>
+          <ul className="space-y-1.5">
+            {delivered.map((d) => (
+              <li key={d.saleOrderId} className="rounded-lg bg-[var(--color-surface-alt)] px-3 py-2">
+                <p className="truncate text-sm font-semibold text-[var(--color-text)]">{d.customerName ?? "Cliente sin nombre"} · {d.orderNumber}</p>
+                <p className="line-clamp-2 text-xs text-[var(--color-text-secondary)]">{d.lines.map((l) => `${qty2(l.quantity)} ${l.name}`).join(", ")}</p>
+                <p className="text-xs text-[var(--color-text-muted)]">Entregada{d.deliveredAt ? ` el ${fmtDateTimeShort(d.deliveredAt)}` : ""}{d.deliveredBy ? ` por ${d.deliveredBy}` : ""}</p>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
     </Card>
