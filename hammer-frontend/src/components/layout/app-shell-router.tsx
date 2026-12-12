@@ -55,6 +55,10 @@ const SECTION_META: Record<string, { title: string; subtitle: string }> = {
   // muestra "Inventario"; el encabezado global queda solo con lo global
   // (rol, sucursal, usuario, salir) para no repetir el título dos veces.
   inventory: { title: "", subtitle: "" },
+  // Igual que inventory: la página trae su propio título; sin esto el
+  // encabezado caía en "Centro Master", que es el nombre de la portada.
+  treasury: { title: "", subtitle: "" },
+  finance: { title: "", subtitle: "" },
   dispatch: { title: "Despacho", subtitle: "Preparacion, carga, ruta y entrega de ordenes." },
   payments: { title: "Pagos", subtitle: "Ordenes pendientes y confirmacion de cobro." },
   orders: { title: "Ventas", subtitle: "Ordenes, tickets y seguimiento comercial." },
