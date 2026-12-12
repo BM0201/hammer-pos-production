@@ -118,7 +118,7 @@ export function PayrollSuggestedCard() {
           <p className="text-[12px] font-semibold" style={{ color: "var(--color-text)" }}>
             Planilla de {monthName} · próximo pago: {payday.label}
             <span
-              className="ml-2 rounded-full border px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide"
+              className="ml-2 rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold uppercase tracking-wide"
               style={{ color: accent, borderColor: `color-mix(in srgb, ${accent} 40%, transparent)` }}
             >
               {whenLabel}

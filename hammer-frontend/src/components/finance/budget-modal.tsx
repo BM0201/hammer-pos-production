@@ -167,7 +167,7 @@ export function BudgetModal({
           <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
             <table className="w-full min-w-[560px] text-left text-xs">
               <thead>
-                <tr className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                <tr className="text-[11px] uppercase tracking-wider text-[var(--color-text-muted)]">
                   <th className="py-1.5 pr-3">Categoría</th>
                   <th className="py-1.5 pr-3 text-right">Presupuesto</th>
                   <th className="py-1.5 pr-3 text-right">Sugerido</th>

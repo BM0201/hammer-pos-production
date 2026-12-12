@@ -123,7 +123,7 @@ function Card({
         : "var(--color-surface-alt)";
   return (
     <div className="rounded-lg p-3 space-y-1" style={{ background: bg, border: "0.5px solid var(--color-border)" }}>
-      <p className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--color-text-muted)" }}>
+      <p className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--color-text-muted)" }}>
         <Icon className="h-3 w-3" /> {label}
       </p>
       <p className="text-xl font-bold tabular-nums" style={{ color }}>{value}</p>
@@ -170,7 +170,7 @@ function CashDifferenceList({ items, kind }: { items: CashOverageItem[]; kind: "
       <summary className="cursor-pointer py-1 font-medium" style={{ color: "var(--color-text-secondary)" }}>
         Revisar {items.length === 1 ? `1 caja con ${noun}` : `${items.length} cajas con ${noun}`}
       </summary>
-      <p className="mb-1.5 text-[10px]" style={{ color: "var(--color-text-muted)" }}>
+      <p className="mb-1.5 text-[11px]" style={{ color: "var(--color-text-muted)" }}>
         {overage
           ? "Sobró dinero al contar. Si fue un cobro anotado como tarjeta o transferencia que en verdad fue efectivo, o un vuelto mal dado, revísalo con quien cerró."
           : "Faltó dinero al contar. Si fue un cobro con tarjeta o transferencia anotado como efectivo, corrígelo en el historial de la venta; si fue un gasto sin anotar, regístralo. Si no, revísalo con quien cerró."}
@@ -331,7 +331,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
           </button>
           <span className="min-w-[10rem] text-center text-sm font-bold capitalize" style={{ color: "var(--color-text)" }}>
             {MONTH_NAMES[period.month - 1]} {period.year}
-            {isCurrentMonth && <span className="ml-1.5 text-[10px] font-semibold rounded px-1.5 py-0.5" style={{ background: "var(--color-info-100)", color: "var(--color-info-700)" }}>en curso</span>}
+            {isCurrentMonth && <span className="ml-1.5 text-[11px] font-semibold rounded px-1.5 py-0.5" style={{ background: "var(--color-info-100)", color: "var(--color-info-700)" }}>en curso</span>}
           </span>
           <button
             onClick={() => shiftMonth(1)}
@@ -380,13 +380,13 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
                 <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
                   Resumen ejecutivo — últimos 6 meses reales
                 </p>
-                <span className="text-[10px] rounded px-2 py-0.5" style={{ background: "var(--color-info-100)", color: "var(--color-info-700)" }}>
+                <span className="text-[11px] rounded px-2 py-0.5" style={{ background: "var(--color-info-100)", color: "var(--color-info-700)" }}>
                   Basado en ventas cobradas
                 </span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Ingresos netos (6m)</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Ingresos netos (6m)</p>
                   <p className="text-2xl font-extrabold tabular-nums" style={{ color: "var(--color-text)" }}>{money(exec.netSales6)}</p>
                   {exec.netSalesDelta != null && (
                     <span className="mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold"
@@ -400,7 +400,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
                   <Sparkline values={exec.netSalesSeries} label="Ingresos netos" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Utilidad operativa (6m)</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Utilidad operativa (6m)</p>
                   <p className="text-2xl font-extrabold tabular-nums" style={{ color: exec.profit6 >= 0 ? "var(--color-success-700)" : "var(--color-danger-700)" }}>{money(exec.profit6)}</p>
                   {exec.profitDelta != null && (
                     <span className="mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold"
@@ -414,7 +414,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
                   <Sparkline values={exec.profitSeries} label="Utilidad operativa" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Margen operativo (6m)</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Margen operativo (6m)</p>
                   <p className="text-2xl font-extrabold tabular-nums" style={{ color: "var(--color-text)" }}>
                     {exec.marginPercent != null ? `${exec.marginPercent.toFixed(1)}%` : "—"}
                   </p>
@@ -422,7 +422,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
                   <Sparkline values={exec.marginSeries} label="Margen operativo" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Meses con venta</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>Meses con venta</p>
                   <p className="text-2xl font-extrabold tabular-nums" style={{ color: "var(--color-text)" }}>{exec.monthsWithSales} de 6</p>
                   <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>Continuidad de operación</p>
                 </div>
@@ -442,7 +442,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
           <section className="rounded-xl p-4 space-y-4" style={{ background: "var(--color-surface)", border: "0.5px solid var(--color-border)" }}>
             <p className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--color-text-muted)" }}>
               <Landmark className="h-3.5 w-3.5" /> Estado de resultados del período
-              <span className="text-[10px] rounded px-2 py-0.5" style={{ background: "var(--color-info-100)", color: "var(--color-info-700)" }}>
+              <span className="text-[11px] rounded px-2 py-0.5" style={{ background: "var(--color-info-100)", color: "var(--color-info-700)" }}>
                 Dinero real: ventas cobradas, no proyección
               </span>
             </p>
@@ -471,12 +471,12 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
                       {perf.outsideOperation!.equipment > 0 && perf.outsideOperation!.ownerPersonal > 0 && " · "}
                       {perf.outsideOperation!.ownerPersonal > 0 && <>Personal del dueño {money(perf.outsideOperation!.ownerPersonal)}</>}
                     </p>
-                    <p className="mt-0.5 text-[10px]" style={{ color: "var(--color-text-muted)" }}>Salió de caja, pero no es costo de operar la ferretería: no resta de la utilidad operativa.</p>
+                    <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-text-muted)" }}>Salió de caja, pero no es costo de operar la ferretería: no resta de la utilidad operativa.</p>
                   </div>
                 )}
                 <CashDifferenceList items={perf.cashOverageItems} kind="overage" />
                 <CashDifferenceList items={perf.cashShortageItems} kind="shortage" />
-                <p className="mt-2 text-[10px] leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
+                <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
                   Gastos de caja = egresos que cada sucursal pagó desde la gaveta abierta · gastos de banco = pagos a
                   proveedor/gasto desde una cuenta bancaria registrada · comisión de tarjeta = lo que el banco descuenta al liquidar las
                   ventas con tarjeta (entra cuando se confirma la liquidación) · efectivo retenido = gastos pagados con dinero
@@ -494,7 +494,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
                 ) : (
                   <table className="w-full min-w-[680px] text-left text-xs">
                     <thead>
-                      <tr className="text-[10px] uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
+                      <tr className="text-[11px] uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
                         <th className="py-1.5 pr-3">Sucursal</th>
                         <th className="py-1.5 pr-3 text-right">Ventas netas</th>
                         <th className="py-1.5 pr-3 text-right">Devol.</th>
@@ -553,7 +553,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
               );
             })()}
 
-            <p className="text-[10px]" style={{ color: "var(--color-text-muted)" }}>
+            <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
               Reglas (todo en base caja, corte mensual hora Managua): ventas netas = pagos cobrados − reembolsos ·
               COGS = costo de salidas por venta − reingresos vendibles por devolución (lo dañado queda como merma) ·
               utilidad operativa = utilidad bruta − gastos REALES pagados (egresos de caja de sucursal + banco + comisión de tarjeta + efectivo retenido + planilla desembolsada) + sobrante − faltante de caja.
@@ -631,7 +631,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
                       Actualízalo en <b>Gastos operativos › Presupuesto</b> (botón “Usar sugerido” por categoría).
                     </p>
                   )}
-                  <p className="text-[10px]" style={{ color: "var(--color-text-muted)" }}>
+                  <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
                     El “gasto real” suma caja, banco, comisión de tarjeta, efectivo retenido y planilla pagada; el presupuesto también incluye la planilla del mes
                     ({money(budgetPayroll)}). Es una referencia y no se resta de la utilidad.
                     {suggestedBudget != null ? ` Sugerido por historial, sin planilla: ${money(suggestedBudget)} (configurado sin planilla: ${money(budgetWithoutPayroll)}).` : ""}
@@ -648,7 +648,7 @@ export function FinanceSummaryPanel({ branchId: fixedBranchId }: { branchId?: st
               <p className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--color-text-muted)" }}>
                 <TrendingUp className="h-3.5 w-3.5" /> Proyección comercial del inventario
               </p>
-              <span className="text-[10px] rounded px-2 py-0.5" style={{ background: "var(--color-warning-100)", color: "var(--color-warning-700)" }}>
+              <span className="text-[11px] rounded px-2 py-0.5" style={{ background: "var(--color-warning-100)", color: "var(--color-warning-700)" }}>
                 ⚠ Estimado, no auditado — asume vender el 100% del stock de hoy; no es utilidad real
               </span>
             </div>

@@ -144,7 +144,7 @@ function PolicyBar({ position }: { position: CashPosition }) {
         {/* Marca del techo (200% = CRITICAL) */}
         <div className="absolute inset-y-0 w-px bg-[var(--color-danger-400)]" style={{ left: `${pct(ceiling)}%` }} aria-hidden="true" />
       </div>
-      <div className="mt-1 flex items-center justify-between text-[10px] text-[var(--color-text-soft)]">
+      <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--color-text-muted)]">
         <span>C$0</span>
         <span>Umbral {money(threshold)}</span>
         <span>Techo {money(ceiling)}</span>

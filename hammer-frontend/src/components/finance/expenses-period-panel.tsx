@@ -51,7 +51,7 @@ function KpiCard({ label, value, hint, tone = "default" }: { label: string; valu
   const bg = tone === "ok" ? "var(--color-success-50)" : tone === "warn" ? "var(--color-danger-50)" : "var(--color-surface-alt)";
   return (
     <div className="rounded-lg p-3 space-y-1" style={{ background: bg, border: "0.5px solid var(--color-border)" }}>
-      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>{label}</p>
+      <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>{label}</p>
       <p className="text-xl font-bold tabular-nums" style={{ color }}>{value}</p>
       {hint && <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>{hint}</p>}
     </div>
@@ -373,7 +373,7 @@ export function ExpensesPeriodPanel({ fixedBranchId }: { fixedBranchId?: string 
                 <div key={g.group} className="rounded-lg px-3 py-2.5" style={{ background: "var(--color-surface)", border: g.group === "OUTSIDE" ? "0.5px dashed var(--color-border-strong)" : "0.5px solid var(--color-border)" }}>
                   <p className="text-[11px] font-semibold" style={{ color: "var(--color-text-muted)" }}>{g.label}</p>
                   <p className="text-base font-bold tabular-nums" style={{ color: "var(--color-text)" }}>{money(g.total)}</p>
-                  <p className="text-[10px]" style={{ color: "var(--color-text-muted)" }}>{GROUP_HINT[g.group]}</p>
+                  <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>{GROUP_HINT[g.group]}</p>
                 </div>
               ))}
             </div>
