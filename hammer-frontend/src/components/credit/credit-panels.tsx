@@ -27,6 +27,8 @@ export type CreditInvoice = {
   termsDays: number;
   daysSinceSale: number;
   overdue: boolean;
+  /** Lo que se llevó en esa factura. */
+  lines?: { name: string; unit: string; brand: string | null; quantity: number; amount: number }[];
 };
 
 export type PendingPickup = {
@@ -140,6 +142,8 @@ function CollectForm({ inv, branchId, onDone, onCancel }: { inv: CreditInvoice; 
 
 function InvoiceRow({ inv, branchId, showBranch, onChanged }: { inv: CreditInvoice; branchId?: string; showBranch?: boolean; onChanged?: () => void }) {
   const [collecting, setCollecting] = useState(false);
+  const [showLines, setShowLines] = useState(false);
+  const lines = inv.lines ?? [];
   return (
     <li className="rounded-lg border border-[var(--color-border)] p-3">
       <div className="flex items-start justify-between gap-3">
@@ -149,6 +153,14 @@ function InvoiceRow({ inv, branchId, showBranch, onChanged }: { inv: CreditInvoi
             {showBranch ? `${inv.branchCode} · ` : ""}{inv.orderNumber}{inv.customerPhone ? ` · ${inv.customerPhone}` : ""}{inv.pendingPickup ? " · retira después" : ""}
           </p>
           <p className="text-xs"><DueLabel inv={inv} /></p>
+          {lines.length > 0 && !showLines ? (
+            <p className="line-clamp-2 text-xs text-[var(--color-text-secondary)]">{lines.map((l) => `${qty2(l.quantity)} ${l.name}`).join(", ")}</p>
+          ) : null}
+          {lines.length > 0 ? (
+            <button type="button" aria-expanded={showLines} className="min-h-9 text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => setShowLines((v) => !v)}>
+              {showLines ? "Ocultar productos" : `Ver productos (${lines.length})`}
+            </button>
+          ) : null}
         </div>
         <div className="shrink-0 text-right">
           <p className="text-sm font-bold tabular-nums text-[var(--color-text)]">{money(inv.balance)}</p>
@@ -158,6 +170,18 @@ function InvoiceRow({ inv, branchId, showBranch, onChanged }: { inv: CreditInvoi
           ) : null}
         </div>
       </div>
+      {showLines ? (
+        <ul className="mt-1 divide-y divide-[var(--color-border)] rounded-lg bg-[var(--color-surface-alt)] px-3 text-xs" data-testid="credit-invoice-lines">
+          {lines.map((l, i) => (
+            <li key={i} className="flex items-baseline justify-between gap-3 py-1.5">
+              <span className="min-w-0 text-[var(--color-text)]">
+                <span className="font-semibold tabular-nums">{qty2(l.quantity)} {l.unit.toLowerCase()}</span> · {l.name}{l.brand ? <span className="text-[var(--color-text-muted)]"> · {l.brand}</span> : null}
+              </span>
+              <span className="shrink-0 tabular-nums text-[var(--color-text-secondary)]">{money(l.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {collecting && branchId ? (
         <CollectForm inv={inv} branchId={branchId} onCancel={() => setCollecting(false)} onDone={() => { setCollecting(false); onChanged?.(); }} />
       ) : null}

@@ -279,6 +279,7 @@ export async function listCreditInvoices(params: { branchId?: string | null; inc
       customer: { select: { id: true, displayName: true, phone: true, taxId: true, creditProfiles: { where: { scope: "UNIVERSAL", isActive: true }, take: 1, select: { paymentTermsDays: true } } } },
       payments: { where: { status: PaymentStatus.POSTED }, select: { paidAt: true, tenders: { where: { method: PaymentMethod.CREDIT }, select: { amount: true } } } },
       creditCollections: { orderBy: { createdAt: "asc" }, select: { id: true, amount: true, method: true, createdAt: true } },
+      lines: { select: { quantity: true, lineSubtotal: true, brand: true, product: { select: { name: true, unit: true } } } },
     },
   });
   const rows = orders.map((o) => {
@@ -296,6 +297,7 @@ export async function listCreditInvoices(params: { branchId?: string | null; inc
       soldAt: soldAt.toISOString(), dueAt: dueAt.toISOString(), termsDays, daysSinceSale,
       overdue: credit - collected > 0.005 && now > dueAt,
       collections: o.creditCollections.map((c) => ({ id: c.id, amount: Number(c.amount), method: c.method, createdAt: c.createdAt.toISOString() })),
+      lines: o.lines.map((l) => ({ name: l.product.name, unit: l.product.unit, brand: l.brand, quantity: Number(l.quantity), amount: Number(l.lineSubtotal) })),
     };
   });
   return params.includePaid ? rows : rows.filter((r) => r.balance > 0.005);
