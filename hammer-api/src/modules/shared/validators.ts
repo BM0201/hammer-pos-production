@@ -4,7 +4,8 @@ const MAX_MONEY = 1_000_000_000;
 const MAX_QUANTITY = 1_000_000;
 
 function hasMaxTwoDecimals(value: number): boolean {
-  return Math.abs(value * 100 - Math.trunc(value * 100)) < 1e-8;
+  // Redondear, no truncar: 5037.98 x 100 da 503797.99999 en flotante y trunc lo rechazaba.
+  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
 }
 
 const finiteNumberSchema = z.coerce
