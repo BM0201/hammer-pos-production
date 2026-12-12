@@ -156,9 +156,11 @@ export function PosTicketPanel({
 
                 return (
                   <div key={line.id} className="border-b border-[var(--color-border)] py-2.5">
-                    <div className="flex items-center gap-2">
+                    {/* flex-wrap: en teléfono la cantidad y el total bajan a otra fila
+                        para que el nombre del producto se lea completo (antes quedaba "VAR…"). */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                       {/* Product info */}
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                         <div className="truncate text-[13.5px] font-medium leading-tight text-[var(--color-text)]">
                           {line.product?.name ?? line.productId}
                         </div>
@@ -246,7 +248,7 @@ export function PosTicketPanel({
                       </div>
 
                       {/* Line total */}
-                      <span className="min-w-[64px] text-right text-[13px] font-semibold tabular-nums text-[var(--color-text)]">
+                      <span className="ml-auto min-w-[64px] text-right text-[13px] font-semibold tabular-nums text-[var(--color-text)] sm:ml-0">
                         C$ {Number(line.lineSubtotal).toFixed(2)}
                       </span>
 
