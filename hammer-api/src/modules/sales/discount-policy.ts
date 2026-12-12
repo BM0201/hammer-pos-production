@@ -12,6 +12,8 @@ export type DiscountPolicyValidationInput = {
   commercialRecommendedMaxDiscountPercent?: Prisma.Decimal | number | null;
   combinedClass?: string | null;
   riskLevel?: string | null;
+  /** Precio especial que Master aprobó para una línea: su decisión manda sobre el tope de categoría y de rotación. */
+  masterApproved?: boolean;
 };
 
 export type DiscountPolicyValidationResult = {
@@ -99,8 +101,9 @@ export function validateDiscountForRole(input: DiscountPolicyValidationInput): D
   const commercialMaxDiscount = input.commercialRecommendedMaxDiscountPercent === null || input.commercialRecommendedMaxDiscountPercent === undefined
     ? null
     : new Prisma.Decimal(input.commercialRecommendedMaxDiscountPercent);
-  const hasCategoryLimit = Boolean(categoryMaxDiscount && categoryMaxDiscount.gt(ZERO));
-  const hasCommercialLimit = Boolean(commercialMaxDiscount && commercialMaxDiscount.gte(ZERO));
+  const capsApply = !(input.masterApproved && canOverrideCommercialRisk(input.role));
+  const hasCategoryLimit = capsApply && Boolean(categoryMaxDiscount && categoryMaxDiscount.gt(ZERO));
+  const hasCommercialLimit = capsApply && Boolean(commercialMaxDiscount && commercialMaxDiscount.gte(ZERO));
   let effectiveMaxDiscount = hasCategoryLimit && categoryMaxDiscount!.lt(roleMaxDiscount) ? categoryMaxDiscount! : roleMaxDiscount;
   if (hasCommercialLimit && commercialMaxDiscount!.lt(effectiveMaxDiscount)) effectiveMaxDiscount = commercialMaxDiscount!;
 

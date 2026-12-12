@@ -264,3 +264,19 @@ test("campaña + precio manual: el cajero no hereda la autoridad del Master", ()
   assert.equal(result.allowed, false);
   assert.equal(result.code, "DISCOUNT_LIMIT_EXCEEDED");
 });
+
+test("Precio especial aprobado por Master: el tope de categoría y de rotación no lo frenan", () => {
+  const base = {
+    role: "MASTER",
+    discountPercent: decimal(5.26), // Huellas 40x30: de 95 a 90
+    effectiveCost: decimal(70),
+    netUnitPriceAfterDiscount: decimal(90),
+    overrideReason: "Precio especial aprobado por Master. Cliente de siempre",
+    categoryMaxDiscountPercent: 3,
+    commercialRecommendedMaxDiscountPercent: 2,
+  };
+  assert.equal(validateDiscountForRole(base).allowed, false, "sin aprobación sigue mandando el tope de la categoría");
+  assert.equal(validateDiscountForRole({ ...base, masterApproved: true }).allowed, true);
+  // La bandera no sirve para un cajero: solo cuenta si quien aplica es Master.
+  assert.equal(validateDiscountForRole({ ...base, role: "CAJA", masterApproved: true }).allowed, false);
+});

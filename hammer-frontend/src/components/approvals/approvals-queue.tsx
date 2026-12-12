@@ -42,7 +42,16 @@ type CreditLimitPayload = {
   outstanding?: number;
   requestedLimit?: number;
 };
+/** Precio especial de una línea de venta (referenceType SALE_LINE_PRICE). */
+type SaleLinePricePayload = {
+  orderNumber?: string;
+  quantity?: number;
+  currentPrice?: number;
+  requestedPrice?: number;
+  note?: string;
+};
 const REFERENCE_LABEL: Record<string, string> = {
+  SALE_LINE_PRICE: "Precio especial en una venta",
   CREDIT_LIMIT: "Crédito de cliente",
   EMPLOYEE_LOAN: "Préstamo a empleado",
   MATERIAL_PURCHASE: "Compra de material",
@@ -64,7 +73,7 @@ type ApprovalItem = {
   createdAt: string;
   requestedBy: { id: string; username: string; fullName: string };
   branch?: { id: string; code: string; name: string } | null;
-  payloadJson?: (PriceOverridePayload & EmployeeLoanPayload & MaterialPurchasePayload & CreditLimitPayload) | null;
+  payloadJson?: (PriceOverridePayload & EmployeeLoanPayload & MaterialPurchasePayload & CreditLimitPayload & SaleLinePricePayload) | null;
 };
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatMoney(v));
@@ -192,7 +201,20 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
               )}
 
               {/* §4.4 — producto, sucursal, precio pedido, margen resultante, mínimo de la categoría, costo efectivo */}
-              {item.type === "PRICE_OVERRIDE" && item.payloadJson && (
+              {item.referenceType === "SALE_LINE_PRICE" && item.payloadJson && (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-[var(--color-surface-alt)] p-3 text-xs sm:grid-cols-3">
+                  <span>Producto: <strong className="text-[var(--color-text)]">{item.payloadJson.productName ?? "—"}</strong></span>
+                  <span>Venta: <strong className="text-[var(--color-text)]">{item.payloadJson.orderNumber ?? "—"} · {qty2(item.payloadJson.quantity ?? 0)} u.</strong></span>
+                  <span>Precio: <strong className="text-[var(--color-text)]">{money(item.payloadJson.currentPrice)} → {money(item.payloadJson.requestedPrice)}</strong></span>
+                  <span>Costo: <strong className="text-[var(--color-text)]">{money(item.payloadJson.effectiveCost)}</strong></span>
+                  {item.payloadJson.effectiveCost && item.payloadJson.requestedPrice !== undefined && item.payloadJson.requestedPrice < item.payloadJson.effectiveCost ? (
+                    <span className="font-semibold text-[var(--color-danger-600)]">Queda debajo del costo</span>
+                  ) : null}
+                  <span className="col-span-2 text-[var(--color-text-muted)] sm:col-span-3">Aprobar pone ese precio solo en esta venta; el precio del producto no cambia. Si la venta ya se cobró, no se puede aplicar.</span>
+                </div>
+              )}
+
+              {item.referenceType === "PRICE_OVERRIDE" && item.payloadJson && (
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-[var(--color-surface-alt)] p-3 text-xs sm:grid-cols-3">
                   <span>Producto: <strong className="text-[var(--color-text)]">{item.payloadJson.productName ?? "—"}{item.payloadJson.productSku ? ` (${item.payloadJson.productSku})` : ""}</strong></span>
                   <span>Sucursal: <strong className="text-[var(--color-text)]">{item.branch?.name ?? item.branchId}</strong></span>

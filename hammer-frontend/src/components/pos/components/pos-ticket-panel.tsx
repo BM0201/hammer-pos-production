@@ -5,6 +5,7 @@ import { Receipt, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { TicketLine, TicketOrder } from "../types";
 import { PosCheckoutBar } from "./pos-checkout-bar";
+import { LinePriceRequestControl, useLinePriceRequests } from "./line-price-request";
 
 type PosContextMessages = {
   noCashBoxes?: string | null;
@@ -59,6 +60,9 @@ type PosTicketPanelProps = {
   onCompleteQueue: () => void;
   onOpenChargeDialog: () => void;
   onUpdateNotes: (notes: string) => void;
+  /** Recarga el ticket (p. ej. cuando Master aprueba un precio especial). */
+  onOrderChanged: () => void;
+  onNotice: (message: string) => void;
 };
 
 export function PosTicketPanel({
@@ -103,7 +107,10 @@ export function PosTicketPanel({
   onCompleteQueue,
   onOpenChargeDialog,
   onUpdateNotes,
+  onOrderChanged,
+  onNotice,
 }: PosTicketPanelProps) {
+  const priceRequests = useLinePriceRequests(order?.id ?? null, onOrderChanged);
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Tab" && !event.shiftKey) {
       event.preventDefault();
@@ -191,6 +198,15 @@ export function PosTicketPanel({
                             })}
                             {!line.brand ? <span className="self-center text-[11px] text-[var(--color-warning-700)]">¿Qué marca?</span> : null}
                           </div>
+                        ) : null}
+                        {order ? (
+                          <LinePriceRequestControl
+                            orderId={order.id}
+                            line={line}
+                            request={priceRequests.byLine[line.id]}
+                            disabled={busy || isBusy}
+                            onAsked={(message) => { onNotice(message); void priceRequests.refresh(); onOrderChanged(); }}
+                          />
                         ) : null}
                       </div>
 

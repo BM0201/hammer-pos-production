@@ -1,4 +1,5 @@
 import { CREDIT_LIMIT_REFERENCE, executeApprovedCreditLimit } from "@/modules/credit/service";
+import { SALE_LINE_PRICE_REFERENCE, executeApprovedSaleLinePrice } from "@/modules/sales/line-price-request";
 import { getCurrentSession } from "@/modules/auth/service";
 import { assertAuthenticated } from "@/modules/auth/access";
 import { approvalService, assertNoSelfApproval } from "@/modules/approvals/service";
@@ -272,6 +273,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       if (parsed.data.decision === "APPROVE") {
         if (approval.status !== "REQUESTED" && approval.status !== "UNDER_REVIEW") throw new Error("APPROVAL_ALREADY_RESOLVED");
         await executeApprovedCreditLimit({ payloadJson: approval.payloadJson, requestedByUserId: approval.requestedByUserId, actorUserId: session.userId });
+      }
+      data = await approvalService.resolveRequest({
+        requestId: id,
+        actorUserId: session.userId,
+        decision: parsed.data.decision,
+        resolutionNotes: parsed.data.resolutionNotes,
+      });
+    } else if (approval.referenceType === SALE_LINE_PRICE_REFERENCE) {
+      // Precio especial de una línea: solo Master; aprobar fija ese precio en la venta (si sigue sin cobrar).
+      if (!isMaster(session)) {
+        return fail("FORBIDDEN", "El precio especial lo aprueba solo Master.", 403);
+      }
+      if (parsed.data.decision === "APPROVE") {
+        if (approval.status !== "REQUESTED" && approval.status !== "UNDER_REVIEW") throw new Error("APPROVAL_ALREADY_RESOLVED");
+        await executeApprovedSaleLinePrice({ payloadJson: approval.payloadJson, requestedByUserId: approval.requestedByUserId, actorUserId: session.userId });
       }
       data = await approvalService.resolveRequest({
         requestId: id,

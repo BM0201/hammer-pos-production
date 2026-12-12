@@ -441,6 +441,8 @@ export async function updateSaleOrderLine(input: {
   actorUserId: string;
   actorRole?: string;
   overrideReason?: string | null;
+  /** Precio especial aprobado por Master (ver line-price-request.ts). */
+  masterApproved?: boolean;
 }) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -495,8 +497,12 @@ export async function updateSaleOrderLine(input: {
       commercialRecommendedMaxDiscountPercent: commercialIntelligence.recommendedMaxDiscountPercent,
       combinedClass: commercialIntelligence.combinedClass,
       riskLevel: commercialIntelligence.riskLevel,
+      masterApproved: input.masterApproved,
     });
-    if (!policy.allowed) {
+    // Solo cambió la cantidad: el precio y el descuento ya pasaron la regla cuando
+    // se pusieron (p. ej. un precio especial que aprobó Master) y el % no cambia.
+    const quantityOnly = input.unitPrice === undefined && input.discountAmount === undefined && input.discountPercent === undefined;
+    if (!policy.allowed && !quantityOnly) {
       const error = new Error(policy.code);
       (error as any).details = {
         effectiveCost: pricing.effectiveCost === null ? null : Number(pricing.effectiveCost),

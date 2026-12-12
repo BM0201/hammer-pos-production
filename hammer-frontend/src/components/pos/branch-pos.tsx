@@ -519,6 +519,8 @@ export function BranchPos({ branchId }: { branchId: string }) {
               onCompleteQueue={() => completeTicket("QUEUE")}
               onOpenChargeDialog={() => setChargeDialogOpen(true)}
               onUpdateNotes={updateOrderNotes}
+              onOrderChanged={() => void reloadOrder()}
+              onNotice={setNoticeTimed}
             />
           )}
         </div>
