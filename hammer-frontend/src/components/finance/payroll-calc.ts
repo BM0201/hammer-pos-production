@@ -320,6 +320,8 @@ export function computeMonthlyBreakdown(
   applyIrRetention = false,
   /** Salario COTIZABLE reportado al INSS (≠ salario real); default = salario. */
   inssMonthlySalary?: number,
+  /** INSS laboral a mano por mes (Employee.inssFixedLaboral): null = % de ley, 0 = no asegurado. */
+  inssFixedLaboral?: number | null,
 ): PayrollBreakdown {
   const salary = Math.max(0, monthlySalary);
   // legal es opcional en PayrollRates (puede no haber llegado todavía del
@@ -330,11 +332,14 @@ export function computeMonthlyBreakdown(
   // prestaciones y neto sobre el salario real.
   const inssBase = Math.max(0, inssMonthlySalary ?? salary);
   const inss = resolveInssRates(rates.inssRegime, rates.activeEmployeeCount, legal);
-  const inssLaboral = round2(inssBase * inss.laboral);
-  const ir = applyIrRetention ? round2(computeAnnualIr((salary - inssBase * inss.laboral) * 12, legal.irTableAnnual) / 12) : 0;
+  // Igual que el backend: monto a mano gana al %; 0 = no asegurado (sin patronal ni INATEC).
+  const notInsured = inssFixedLaboral === 0;
+  const monthlyLaboral = inssFixedLaboral != null ? Math.max(0, inssFixedLaboral) : inssBase * inss.laboral;
+  const inssLaboral = round2(monthlyLaboral);
+  const ir = applyIrRetention ? round2(computeAnnualIr((salary - monthlyLaboral) * 12, legal.irTableAnnual) / 12) : 0;
   const netPay = round2(Math.max(0, salary - inssLaboral - ir));
-  const inssPatronal = round2(inssBase * inss.patronal);
-  const inatec = round2(inssBase * legal.inatecRate);
+  const inssPatronal = notInsured ? 0 : round2(inssBase * inss.patronal);
+  const inatec = notInsured ? 0 : round2(inssBase * legal.inatecRate);
 
   const at = new Date();
   const months = startDate ? monthsOfService(startDate, at) : 0;

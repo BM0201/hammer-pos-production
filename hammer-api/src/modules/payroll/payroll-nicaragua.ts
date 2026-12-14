@@ -209,6 +209,12 @@ export type PayrollLineBreakdownInput = {
    */
   inssMonthlySalary?: number;
   /**
+   * INSS laboral a mano (Employee.inssFixedLaboral), C$ por MES. null/undefined =
+   * el % de ley. 0 = no asegurado: sin INSS laboral, patronal ni INATEC.
+   * Mayor a 0 = monto fijo (se prorratea como el salario; patronal normal).
+   */
+  inssFixedLaboral?: number | null;
+  /**
    * Faltas INJUSTIFICADAS del período: cada una es un día de pago menos
    * (salario diario = mensual ÷ 30). Las justificadas no se pasan aquí.
    */
@@ -275,14 +281,16 @@ export function computePayrollLineBreakdown(input: PayrollLineBreakdownInput): P
   const inssMonthlyBase = Math.max(0, input.inssMonthlySalary ?? monthlySalary);
   const inssBaseForPeriod = inssMonthlyBase * prorationFactor;
 
-  const inssLaboral = round2(inssBaseForPeriod * inss.laboral);
+  const fixedLaboral = input.inssFixedLaboral == null ? null : Math.max(0, input.inssFixedLaboral);
+  const notInsured = fixedLaboral === 0;
+  const monthlyLaboral = fixedLaboral ?? inssMonthlyBase * inss.laboral;
+  const inssLaboral = round2(monthlyLaboral * prorationFactor);
 
   // IR solo si a ESTE empleado se le retiene (varía por trabajador: quien
   // tributa por su cuenta no lleva retención y su neto = bruto − INSS − préstamos).
   // La base imponible resta el INSS realmente retenido (sobre base cotizable).
   const applyIr = input.applyIrRetention ?? true;
-  const fullMonthInss = inssMonthlyBase * inss.laboral;
-  const irMonthlyFull = applyIr ? computeAnnualIr((monthlySalary - fullMonthInss) * 12, rates.legal.irTableAnnual) / 12 : 0;
+  const irMonthlyFull = applyIr ? computeAnnualIr((monthlySalary - monthlyLaboral) * 12, rates.legal.irTableAnnual) / 12 : 0;
   const ir = round2(irMonthlyFull * prorationFactor);
 
   // Faltas injustificadas: cada día es pago NO devengado (salario/30). No es
@@ -295,8 +303,8 @@ export function computePayrollLineBreakdown(input: PayrollLineBreakdownInput): P
   const totalDeductions = round2(inssLaboral + ir + loanDeductions + otherDeductions);
   const netPay = round2(Math.max(0, grossSalary - absenceDeduction - totalDeductions));
 
-  const inssPatronal = round2(inssBaseForPeriod * inss.patronal);
-  const inatec = round2(inssBaseForPeriod * rates.legal.inatecRate);
+  const inssPatronal = notInsured ? 0 : round2(inssBaseForPeriod * inss.patronal);
+  const inatec = notInsured ? 0 : round2(inssBaseForPeriod * rates.legal.inatecRate);
 
   const indemnizacionRate = input.indemnizacionRate ?? INDEMNIZACION_RATE_Y1_3;
   // CIERRE EXACTO: la suma se redondea UNA sola vez (3 × 10,000/12 = 2,500.00,

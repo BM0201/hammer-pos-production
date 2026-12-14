@@ -72,6 +72,7 @@ type EmployeeRow = {
   applyIrRetention?: boolean;
   /** Salario cotizable reportado al INSS (null = usar el salario real). */
   inssSalary?: string | null;
+  inssFixedLaboral?: string | null;
   /** Número de cédula de identidad. */
   nationalId?: string | null;
   /** Última liquidación y recontratación (rollover) — null = nunca se liquidó. */
@@ -245,6 +246,7 @@ export function PayrollFinancePanel() {
           emp.startDate,
           emp.applyIrRetention ?? false,
           emp.inssSalary != null ? Number(emp.inssSalary) : undefined,
+          emp.inssFixedLaboral != null ? Number(emp.inssFixedLaboral) : null,
         ),
         estimated: true,
       };

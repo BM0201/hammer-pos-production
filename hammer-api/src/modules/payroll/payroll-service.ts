@@ -37,6 +37,8 @@ export type CreateEmployeeInput = {
   applyIrRetention?: boolean;
   /** Salario cotizable reportado al INSS (null = usar monthlySalary). */
   inssSalary?: number | null;
+  /** INSS laboral a mano, C$ por mes: null = % de ley, 0 = no asegurado, >0 = fijo. */
+  inssFixedLaboral?: number | null;
   /** Número de cédula de identidad. */
   nationalId?: string | null;
 };
@@ -51,12 +53,21 @@ export type UpdateEmployeeInput = {
   isActive?: boolean;
   applyIrRetention?: boolean;
   inssSalary?: number | null;
+  inssFixedLaboral?: number | null;
   nationalId?: string | null;
 };
 
 function inssSalaryDecimal(value: number | null | undefined): Prisma.Decimal | null {
   if (value == null) return null;
   if (!Number.isFinite(value) || value <= 0) throw new Error("INVALID_INPUT: inssSalary debe ser mayor a 0 (o vacío)");
+  return new Prisma.Decimal(value);
+}
+
+/** INSS fijo: vacío = % de ley; 0 o más = ese monto por mes (0 = no asegurado). */
+function inssFixedDecimal(raw: unknown): Prisma.Decimal | null {
+  if (raw == null || raw === "") return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) throw new Error("INVALID_INPUT: el INSS fijo debe ser 0 o más (o vacío)");
   return new Prisma.Decimal(value);
 }
 
@@ -112,6 +123,7 @@ export async function createEmployee(input: CreateEmployeeInput, actorUserId?: s
       startDate,
       applyIrRetention: Boolean(input.applyIrRetention),
       inssSalary: inssSalaryDecimal(input.inssSalary),
+      inssFixedLaboral: inssFixedDecimal(input.inssFixedLaboral),
       nationalId: input.nationalId?.trim() || null,
     },
     include: { branch: true },
@@ -163,6 +175,7 @@ export async function updateEmployee(id: string, input: UpdateEmployeeInput, act
     const raw = input.inssSalary as unknown;
     data.inssSalary = inssSalaryDecimal(raw === null || raw === "" ? null : Number(raw));
   }
+  if (input.inssFixedLaboral !== undefined) data.inssFixedLaboral = inssFixedDecimal(input.inssFixedLaboral);
   if (input.nationalId !== undefined) data.nationalId = input.nationalId?.trim() || null;
 
   const employee = await prisma.employee.update({ where: { id }, data, include: { branch: true } });
@@ -280,6 +293,7 @@ export async function listEmployees(filters?: { branchId?: string; isActive?: bo
       indemnizacionRate,
       applyIrRetention: emp.applyIrRetention,
       inssMonthlySalary: emp.inssSalary != null ? Number(emp.inssSalary) : undefined,
+      inssFixedLaboral: emp.inssFixedLaboral != null ? Number(emp.inssFixedLaboral) : null,
     });
     // Prestaciones ACUMULADAS a la fecha (pasivo por empleado, para drawer/CSV).
     // Acumulado por PERÍODO DE ANIVERSARIO LABORAL (no un histórico sin
@@ -646,7 +660,7 @@ async function computePayrollLines(
     (
       await prisma.employee.findMany({
         where: { id: { in: result.employees.map((emp) => emp.employeeId) } },
-        select: { id: true, startDate: true, lastLiquidationAt: true, applyIrRetention: true, inssSalary: true },
+        select: { id: true, startDate: true, lastLiquidationAt: true, applyIrRetention: true, inssSalary: true, inssFixedLaboral: true },
       })
     ).map((emp) => [emp.id, emp]),
   );
@@ -691,6 +705,7 @@ async function computePayrollLines(
         : undefined,
       applyIrRetention: empFlags?.applyIrRetention ?? false,
       inssMonthlySalary: empFlags?.inssSalary != null ? Number(empFlags.inssSalary) : undefined,
+      inssFixedLaboral: empFlags?.inssFixedLaboral != null ? Number(empFlags.inssFixedLaboral) : null,
       absenceDays: absenceDaysById.get(emp.employeeId) ?? 0,
     });
     lines.push({ ...line, employeeId: emp.employeeId, ...splitNetPayBiweekly(line.grossSalary, line.netPay) });

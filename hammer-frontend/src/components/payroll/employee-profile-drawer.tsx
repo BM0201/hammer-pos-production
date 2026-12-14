@@ -48,6 +48,7 @@ export type DrawerEmployee = {
   isActive: boolean;
   applyIrRetention?: boolean;
   inssSalary?: string | null;
+  inssFixedLaboral?: string | null;
   nationalId?: string | null;
   lastLiquidationAt?: string | null;
   branch: { id: string; code: string; name: string };
@@ -172,6 +173,8 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
 
   const legal = rates.legal ?? DEFAULT_LEGAL_RATES;
   const inssResolved = resolveInssRates(rates.inssRegime, rates.activeEmployeeCount, legal);
+  // INSS a mano: 0 = no asegurado (sin laboral, patronal ni INATEC).
+  const notInsured = employee.inssFixedLaboral != null && Number(employee.inssFixedLaboral) === 0;
   // Ancla de antigüedad: si ya se liquidó-y-recontrató, todo se cuenta desde
   // ahí — evita que la indemnización acumule sin límite.
   const anchor = employee.lastLiquidationAt ?? employee.startDate;
@@ -182,6 +185,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
     anchor,
     employee.applyIrRetention ?? false,
     employee.inssSalary != null ? Number(employee.inssSalary) : undefined,
+    employee.inssFixedLaboral != null ? Number(employee.inssFixedLaboral) : null,
   );
   const cost = round2(b.employerCost - (includeProvisions ? 0 : b.provisions));
   const amounts: PayrollSegmentAmounts = {
@@ -216,7 +220,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
   const causalDef = SEVERANCE_CAUSALES.find((c) => c.value === severanceCausal) ?? SEVERANCE_CAUSALES[0];
   const aguinaldo = b.aguinaldoAccrued ?? 0; // EXENTO de todo (Art. 97)
   const vacBruto = b.vacationBalanceValue ?? 0; // GRAVABLE: INSS laboral al pagarse
-  const vacInss = round2(vacBruto * inssResolved.laboral);
+  const vacInss = notInsured ? 0 : round2(vacBruto * inssResolved.laboral);
   const vacNeto = round2(vacBruto - vacInss);
   // ROLLOVER siempre paga indemnización (sin causal); TERMINATION depende del Art. 48.
   const paysIndemnizacion = settlementKind === "ROLLOVER" ? true : causalDef.paysIndemnizacion;
@@ -273,13 +277,13 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
               Del salario del trabajador
             </p>
             <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("neto")}Neto al empleado</span><span className="font-mono tabular-nums text-[var(--color-success-700)]">{money(b.netPay)}</span></div>
-            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("ret")}Retenciones <small className="text-[0.6875rem] text-[var(--color-text-soft)]">INSS {fmtRatePct(inssResolved.laboral)}{b.ir > 0 ? " + IR de ley" : " (sin retención de IR)"}</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(amounts.ret)}</span></div>
+            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("ret")}Retenciones <small className="text-[0.6875rem] text-[var(--color-text-soft)]">INSS {employee.inssFixedLaboral == null ? fmtRatePct(inssResolved.laboral) : notInsured ? "no asegurado" : "fijo"}{b.ir > 0 ? " + IR de ley" : " (sin retención de IR)"}</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(amounts.ret)}</span></div>
 
             <p className="mb-0.5 mt-3 text-[0.625rem] font-bold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">
               El patrón paga aparte (no se deduce al trabajador)
             </p>
-            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("patronal")}INSS patronal <small className="text-[0.6875rem] text-[var(--color-text-soft)]">{fmtRatePct(inssResolved.patronal)}</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(b.inssPatronal)}</span></div>
-            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("inatec")}INATEC <small className="text-[0.6875rem] text-[var(--color-text-soft)]">{fmtRatePct(legal.inatecRate)} · lo paga la empresa</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(b.inatec)}</span></div>
+            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("patronal")}INSS patronal <small className="text-[0.6875rem] text-[var(--color-text-soft)]">{notInsured ? "no asegurado" : fmtRatePct(inssResolved.patronal)}</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(b.inssPatronal)}</span></div>
+            <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("inatec")}INATEC <small className="text-[0.6875rem] text-[var(--color-text-soft)]">{notInsured ? "no asegurado" : `${fmtRatePct(legal.inatecRate)} · lo paga la empresa`}</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(b.inatec)}</span></div>
             {includeProvisions && (
               <>
                 <div className={dline}><span className="flex items-center gap-2 text-[var(--color-text-secondary)]">{sw("agui")}Aguinaldo <small className="text-[0.6875rem] text-[var(--color-text-soft)]">1/12</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(b.aguinaldoAccrual)}</span></div>
@@ -307,9 +311,10 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
               <span className="text-[var(--color-text-secondary)]">
                 INSS laboral{" "}
                 <small className="text-[0.6875rem] text-[var(--color-text-soft)]">
-                  {fmtRatePct(inssResolved.laboral)}
-                  {employee.inssSalary != null ? ` sobre base cotizable ${money(Number(employee.inssSalary))}` : ""}{" "}
-                  · se retiene y entera 1 vez al mes
+                  {employee.inssFixedLaboral == null
+                    ? `${fmtRatePct(inssResolved.laboral)}${employee.inssSalary != null ? ` sobre base cotizable ${money(Number(employee.inssSalary))}` : ""}`
+                    : notInsured ? "no asegurado: no se le cobra" : "monto fijo al mes"}{" "}
+                  {notInsured ? "" : "· se retiene y entera 1 vez al mes"}
                 </small>
               </span>
               <span className="font-mono tabular-nums text-[var(--color-danger-600)]">− {money(b.inssLaboral)}</span>

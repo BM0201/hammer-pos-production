@@ -48,6 +48,8 @@ type Employee = {
   applyIrRetention?: boolean;
   /** Salario cotizable reportado al INSS (null = usar el salario real). */
   inssSalary?: string | null;
+  /** INSS laboral a mano (C$ por mes): null = % de ley, 0 = no asegurado. */
+  inssFixedLaboral?: string | null;
   /** Número de cédula de identidad. */
   nationalId?: string | null;
   /** Última liquidación y recontratación (rollover) — null = nunca se liquidó. */
@@ -211,7 +213,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ fullName: "", position: "Vendedor", branchId: "", monthlySalary: "", startDate: "", inssSalary: "", applyIrRetention: false, nationalId: "" });
+  const [form, setForm] = useState({ fullName: "", position: "Vendedor", branchId: "", monthlySalary: "", startDate: "", inssSalary: "", inssMode: "LEY", inssFixed: "", applyIrRetention: false, nationalId: "" });
 
   const [payrollMonth, setPayrollMonth] = useState(() => {
     const d = new Date();
@@ -344,6 +346,10 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
       flash("error", "El salario debe ser un numero mayor a 0");
       return;
     }
+    if (form.inssMode === "FIJO" && !(Number(form.inssFixed) > 0)) {
+      flash("error", "Escriba cuánto INSS se le quita al mes");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -357,6 +363,10 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
           monthlySalary: salaryNum,
           // Vacío = misma base que el salario real (null en DB).
           inssSalary: form.inssSalary.trim() ? Number(form.inssSalary) : null,
+          // INSS a mano: vacío = % de ley, 0 = no asegurado, monto = fijo al mes.
+          inssFixedLaboral: form.inssMode === "NO" ? 0 : form.inssMode === "FIJO" ? Number(form.inssFixed) : null,
+          inssMode: undefined,
+          inssFixed: undefined,
         }),
       });
       const raw = await r.json();
@@ -367,7 +377,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
       flash("success", editingId ? "Empleado actualizado" : "Empleado creado exitosamente");
       setShowForm(false);
       setEditingId(null);
-      setForm({ fullName: "", position: "Vendedor", branchId: "", monthlySalary: "", startDate: "", inssSalary: "", applyIrRetention: false, nationalId: "" });
+      setForm({ fullName: "", position: "Vendedor", branchId: "", monthlySalary: "", startDate: "", inssSalary: "", inssMode: "LEY", inssFixed: "", applyIrRetention: false, nationalId: "" });
       await loadEmployees();
     } catch {
       flash("error", "Error de conexion al guardar");
@@ -402,6 +412,8 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
       monthlySalary: emp.monthlySalary,
       startDate: emp.startDate.slice(0, 10),
       inssSalary: emp.inssSalary != null ? String(Number(emp.inssSalary)) : "",
+      inssMode: emp.inssFixedLaboral == null ? "LEY" : Number(emp.inssFixedLaboral) === 0 ? "NO" : "FIJO",
+      inssFixed: emp.inssFixedLaboral != null && Number(emp.inssFixedLaboral) > 0 ? String(Number(emp.inssFixedLaboral)) : "",
       applyIrRetention: emp.applyIrRetention ?? false,
       nationalId: emp.nationalId ?? "",
     });
@@ -702,7 +714,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
         </select>
         {activeTab === "employees" && (
           <button
-            onClick={() => { setShowForm(true); setEditingId(null); setForm({ fullName: "", position: "Vendedor", branchId: branches[0]?.id ?? "", monthlySalary: "", startDate: new Date().toISOString().slice(0, 10), inssSalary: "", applyIrRetention: false, nationalId: "" }); }}
+            onClick={() => { setShowForm(true); setEditingId(null); setForm({ fullName: "", position: "Vendedor", branchId: branches[0]?.id ?? "", monthlySalary: "", startDate: new Date().toISOString().slice(0, 10), inssSalary: "", inssMode: "LEY", inssFixed: "", applyIrRetention: false, nationalId: "" }); }}
             className="ml-auto flex items-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
           >
             <Plus className="h-4 w-4" /> Agregar Empleado
@@ -750,6 +762,20 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                   Salario INSS (cotizable)
                   <input type="number" step="0.01" min="0.01" value={form.inssSalary} onChange={(e) => setForm({ ...form, inssSalary: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" placeholder="Ej: 6519.58 (vacío = salario real)" />
                 </label>
+                <label className="grid gap-1 text-[0.6875rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-wide" title="Cuánto INSS se le quita al trabajador. No se le cobra = no está asegurado: tampoco se carga patronal ni INATEC por él.">
+                  INSS que se le quita
+                  <select value={form.inssMode} onChange={(e) => setForm({ ...form, inssMode: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" data-testid="employee-inss-mode">
+                    <option value="LEY">El % de ley</option>
+                    <option value="NO">No se le cobra (no asegurado)</option>
+                    <option value="FIJO">Monto fijo al mes</option>
+                  </select>
+                </label>
+                {form.inssMode === "FIJO" ? (
+                  <label className="grid gap-1 text-[0.6875rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">
+                    INSS fijo al mes (C$)
+                    <input type="number" step="0.01" min="0.01" inputMode="decimal" value={form.inssFixed} onChange={(e) => setForm({ ...form, inssFixed: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" placeholder="Ej: 500" data-testid="employee-inss-fixed" />
+                  </label>
+                ) : null}
                 <label className="grid gap-1 text-[0.6875rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">
                   Número de cédula
                   <input value={form.nationalId} maxLength={20} onChange={(e) => setForm({ ...form, nationalId: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" placeholder="Ej: 401-123456-0001A" />
@@ -799,7 +825,14 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                       <td className="font-medium text-[var(--color-text)]">{emp.fullName}</td>
                       <td className="text-[var(--color-text-muted)]"><span className="inline-flex items-center gap-1"><Briefcase className="h-3.5 w-3.5" />{emp.position}</span></td>
                       <td className="text-[var(--color-text-muted)]">{emp.branch?.code ?? "—"}</td>
-                      <td className="text-right font-mono">{money(emp.monthlySalary)}</td>
+                      <td className="text-right font-mono">
+                        {money(emp.monthlySalary)}
+                        {emp.inssFixedLaboral != null ? (
+                          <span className="block font-sans text-[0.6875rem] text-[var(--color-text-soft)]" data-testid="employee-inss-chip">
+                            {Number(emp.inssFixedLaboral) === 0 ? "Sin INSS" : `INSS fijo ${money(Number(emp.inssFixedLaboral))}`}
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="text-[var(--color-text-muted)]">{fmtDateNumeric(emp.startDate)}</td>
                       <td className="text-[var(--color-text-muted)]">{emp.endDate ? fmtDateNumeric(emp.endDate) : "—"}</td>
                       <td>

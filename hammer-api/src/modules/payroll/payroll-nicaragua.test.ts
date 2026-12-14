@@ -319,3 +319,31 @@ describe("deducciones (préstamos/otras) y neto nunca negativo", () => {
     assert.equal(b.netPay, 8_000 - 560);
   });
 });
+
+describe("inssFixedLaboral: INSS a mano por empleado", () => {
+  it("LA QUE IMPORTA — 0 = no asegurado: sin INSS laboral, patronal ni INATEC", () => {
+    const b = fullMonth(10_000, { applyIrRetention: false, inssFixedLaboral: 0 });
+    assert.equal(b.inssLaboral, 0);
+    assert.equal(b.inssPatronal, 0);
+    assert.equal(b.inatec, 0);
+    assert.equal(b.netPay, 10_000);
+  });
+
+  it("monto fijo: se quita ese monto al mes; patronal sigue normal", () => {
+    const normal = fullMonth(10_000, { applyIrRetention: false });
+    const b = fullMonth(10_000, { applyIrRetention: false, inssFixedLaboral: 500 });
+    assert.equal(b.inssLaboral, 500);
+    assert.equal(b.netPay, 9_500);
+    assert.equal(b.inssPatronal, normal.inssPatronal);
+    assert.equal(b.inatec, normal.inatec);
+  });
+
+  it("monto fijo por mes se reparte en la quincena igual que el salario", () => {
+    const b = computePayrollLineBreakdown({ monthlySalary: 10_000, grossSalary: 5_000, daysWorked: 15, totalDays: 30, applyIrRetention: false, inssFixedLaboral: 500 });
+    assert.equal(b.inssLaboral, 250);
+  });
+
+  it("vacío (null) = % de ley, igual que antes", () => {
+    assert.deepEqual(fullMonth(10_000, { inssFixedLaboral: null }), fullMonth(10_000));
+  });
+});

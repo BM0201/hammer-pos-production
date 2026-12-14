@@ -2528,6 +2528,10 @@ model Employee {
   /// con la factura del INSS). Null = usar monthlySalary. Las prestaciones
   /// (aguinaldo/vacaciones/indemnización) siempre usan el salario real.
   inssSalary        Decimal?
+  /// INSS laboral del trabajador, a mano (C$ por mes). Null = el % de ley.
+  /// 0 = no está asegurado: no se le quita nada y tampoco hay patronal ni
+  /// INATEC por él. Mayor a 0 = se le quita ese monto fijo (patronal normal).
+  inssFixedLaboral  Decimal?
   /// Número de cédula de identidad (documento del trabajador).
   nationalId        String?
   /// Última LIQUIDACIÓN Y RECONTRATACIÓN (rollover, sigue activo): resetea el

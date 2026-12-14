@@ -170,6 +170,8 @@ type MockEmployee = {
   applyIrRetention: boolean;
   /** Salario COTIZABLE reportado al INSS (los reales están con 6,519.58). */
   inssSalary: string | null;
+  /** INSS laboral a mano por mes: null = % de ley, "0" = no asegurado. */
+  inssFixedLaboral?: string | null;
   /** Número de cédula de identidad. */
   nationalId: string | null;
   /** Última liquidación y recontratación (rollover) — null = nunca se liquidó. */
@@ -361,6 +363,7 @@ function withEstimate(emp: MockEmployee) {
     indemnizacionRate,
     applyIrRetention: emp.applyIrRetention,
     inssMonthlySalary: emp.inssSalary != null ? Number(emp.inssSalary) : undefined,
+    inssFixedLaboral: emp.inssFixedLaboral != null ? Number(emp.inssFixedLaboral) : null,
   });
   const daysAccrued = vacationDaysAccrued(anchor, at);
   const daysTaken = vacationDaysTaken(emp.id);
@@ -1341,6 +1344,7 @@ const server = http.createServer(async (req, res) => {
       isActive: true,
       applyIrRetention: Boolean(body.applyIrRetention),
       inssSalary: body.inssSalary != null && body.inssSalary !== "" ? String(body.inssSalary) : null,
+      inssFixedLaboral: body.inssFixedLaboral != null && body.inssFixedLaboral !== "" ? String(body.inssFixedLaboral) : null,
       nationalId: typeof body.nationalId === "string" && body.nationalId.trim() ? String(body.nationalId).trim() : null,
       lastLiquidationAt: null,
     };
@@ -1360,6 +1364,7 @@ const server = http.createServer(async (req, res) => {
       if (body.startDate !== undefined) emp.startDate = `${String(body.startDate)}T00:00:00.000Z`;
       if (body.applyIrRetention !== undefined) emp.applyIrRetention = Boolean(body.applyIrRetention);
       if (body.inssSalary !== undefined) emp.inssSalary = body.inssSalary != null && body.inssSalary !== "" ? String(body.inssSalary) : null;
+      if (body.inssFixedLaboral !== undefined) emp.inssFixedLaboral = body.inssFixedLaboral != null && body.inssFixedLaboral !== "" ? String(body.inssFixedLaboral) : null;
       if (body.nationalId !== undefined) emp.nationalId = typeof body.nationalId === "string" && body.nationalId.trim() ? String(body.nationalId).trim() : null;
       return ok(res, withEstimate(emp));
     }
@@ -1529,6 +1534,7 @@ const server = http.createServer(async (req, res) => {
           indemnizacionRate: indemnizacionAccrualRate(monthsOfService(e.startDate, at)),
           applyIrRetention: e.applyIrRetention,
           inssMonthlySalary: e.inssSalary != null ? Number(e.inssSalary) : undefined,
+          inssFixedLaboral: e.inssFixedLaboral != null ? Number(e.inssFixedLaboral) : null,
           loanDeductions: skipLoans.has(e.id) ? 0 : LOAN_MONTHLY[e.id] ?? 0,
           absenceDays: unjustifiedDays(e.id, at.getFullYear(), at.getMonth() + 1),
         });

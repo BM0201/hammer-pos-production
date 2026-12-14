@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pendingHalf, buildPaydayInfo, type NextPaydayApiResult } from "@/components/finance/payroll-calc";
+import { pendingHalf, buildPaydayInfo, computeMonthlyBreakdown, DEFAULT_PAYROLL_RATES, type NextPaydayApiResult } from "@/components/finance/payroll-calc";
 
 describe("Test 1: pendingHalf con FIRST_HALF pendiente (el bug reportado)", () => {
   it("hoy 20 de agosto, FIRST_HALF PENDING -> devuelve 1, no 2", () => {
@@ -120,5 +120,22 @@ describe("Planilla sugerida del Centro: sale el día antes del pago (daysUntil <
   });
   it("el 15 -> HOY (0)", () => {
     assert.equal(buildPaydayInfo(raw, new Date("2026-12-15T15:00:00.000Z")).daysUntil, 0);
+  });
+});
+
+describe("computeMonthlyBreakdown — INSS a mano (igual que el backend)", () => {
+  it("0 = no asegurado: sin INSS laboral, patronal ni INATEC", () => {
+    const b = computeMonthlyBreakdown(10_000, DEFAULT_PAYROLL_RATES, undefined, false, undefined, 0);
+    assert.equal(b.inssLaboral, 0);
+    assert.equal(b.inssPatronal, 0);
+    assert.equal(b.inatec, 0);
+    assert.equal(b.netPay, 10_000);
+  });
+  it("monto fijo: se quita ese monto; patronal normal", () => {
+    const normal = computeMonthlyBreakdown(10_000, DEFAULT_PAYROLL_RATES);
+    const b = computeMonthlyBreakdown(10_000, DEFAULT_PAYROLL_RATES, undefined, false, undefined, 500);
+    assert.equal(b.inssLaboral, 500);
+    assert.equal(b.netPay, 9_500);
+    assert.equal(b.inssPatronal, normal.inssPatronal);
   });
 });
