@@ -24,6 +24,7 @@ type Employee = {
 };
 
 type Payment = { id: string; employeeId: string; kind: "ADELANTO" | "PAGO"; amount: string; date: string; notes: string | null };
+type Loan = { id: string; employeeId: string; outstandingBalance: string; installmentAmount: string | null; issuedAt: string; notes: string | null };
 type Form = { employeeId: string; mode: "aguinaldo" | "vacaciones"; kind: "ADELANTO" | "PAGO"; amount: string; days: string; date: string; notes: string };
 
 function errorText(payload: unknown, fallback: string) {
@@ -58,6 +59,14 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
   const periodYear = Number(cutoff.slice(0, 4)) + (cutoff.slice(5, 7) === "12" ? 1 : 0);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [form, setForm] = useState<Form | null>(null);
+  // Lo que debe cada trabajador (préstamos y adelantos de pago activos). Solo se muestra: se cobra en planilla.
+  const [loans, setLoans] = useState<Loan[]>([]);
+  useEffect(() => {
+    apiFetch("/api/payroll/loans?status=ACTIVE")
+      .then(async (r) => (r.ok ? unwrapApiData(await r.json()) : null))
+      .then((d) => setLoans(Array.isArray(d) ? (d as Loan[]) : []))
+      .catch(() => {});
+  }, []);
   const [saving, setSaving] = useState(false);
 
   const loadPayments = useCallback(async () => {
@@ -134,9 +143,12 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
       // Igual que la liquidación: lo pagado de este período desde la última liquidación.
       const mine = payments.filter((p) => p.employeeId === e.id && new Date(p.date) >= new Date(anchorOf(e)));
       const paid = mine.reduce((s, p) => s + Number(p.amount), 0);
-      return { e, b, mine, paid, pending: Math.max(0, Math.round((b.amount - paid) * 100) / 100) };
+      const debts = loans.filter((l) => l.employeeId === e.id && Number(l.outstandingBalance) > 0);
+      const owed = debts.reduce((s, l) => s + Number(l.outstandingBalance), 0);
+      return { e, b, mine, paid, pending: Math.max(0, Math.round((b.amount - paid) * 100) / 100), debts, owed };
     });
-  }, [active, cutoff, payments]);
+  }, [active, cutoff, payments, loans]);
+  const totalOwed = rows.reduce((s, r) => s + r.owed, 0);
   const total = rows.reduce((s, r) => s + r.b.amount, 0);
   const totalPaid = rows.reduce((s, r) => s + r.paid, 0);
   const totalPending = rows.reduce((s, r) => s + r.pending, 0);
@@ -162,7 +174,8 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
             <input type="date" className="hm-input rounded-lg text-sm" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
           </label>
           <p className="w-full text-[0.75rem] text-[var(--color-text-soft)]">
-            Solo anota lo que pagaste; no saca dinero de caja ni del banco. Si después se liquida, se descuenta lo ya pagado.
+            Solo anota lo que pagaste; no saca dinero de caja ni del banco. Si después se liquida, se descuenta lo ya pagado. «Debe» son sus
+            adelantos de pago y préstamos sin terminar de pagar: se cobran en la planilla, aquí solo se muestran.
           </p>
         </div>
         <table className="hm-table w-full">
@@ -173,12 +186,13 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
               <th className="text-right">Aguinaldo</th>
               <th className="text-right">Ya pagado</th>
               <th className="text-right">Falta</th>
+              <th className="text-right">Debe</th>
               <th className="text-right">Vacaciones</th>
               <th className="text-right">Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ e, b, mine, paid, pending }) => {
+            {rows.map(({ e, b, mine, paid, pending, debts, owed }) => {
               const vacDays = Math.max(0, e.payrollEstimate?.vacationDaysBalance ?? 0);
               const daySalary = (Number(e.monthlySalary) || 0) / 30;
               const editing = form?.employeeId === e.id ? form : null;
@@ -196,6 +210,9 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
                     <td className="text-right font-mono">{paid > 0 ? money(paid) : "—"}</td>
                     <td className="text-right font-mono font-semibold">
                       {pending > 0 ? money(pending) : b.amount > 0 ? <span className="text-[var(--color-success-700)]">Pagado ✓</span> : "—"}
+                    </td>
+                    <td className="text-right font-mono">
+                      {owed > 0 ? <span className="text-[var(--color-danger-600)]">{money(owed)}</span> : "—"}
                     </td>
                     <td className="text-right">
                       <div className="font-mono">{vacDays.toLocaleString("es-NI", { maximumFractionDigits: 1 })} días</div>
@@ -225,14 +242,23 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
                       </div>
                     </td>
                   </tr>
-                  {(editing || mine.length > 0) && (
+                  {(editing || mine.length > 0 || debts.length > 0) && (
                     <tr>
-                      <td colSpan={7} className="bg-[var(--color-surface-alt)]">
-                        {mine.length > 0 && (
+                      <td colSpan={8} className="bg-[var(--color-surface-alt)]">
+                        {(mine.length > 0 || debts.length > 0) && (
                           <ul className="flex flex-wrap gap-2 text-xs">
+                            {/* Sin cuota = adelanto de pago (la planilla lo descuenta completo en el próximo pago); con cuota = préstamo. */}
+                            {debts.map((l) => (
+                              <li key={l.id} className="flex items-center gap-1.5 rounded-full border border-[var(--color-danger-600)] px-2.5 py-1">
+                                <b>{l.installmentAmount ? "Préstamo" : "Adelanto de pago"}</b> {fmtDateShort(l.issuedAt)} · debe{" "}
+                                <b className="font-mono">{money(l.outstandingBalance)}</b>
+                                {l.installmentAmount && <span className="text-[var(--color-text-soft)]">· cuota {money(l.installmentAmount)}</span>}
+                                {l.notes && <span className="text-[var(--color-text-soft)]">· {l.notes.replace(/^Solicitud aprobada: /, "")}</span>}
+                              </li>
+                            ))}
                             {mine.map((p) => (
                               <li key={p.id} className="flex items-center gap-1.5 rounded-full border border-[var(--color-border)] px-2.5 py-1">
-                                {p.kind === "ADELANTO" ? "Adelanto" : "Pago"} {fmtDateShort(p.date)} · <b className="font-mono">{money(p.amount)}</b>
+                                {p.kind === "ADELANTO" ? "Adelanto de aguinaldo" : "Pago de aguinaldo"} {fmtDateShort(p.date)} · <b className="font-mono">{money(p.amount)}</b>
                                 {p.notes && <span className="text-[var(--color-text-soft)]">· {p.notes}</span>}
                                 <button
                                   type="button"
@@ -247,7 +273,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
                           </ul>
                         )}
                         {editing && (
-                          <div className={`flex flex-wrap items-end gap-3 ${mine.length > 0 ? "mt-3" : ""}`}>
+                          <div className={`flex flex-wrap items-end gap-3 ${mine.length > 0 || debts.length > 0 ? "mt-3" : ""}`}>
                             <div className="text-sm font-semibold">
                               {editing.mode === "vacaciones" ? "Pagar vacaciones" : editing.kind === "ADELANTO" ? "Adelanto de aguinaldo" : "Pagar aguinaldo"}
                             </div>
@@ -316,7 +342,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
             })}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="text-center text-[var(--color-text-soft)]">Sin empleados activos.</td>
+                <td colSpan={8} className="text-center text-[var(--color-text-soft)]">Sin empleados activos.</td>
               </tr>
             )}
           </tbody>
@@ -326,6 +352,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
               <td className="text-right font-mono font-bold">{money(total)}</td>
               <td className="text-right font-mono font-bold">{money(totalPaid)}</td>
               <td className="text-right font-mono font-bold text-[var(--color-success-700)]">{money(totalPending)}</td>
+              <td className="text-right font-mono font-bold text-[var(--color-danger-600)]">{totalOwed > 0 ? money(totalOwed) : "—"}</td>
               <td colSpan={2} />
             </tr>
           </tfoot>

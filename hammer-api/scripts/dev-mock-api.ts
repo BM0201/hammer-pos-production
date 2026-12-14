@@ -1676,6 +1676,14 @@ const server = http.createServer(async (req, res) => {
     return ok(res, { rollCall: rc, presentCount: present, absentCount: absent });
   }
 
+  // Préstamos y adelantos de pago activos (sin cuota = adelanto de pago).
+  if (path === "/api/payroll/loans" && method === "GET") {
+    return ok(res, [
+      { id: "loan-1", employeeId: "emp-carolina", branchId: "br-central", principalAmount: "1500", outstandingBalance: "1500", installmentAmount: null, installmentFrequency: "MONTHLY", issuedAt: "2026-12-12T00:00:00.000Z", status: "ACTIVE", notes: "Solicitud aprobada: Adelanto" },
+      { id: "loan-2", employeeId: "emp-harry", branchId: "br-central", principalAmount: "4000", outstandingBalance: "4000", installmentAmount: "500", installmentFrequency: "MONTHLY", issuedAt: "2026-11-14T00:00:00.000Z", status: "ACTIVE", notes: null },
+    ]);
+  }
+
   // Pagos y adelantos de aguinaldo (solo registro, igual que el backend).
   if (path === "/api/payroll/aguinaldo-payments" && method === "GET") {
     const periodYear = Number(url.searchParams.get("periodYear"));
