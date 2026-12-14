@@ -22,7 +22,7 @@ type EmployeeLoanPayload = {
   employeeName?: string;
   amount?: number;
   installmentAmount?: number | null;
-  installmentFrequency?: "MONTHLY" | "BIWEEKLY";
+  installmentFrequency?: "MONTHLY" | "BIWEEKLY" | "ADVANCE";
   activeLoanBalance?: number;
 };
 /** Payload de una compra de material con caja (referenceType MATERIAL_PURCHASE). */
@@ -171,10 +171,14 @@ export function ApprovalsQueue({ branchId, compact = false }: { branchId?: strin
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-[var(--color-surface-alt)] p-3 text-xs sm:grid-cols-4">
                   <span>Empleado: <strong className="text-[var(--color-text)]">{item.payloadJson.employeeName ?? "—"}</strong></span>
                   <span>Monto: <strong className="text-[var(--color-text)]">{money(item.payloadJson.amount)}</strong></span>
-                  <span>
-                    Cuota: <strong className="text-[var(--color-text)]">{item.payloadJson.installmentAmount ? money(item.payloadJson.installmentAmount) : "todo junto"}</strong>
-                    {item.payloadJson.installmentAmount ? (item.payloadJson.installmentFrequency === "BIWEEKLY" ? " por quincena" : " al mes") : ""}
-                  </span>
+                  {item.payloadJson.installmentFrequency === "ADVANCE" ? (
+                    <span>Tipo: <strong className="text-[var(--color-text)]">Adelanto de pago</strong> · todo en el siguiente pago</span>
+                  ) : (
+                    <span>
+                      Cuota: <strong className="text-[var(--color-text)]">{item.payloadJson.installmentAmount ? money(item.payloadJson.installmentAmount) : "todo junto"}</strong>
+                      {item.payloadJson.installmentAmount ? (item.payloadJson.installmentFrequency === "BIWEEKLY" ? " por quincena" : " al mes") : ""}
+                    </span>
+                  )}
                   <span>Ya debe: <strong className="text-[var(--color-text)]">{money(item.payloadJson.activeLoanBalance ?? 0)}</strong></span>
                 </div>
               )}

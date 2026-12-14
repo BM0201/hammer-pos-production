@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { paydayFor } from "./payday-calendar";
 import { describe, it } from "node:test";
-import { splitNetPayBiweekly } from "./biweekly-split";
+import { splitLoanDeductions, splitNetPayBiweekly } from "./biweekly-split";
 
 // Las fechas de paydayFor son instantes UTC anclados al mediodía de Managua
 // (ver payday-calendar.ts) — se leen con getUTC*, nunca con los getters
@@ -178,5 +178,42 @@ describe("no contaminación entre corridas de distintos meses (bug prevenido)", 
     assert.equal(julyGroup[0].scheduledDate.getUTCMonth(), 6, "julio conserva su propio mes");
     assert.equal(augustGroup[0].scheduledDate.getUTCMonth(), 7, "agosto conserva su propio mes, no hereda julio");
     assert.notEqual(julyGroup[0].scheduledDate.getTime(), augustGroup[0].scheduledDate.getTime());
+  });
+});
+
+describe("splitLoanDeductions — adelanto completo en el siguiente pago, préstamo quincenal cuota por quincena", () => {
+  const firstPayday = new Date("2026-12-15T18:00:00.000Z");
+  const before = new Date("2026-12-12T15:00:00.000Z");
+  const after = new Date("2026-12-20T15:00:00.000Z");
+
+  it("LA QUE IMPORTA — adelanto del 12-dic se descuenta todo el 15 (1ª quincena)", () => {
+    const r = splitLoanDeductions([{ outstandingBalance: 1500, installmentAmount: null, installmentFrequency: "ADVANCE", issuedAt: before }], 12_000, firstPayday);
+    assert.deepEqual(r, { total: 1500, firstHalf: 1500 });
+    assert.deepEqual(splitNetPayBiweekly(12_000, 12_000 - 1500, r.firstHalf), { firstHalf: 4500, secondHalf: 6000 });
+  });
+
+  it("adelanto del 20-dic se descuenta todo a fin de mes (2ª quincena)", () => {
+    const r = splitLoanDeductions([{ outstandingBalance: 1000, installmentAmount: null, installmentFrequency: "ADVANCE", issuedAt: after }], 12_000, firstPayday);
+    assert.deepEqual(r, { total: 1000, firstHalf: 0 });
+  });
+
+  it("préstamo quincenal: una cuota el 15 y otra a fin de mes", () => {
+    const r = splitLoanDeductions([{ outstandingBalance: 4000, installmentAmount: 500, installmentFrequency: "BIWEEKLY", issuedAt: before }], 12_000, firstPayday);
+    assert.deepEqual(r, { total: 1000, firstHalf: 500 });
+  });
+
+  it("préstamo quincenal dado después del 15: solo la cuota de fin de mes", () => {
+    const r = splitLoanDeductions([{ outstandingBalance: 4000, installmentAmount: 500, installmentFrequency: "BIWEEKLY", issuedAt: after }], 12_000, firstPayday);
+    assert.deepEqual(r, { total: 500, firstHalf: 0 });
+  });
+
+  it("préstamo mensual: la cuota a fin de mes, como antes", () => {
+    const r = splitLoanDeductions([{ outstandingBalance: 4000, installmentAmount: 500, installmentFrequency: "MONTHLY", issuedAt: before }], 12_000, firstPayday);
+    assert.deepEqual(r, { total: 500, firstHalf: 0 });
+  });
+
+  it("adelanto más grande que media quincena: lo que no cabe el 15 pasa a fin de mes", () => {
+    const r = splitLoanDeductions([{ outstandingBalance: 8000, installmentAmount: null, installmentFrequency: "ADVANCE", issuedAt: before }], 12_000, firstPayday);
+    assert.deepEqual(r, { total: 8000, firstHalf: 6000 });
   });
 });

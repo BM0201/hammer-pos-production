@@ -4,6 +4,7 @@ import { approvalService } from "@/modules/approvals/service";
 import { APPROVAL_REQUEST_TYPES } from "@/modules/approvals/constants";
 import { canInBranch, CAPABILITIES } from "@/modules/rbac/policies";
 import { createEmployeeLoan, type LoanInstallmentFrequency } from "./employee-loans-service";
+import { applyNewLoanToPayroll } from "./payroll-service";
 
 /**
  * Solicitud de préstamo desde la sucursal: el supervisor la pide, queda en la
@@ -60,8 +61,8 @@ export async function requestEmployeeLoan(input: RequestEmployeeLoanInput, sessi
     employeeId: employee.id,
     employeeName: employee.fullName,
     amount: input.amount,
-    installmentAmount: input.installmentAmount ?? null,
-    installmentFrequency: input.installmentFrequency === "BIWEEKLY" ? "BIWEEKLY" : "MONTHLY",
+    installmentAmount: input.installmentFrequency === "ADVANCE" ? null : (input.installmentAmount ?? null),
+    installmentFrequency: input.installmentFrequency === "BIWEEKLY" || input.installmentFrequency === "ADVANCE" ? input.installmentFrequency : "MONTHLY",
     activeLoanBalance: await activeLoanBalance(employee.id),
   };
 
@@ -101,7 +102,7 @@ export async function executeApprovedEmployeeLoan(input: { payloadJson: unknown;
   if (!payload?.employeeId || !(payload.amount > 0)) throw new Error("EMPLOYEE_LOAN_PAYLOAD_MISSING");
   const employee = await prisma.employee.findUnique({ where: { id: payload.employeeId }, select: { branchId: true } });
   if (!employee) throw new Error("EMPLOYEE_NOT_FOUND");
-  return createEmployeeLoan(
+  const loan = await createEmployeeLoan(
     {
       employeeId: payload.employeeId,
       branchId: employee.branchId,
@@ -112,4 +113,6 @@ export async function executeApprovedEmployeeLoan(input: { payloadJson: unknown;
     },
     input.actorUserId,
   );
+  await applyNewLoanToPayroll(loan.id, input.actorUserId);
+  return loan;
 }

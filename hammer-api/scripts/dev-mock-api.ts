@@ -1517,7 +1517,9 @@ const server = http.createServer(async (req, res) => {
         ? new Set(body.includeEmployeeIds as string[])
         : null;
     const skipLoans = new Set(Array.isArray(body.skipLoanEmployeeIds) ? (body.skipLoanEmployeeIds as string[]) : []);
-    const LOAN_MONTHLY: Record<string, number> = { "emp-harry": 500 };
+    const LOAN_MONTHLY: Record<string, number> = { "emp-harry": 500, "emp-carolina": 1500 };
+    // Adelanto de Carolina (12-dic): sale completo de la 1ª quincena.
+    const LOAN_FIRST_HALF: Record<string, number> = { "emp-carolina": 1500 };
     const rates = currentRates();
     const at = new Date();
     let totalGross = 0, totalDeductions = 0, totalNet = 0, totalEmployerCost = 0;
@@ -1561,6 +1563,7 @@ const server = http.createServer(async (req, res) => {
           absenceDays: b.absenceDays,
           absenceDeduction: b.absenceDeduction,
           loanDeductions: b.loanDeductions,
+          firstHalfDeductions: skipLoans.has(e.id) ? 0 : LOAN_FIRST_HALF[e.id] ?? 0,
           otherDeductions: b.otherDeductions,
           netPay: b.netPay,
           employerCost: b.employerCost,
@@ -1679,8 +1682,8 @@ const server = http.createServer(async (req, res) => {
   // Préstamos y adelantos de pago activos (sin cuota = adelanto de pago).
   if (path === "/api/payroll/loans" && method === "GET") {
     return ok(res, [
-      { id: "loan-1", employeeId: "emp-carolina", branchId: "br-central", principalAmount: "1500", outstandingBalance: "1500", installmentAmount: null, installmentFrequency: "MONTHLY", issuedAt: "2026-12-12T00:00:00.000Z", status: "ACTIVE", notes: "Solicitud aprobada: Adelanto" },
-      { id: "loan-2", employeeId: "emp-harry", branchId: "br-central", principalAmount: "4000", outstandingBalance: "4000", installmentAmount: "500", installmentFrequency: "MONTHLY", issuedAt: "2026-11-14T00:00:00.000Z", status: "ACTIVE", notes: null },
+      { id: "loan-1", employeeId: "emp-carolina", branchId: "br-central", employee: { fullName: "Carolina Pérez", position: "Cajera" }, branch: { code: "MGA", name: "Managua" }, installments: [], principalAmount: "1500", outstandingBalance: "1500", installmentAmount: null, installmentFrequency: "ADVANCE", issuedAt: "2026-12-12T00:00:00.000Z", status: "ACTIVE", notes: "Solicitud aprobada: Adelanto" },
+      { id: "loan-2", employeeId: "emp-harry", branchId: "br-central", employee: { fullName: "Harry Urbina", position: "Bodega" }, branch: { code: "MGA", name: "Managua" }, installments: [], principalAmount: "4000", outstandingBalance: "4000", installmentAmount: "500", installmentFrequency: "MONTHLY", issuedAt: "2026-11-14T00:00:00.000Z", status: "ACTIVE", notes: null },
     ]);
   }
 

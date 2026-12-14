@@ -77,7 +77,7 @@ export function paydayFor(year: number, month: number, half: PaydayHalf): Payday
   };
 }
 
-function managuaCalendarDate(instant: Date): { year: number; month: number; day: number } {
+export function managuaCalendarDate(instant: Date): { year: number; month: number; day: number } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Managua",
     year: "numeric",

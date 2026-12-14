@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { pendingHalf, buildPaydayInfo, computeMonthlyBreakdown, DEFAULT_PAYROLL_RATES, type NextPaydayApiResult } from "@/components/finance/payroll-calc";
+import { pendingHalf, buildPaydayInfo, computeMonthlyBreakdown, DEFAULT_PAYROLL_RATES, splitNetPayBiweekly, type NextPaydayApiResult } from "@/components/finance/payroll-calc";
 
 describe("Test 1: pendingHalf con FIRST_HALF pendiente (el bug reportado)", () => {
   it("hoy 20 de agosto, FIRST_HALF PENDING -> devuelve 1, no 2", () => {
@@ -137,5 +137,14 @@ describe("computeMonthlyBreakdown — INSS a mano (igual que el backend)", () =>
     assert.equal(b.inssLaboral, 500);
     assert.equal(b.netPay, 9_500);
     assert.equal(b.inssPatronal, normal.inssPatronal);
+  });
+});
+
+describe("splitNetPayBiweekly — adelanto en la 1ª quincena (espejo del backend)", () => {
+  it("adelanto de 1,500 dado antes del 15: sale de la 1ª, la 2ª solo pierde INSS", () => {
+    assert.deepEqual(splitNetPayBiweekly(10_000, 10_000 - 456.37 - 1500, 1500), { firstHalf: 3500, secondHalf: 4543.63 });
+  });
+  it("sin adelanto queda como antes: medio salario completo en la 1ª", () => {
+    assert.deepEqual(splitNetPayBiweekly(10_000, 9_043.63), { firstHalf: 5000, secondHalf: 4043.63 });
   });
 });

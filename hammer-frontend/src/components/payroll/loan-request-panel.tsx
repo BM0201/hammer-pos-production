@@ -22,8 +22,8 @@ type LoanRequestContext = {
 };
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
-  REQUESTED: { label: "Esperando a Master", color: "var(--color-warning-700)" },
-  UNDER_REVIEW: { label: "Esperando a Master", color: "var(--color-warning-700)" },
+  REQUESTED: { label: "Esperando confirmación", color: "var(--color-warning-700)" },
+  UNDER_REVIEW: { label: "Esperando confirmación", color: "var(--color-warning-700)" },
   APPROVED: { label: "Aprobado", color: "var(--color-success-700)" },
   EXECUTED: { label: "Aprobado", color: "var(--color-success-700)" },
   REJECTED: { label: "Rechazado", color: "var(--color-danger-600)" },
@@ -46,7 +46,7 @@ export function LoanRequestPanel({ branchId }: { branchId: string }) {
   const [employeeId, setEmployeeId] = useState("");
   const [amount, setAmount] = useState("");
   const [installment, setInstallment] = useState("");
-  const [frequency, setFrequency] = useState<"MONTHLY" | "BIWEEKLY">("MONTHLY");
+  const [frequency, setFrequency] = useState<"MONTHLY" | "BIWEEKLY" | "ADVANCE">("ADVANCE");
   const [reason, setReason] = useState("");
 
   const load = useCallback(async () => {
@@ -66,12 +66,13 @@ export function LoanRequestPanel({ branchId }: { branchId: string }) {
 
   const submit = async () => {
     const amountNum = Number(amount);
-    const installmentNum = installment.trim() ? Number(installment) : null;
+    // El adelanto se descuenta completo en el siguiente pago: no lleva cuota.
+    const installmentNum = frequency !== "ADVANCE" && installment.trim() ? Number(installment) : null;
     const invalid =
       !employeeId ? "Elige el empleado"
-      : !(amountNum > 0) ? "Escribe el monto del préstamo"
+      : !(amountNum > 0) ? "Escribe el monto"
       : installmentNum !== null && !(installmentNum > 0) ? "La cuota debe ser mayor a 0"
-      : reason.trim().length < 3 ? "Escribe para qué es el préstamo"
+      : reason.trim().length < 3 ? "Escribe para qué es"
       : null;
     if (invalid) {
       toast.error(invalid);
@@ -89,7 +90,7 @@ export function LoanRequestPanel({ branchId }: { branchId: string }) {
         toast.error(errorMessage(raw, "No se pudo enviar la solicitud"));
         return;
       }
-      toast.success("Solicitud enviada. Master la aprueba o rechaza.");
+      toast.success("Solicitud enviada. Queda esperando confirmación.");
       setOpen(false);
       setEmployeeId("");
       setAmount("");
@@ -124,18 +125,26 @@ export function LoanRequestPanel({ branchId }: { branchId: string }) {
               <option key={e.id} value={e.id}>{e.fullName} · {e.position}</option>
             ))}
           </select>
-          <div className="grid grid-cols-2 gap-2">
-            <Input label="Monto (C$)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <Input label="Cuota (opcional)" inputMode="decimal" value={installment} onChange={(e) => setInstallment(e.target.value)} hint="Vacío = se descuenta todo junto" />
-          </div>
-          <label className="text-sm font-medium text-[var(--color-text-secondary)]" htmlFor="loan-frequency">La cuota se descuenta</label>
-          <select id="loan-frequency" className="hm-input" value={frequency} onChange={(e) => setFrequency(e.target.value as "MONTHLY" | "BIWEEKLY")}>
-            <option value="MONTHLY">Una vez al mes</option>
-            <option value="BIWEEKLY">Cada quincena</option>
+          <label className="text-sm font-medium text-[var(--color-text-secondary)]" htmlFor="loan-frequency">¿Qué es?</label>
+          <select id="loan-frequency" className="hm-input" value={frequency} onChange={(e) => setFrequency(e.target.value as "MONTHLY" | "BIWEEKLY" | "ADVANCE")}>
+            <option value="ADVANCE">Adelanto de pago</option>
+            <option value="BIWEEKLY">Préstamo quincenal</option>
+            <option value="MONTHLY">Préstamo mensual</option>
           </select>
+          {frequency === "ADVANCE" ? (
+            <>
+              <Input label="Monto (C$)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <p className="text-xs text-[var(--color-text-muted)]">Se descuenta completo el 15 o a fin de mes, el pago que venga primero.</p>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Input label="Monto (C$)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input label={frequency === "BIWEEKLY" ? "Cuota por quincena" : "Cuota al mes"} inputMode="decimal" value={installment} onChange={(e) => setInstallment(e.target.value)} hint="Vacío = se descuenta todo junto" />
+            </div>
+          )}
           <Input label="¿Para qué es?" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
           <div className="flex gap-2">
-            <Button size="sm" loading={busy} onClick={submit}>Enviar a Master</Button>
+            <Button size="sm" loading={busy} onClick={submit}>Enviar solicitud</Button>
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancelar</Button>
           </div>
         </div>

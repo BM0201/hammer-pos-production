@@ -12,7 +12,7 @@ const requestSchema = z.object({
   employeeId: z.string().min(1),
   amount: z.coerce.number().positive(),
   installmentAmount: z.coerce.number().positive().optional().nullable(),
-  installmentFrequency: z.enum(["MONTHLY", "BIWEEKLY"]).optional(),
+  installmentFrequency: z.enum(["MONTHLY", "BIWEEKLY", "ADVANCE"]).optional(),
   reason: z.string().trim().min(3).max(500),
 });
 

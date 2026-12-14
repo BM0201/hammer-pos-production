@@ -392,9 +392,14 @@ export function computeMonthlyBreakdown(
  * 1ª quincena = medio salario completo; las deducciones mensuales (INSS/IR/
  * préstamos, que se cobran UNA vez al mes) se descuentan en la 2ª (fin de mes).
  */
-export function splitNetPayBiweekly(grossSalary: number, netPay: number): { firstHalf: number; secondHalf: number } {
+export function splitNetPayBiweekly(
+  grossSalary: number,
+  netPay: number,
+  /** Adelantos y 1ª cuota de préstamos quincenales: salen de la 1ª quincena. */
+  firstHalfDeductions = 0,
+): { firstHalf: number; secondHalf: number } {
   const net = Math.max(0, netPay);
-  const firstHalf = round2(Math.min(round2(Math.max(0, grossSalary) / 2), net));
+  const firstHalf = round2(Math.min(Math.max(0, round2(Math.max(0, grossSalary) / 2) - Math.max(0, firstHalfDeductions)), net));
   return { firstHalf, secondHalf: round2(net - firstHalf) };
 }
 

@@ -2,7 +2,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
 
-export type LoanInstallmentFrequency = "MONTHLY" | "BIWEEKLY";
+/** MONTHLY = cuota a fin de mes; BIWEEKLY = una cuota cada quincena; ADVANCE = adelanto de pago (todo en el siguiente pago). */
+export type LoanInstallmentFrequency = "MONTHLY" | "BIWEEKLY" | "ADVANCE";
 
 export type CreateEmployeeLoanInput = {
   employeeId: string;
@@ -32,7 +33,7 @@ function assertPositiveAmount(value: number, field: string) {
 }
 
 function normalizeFrequency(value: LoanInstallmentFrequency | undefined): LoanInstallmentFrequency {
-  return value === "BIWEEKLY" ? "BIWEEKLY" : "MONTHLY";
+  return value === "BIWEEKLY" || value === "ADVANCE" ? value : "MONTHLY";
 }
 
 function toDecimal(value: number) {
@@ -64,7 +65,8 @@ export async function createEmployeeLoan(input: CreateEmployeeLoanInput, actorUs
       branchId: input.branchId,
       principalAmount: principal,
       outstandingBalance: principal,
-      installmentAmount: input.installmentAmount ? toDecimal(input.installmentAmount) : null,
+      // El adelanto se descuenta completo: no lleva cuota.
+      installmentAmount: input.installmentAmount && input.installmentFrequency !== "ADVANCE" ? toDecimal(input.installmentAmount) : null,
       installmentFrequency: normalizeFrequency(input.installmentFrequency),
       status: "ACTIVE",
       notes: input.notes?.trim() || null,

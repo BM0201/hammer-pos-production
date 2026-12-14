@@ -15,7 +15,7 @@ type Params = { params: Promise<{ id: string }> };
 
 const updateLoanSchema = z.object({
   installmentAmount: z.coerce.number().positive().optional().nullable(),
-  installmentFrequency: z.enum(["MONTHLY", "BIWEEKLY"]).optional(),
+  installmentFrequency: z.enum(["MONTHLY", "BIWEEKLY", "ADVANCE"]).optional(),
   notes: z.string().max(1000).optional().nullable(),
 });
 

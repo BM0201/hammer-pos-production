@@ -9,7 +9,8 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
 import { calculateMonthlyPayroll, generateSalaryHistory, type ProratedSalaryResult } from "./payroll-calculator";
 import { generateDisbursementsForRun } from "./payroll-disbursement-service";
-import { splitNetPayBiweekly } from "./biweekly-split";
+import { splitLoanDeductions, splitNetPayBiweekly } from "./biweekly-split";
+import { managuaCalendarDate, paydayFor } from "./payday-calendar";
 import { computePayrollLineBreakdown, round2, type PayrollRates } from "./payroll-nicaragua";
 import { getPayrollRates } from "./payroll-rate-config";
 import {
@@ -472,34 +473,25 @@ async function findPayrollRunForPeriod(year: number, month: number, branchId?: s
   });
 }
 
-async function calculateLoanDeduction(employeeId: string, grossSalary: number) {
+/**
+ * Préstamos del mes y cuánto de eso va en la 1ª quincena (adelantos completos en
+ * el siguiente pago; préstamo quincenal, una cuota cada quincena). Ver biweekly-split.ts.
+ */
+async function calculateLoanDeduction(employeeId: string, grossSalary: number, year: number, month: number) {
   const loans = await prisma.employeeLoan.findMany({
-    where: {
-      employeeId,
-      status: "ACTIVE",
-      outstandingBalance: { gt: 0 },
-    },
+    where: { employeeId, status: "ACTIVE", outstandingBalance: { gt: 0 } },
     orderBy: { issuedAt: "asc" },
   });
-
-  let remainingGross = Math.max(0, grossSalary);
-  let total = 0;
-
-  for (const loan of loans) {
-    if (remainingGross <= 0) break;
-    const balance = Number(loan.outstandingBalance);
-    const perInstallment = loan.installmentAmount ? Number(loan.installmentAmount) : balance;
-    // Si la cuota es quincenal (BIWEEKLY), en un mes hay 2 quincenas, por lo que
-    // la recuperación mensual equivale a 2 cuotas (topada por el saldo pendiente).
-    const monthlyInstallments = loan.installmentFrequency === "BIWEEKLY" ? 2 : 1;
-    const requested = perInstallment * monthlyInstallments;
-    const deduction = Math.min(balance, requested, remainingGross);
-    if (deduction <= 0) continue;
-    total += deduction;
-    remainingGross -= deduction;
-  }
-
-  return Math.round(total * 100) / 100;
+  return splitLoanDeductions(
+    loans.map((l) => ({
+      outstandingBalance: Number(l.outstandingBalance),
+      installmentAmount: l.installmentAmount != null ? Number(l.installmentAmount) : null,
+      installmentFrequency: l.installmentFrequency,
+      issuedAt: l.issuedAt,
+    })),
+    grossSalary,
+    paydayFor(year, month, 1).date,
+  );
 }
 
 function serializePayrollLine(line: PayrollLineWithEmployee, prorated?: ProratedSalaryResult) {
@@ -527,6 +519,7 @@ function serializePayrollLine(line: PayrollLineWithEmployee, prorated?: Prorated
     absenceDays: Number(line.absenceDays),
     absenceDeduction: Number(line.absenceDeduction),
     loanDeductions: Number(line.loanDeductions),
+    firstHalfDeductions: Number(line.firstHalfDeductions),
     otherDeductions: Number(line.otherDeductions),
     netPay: Number(line.netPay),
     employerCost: Number(line.employerCost),
@@ -564,7 +557,7 @@ export type CalculatePayrollOptions = {
   /** Empleados a los que NO se les aplica deducción de préstamo en esta corrida. */
   skipLoanEmployeeIds?: string[];
   /** Interno: deducción de préstamo ya aplicada (línea posteada que se reajusta); no se vuelve a calcular. */
-  fixedLoanDeductions?: Map<string, number>;
+  fixedLoanDeductions?: Map<string, { total: number; firstHalf: number }>;
 };
 
 /**
@@ -588,6 +581,8 @@ export function doublePostedEmployeeNames(employeeIds: string[], postedById: Map
 
 export type ComputedPayrollLine = ReturnType<typeof computePayrollLineBreakdown> & {
   employeeId: string;
+  /** Préstamos/adelantos que se descuentan en la 1ª quincena (parte de loanDeductions). */
+  firstHalfDeductions: number;
   firstHalf: number;
   secondHalf: number;
 };
@@ -607,6 +602,7 @@ function payrollLineAmounts(line: ComputedPayrollLine) {
     absenceDays: decimal(line.absenceDays),
     absenceDeduction: decimal(line.absenceDeduction),
     loanDeductions: decimal(line.loanDeductions),
+    firstHalfDeductions: decimal(line.firstHalfDeductions),
     otherDeductions: decimal(line.otherDeductions),
     netPay: decimal(line.netPay),
     employerCost: decimal(line.employerCost),
@@ -687,8 +683,10 @@ async function computePayrollLines(
     }
     const grossSalary = Math.max(0, emp.proratedSalary);
     const fixedLoan = options?.fixedLoanDeductions?.get(emp.employeeId);
-    const loanDeductions =
-      fixedLoan ?? (skipLoanIds.has(emp.employeeId) ? 0 : await calculateLoanDeduction(emp.employeeId, grossSalary));
+    const loan =
+      fixedLoan ??
+      (skipLoanIds.has(emp.employeeId) ? { total: 0, firstHalf: 0 } : await calculateLoanDeduction(emp.employeeId, grossSalary, year, month));
+    const loanDeductions = loan.total;
     const empFlags = employeeFlagsById.get(emp.employeeId);
     // Cálculo Nicaragua (payroll-nicaragua.ts): INSS laboral + IR solo si al
     // trabajador se le retiene (applyIrRetention), cargas patronales y provisiones.
@@ -708,7 +706,12 @@ async function computePayrollLines(
       inssFixedLaboral: empFlags?.inssFixedLaboral != null ? Number(empFlags.inssFixedLaboral) : null,
       absenceDays: absenceDaysById.get(emp.employeeId) ?? 0,
     });
-    lines.push({ ...line, employeeId: emp.employeeId, ...splitNetPayBiweekly(line.grossSalary, line.netPay) });
+    lines.push({
+      ...line,
+      employeeId: emp.employeeId,
+      firstHalfDeductions: loan.firstHalf,
+      ...splitNetPayBiweekly(line.grossSalary, line.netPay, loan.firstHalf),
+    });
   }
 
   return { lines, employees: result.employees, rates, skippedAlreadyPosted };
@@ -835,15 +838,16 @@ export async function calculatePayrollRun(
 export async function refreshDraftLoanDeductionsForEmployee(employeeId: string): Promise<number> {
   const lines = await prisma.payrollLine.findMany({
     where: { employeeId, payrollRun: { status: "DRAFT" } },
-    include: { payrollRun: { select: { id: true } } },
+    include: { payrollRun: { select: { id: true, year: true, month: true } } },
   });
 
   let updated = 0;
   for (const line of lines) {
     const grossSalary = Number(line.grossSalary);
-    const newLoan = await calculateLoanDeduction(employeeId, grossSalary);
+    const next = await calculateLoanDeduction(employeeId, grossSalary, line.payrollRun.year, line.payrollRun.month);
+    const newLoan = next.total;
     const oldLoan = Number(line.loanDeductions);
-    if (Math.abs(newLoan - oldLoan) < 0.005) continue;
+    if (Math.abs(newLoan - oldLoan) < 0.005 && Math.abs(next.firstHalf - Number(line.firstHalfDeductions)) < 0.005) continue;
 
     const fixedDeductions = Number(line.inssLaboral) + Number(line.ir) + Number(line.otherDeductions);
     const oldNet = Number(line.netPay);
@@ -852,7 +856,7 @@ export async function refreshDraftLoanDeductionsForEmployee(employeeId: string):
     await prisma.$transaction(async (tx) => {
       await tx.payrollLine.update({
         where: { id: line.id },
-        data: { loanDeductions: decimal(newLoan), netPay: decimal(newNet) },
+        data: { loanDeductions: decimal(newLoan), firstHalfDeductions: decimal(next.firstHalf), netPay: decimal(newNet) },
       });
       await tx.payrollRun.update({
         where: { id: line.payrollRun.id },
@@ -867,6 +871,80 @@ export async function refreshDraftLoanDeductionsForEmployee(employeeId: string):
     updated++;
   }
   return updated;
+}
+
+/**
+ * Préstamo o adelanto recién dado: los borradores del mes lo toman al recalcular
+ * su deducción. Si el ADELANTO llega cuando la planilla del mes ya está
+ * posteada, se descuenta completo de la quincena que aún no se paga (la 1ª si
+ * se dio antes del 15, si no la 2ª) — si no, se escapaba hasta el mes siguiente.
+ * Lo que no quepa en esa quincena sigue como saldo para el próximo pago.
+ */
+export async function applyNewLoanToPayroll(loanId: string, actorUserId?: string) {
+  const loan = await prisma.employeeLoan.findUnique({ where: { id: loanId } });
+  if (!loan) return { refreshedDraftLines: 0, deductedFromPosted: 0 };
+  const refreshedDraftLines = await refreshDraftLoanDeductionsForEmployee(loan.employeeId);
+  if (loan.installmentFrequency !== "ADVANCE" || loan.status !== "ACTIVE") return { refreshedDraftLines, deductedFromPosted: 0 };
+
+  const { year, month } = managuaCalendarDate(loan.issuedAt);
+  const line = await prisma.payrollLine.findFirst({
+    where: { employeeId: loan.employeeId, payrollRun: { year, month, status: "POSTED" } },
+    include: { disbursements: true },
+  });
+  if (!line) return { refreshedDraftLines, deductedFromPosted: 0 };
+  const pending = line.disbursements.filter((d) => d.status === "PENDING");
+  const beforeFirstPay = loan.issuedAt.getTime() < paydayFor(year, month, 1).date.getTime();
+  const target =
+    (beforeFirstPay ? pending.find((d) => d.period === "FIRST_HALF") : undefined) ?? pending.find((d) => d.period === "SECOND_HALF");
+  const amount = target ? round2(Math.min(Number(loan.outstandingBalance), Number(target.amount))) : 0;
+  if (!target || amount <= 0) return { refreshedDraftLines, deductedFromPosted: 0 };
+
+  await prisma.$transaction(async (tx) => {
+    const moved = await tx.payrollDisbursement.updateMany({
+      where: { id: target.id, status: "PENDING" },
+      data: { amount: { decrement: decimal(amount) } },
+    });
+    if (moved.count === 0) throw new Error("CONFLICT: esa quincena se acaba de pagar; el adelanto queda para el próximo pago.");
+    await tx.payrollLine.update({
+      where: { id: line.id },
+      data: {
+        loanDeductions: { increment: decimal(amount) },
+        netPay: { decrement: decimal(amount) },
+        ...(target.period === "FIRST_HALF" ? { firstHalfDeductions: { increment: decimal(amount) } } : {}),
+      },
+    });
+    await tx.payrollRun.update({
+      where: { id: line.payrollRunId },
+      data: { totalDeductions: { increment: decimal(amount) }, totalNet: { decrement: decimal(amount) } },
+    });
+    await tx.employeeLoanInstallment.create({
+      data: {
+        loanId: loan.id,
+        payrollRunId: line.payrollRunId,
+        payrollLineId: line.id,
+        dueYear: year,
+        dueMonth: month,
+        amount: decimal(amount),
+        status: "DEDUCTED",
+        deductedAt: new Date(),
+      },
+    });
+    const nextBalance = round2(Number(loan.outstandingBalance) - amount);
+    await tx.employeeLoan.update({
+      where: { id: loan.id },
+      data: { outstandingBalance: decimal(nextBalance), status: nextBalance <= 0 ? "PAID" : "ACTIVE" },
+    });
+  });
+
+  await logAuditEvent({
+    actorUserId,
+    module: "payroll",
+    action: "employee_loan.advance_deducted_from_posted",
+    entityType: "EmployeeLoan",
+    entityId: loan.id,
+    metadataJson: { payrollLineId: line.id, period: target.period, amount },
+  });
+  return { refreshedDraftLines, deductedFromPosted: amount };
 }
 
 /**
@@ -1170,7 +1248,7 @@ async function readjustPostedLineForTermination(employeeId: string, actorUserId?
     year,
     month,
     undefined,
-    { includeEmployeeIds: [employeeId], fixedLoanDeductions: new Map([[employeeId, Number(line.loanDeductions)]]) },
+    { includeEmployeeIds: [employeeId], fixedLoanDeductions: new Map([[employeeId, { total: Number(line.loanDeductions), firstHalf: Number(line.firstHalfDeductions) }]]) },
     line.payrollRunId,
   );
   const next = lines[0];

@@ -79,6 +79,8 @@ type PayrollEmployee = {
   absenceDays: number;
   absenceDeduction: number;
   loanDeductions: number;
+  /** Parte de loanDeductions que sale de la 1ª quincena (adelantos, 1ª cuota quincenal). */
+  firstHalfDeductions?: number;
   otherDeductions: number;
   netPay: number;
   employerCost: number;
@@ -236,7 +238,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
     branchId: "",
     principalAmount: "",
     installmentAmount: "",
-    installmentFrequency: "MONTHLY" as "MONTHLY" | "BIWEEKLY",
+    installmentFrequency: "ADVANCE" as "MONTHLY" | "BIWEEKLY" | "ADVANCE",
     notes: "",
   });
 
@@ -581,7 +583,8 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
 
   const handleCreateLoan = async () => {
     const principalAmount = Number(loanForm.principalAmount);
-    const installmentAmount = loanForm.installmentAmount ? Number(loanForm.installmentAmount) : null;
+    // El adelanto se descuenta completo en el siguiente pago: no lleva cuota.
+    const installmentAmount = loanForm.installmentAmount && loanForm.installmentFrequency !== "ADVANCE" ? Number(loanForm.installmentAmount) : null;
     if (!loanForm.employeeId || !loanForm.branchId || !Number.isFinite(principalAmount) || principalAmount <= 0) {
       flash("error", "Seleccione empleado, sucursal y monto mayor a 0");
       return;
@@ -606,7 +609,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
         flash("error", getErrorMessage(raw, "Error al crear prestamo"));
         return;
       }
-      setLoanForm({ employeeId: "", branchId: selectedBranch || "", principalAmount: "", installmentAmount: "", installmentFrequency: "MONTHLY", notes: "" });
+      setLoanForm({ employeeId: "", branchId: selectedBranch || "", principalAmount: "", installmentAmount: "", installmentFrequency: "ADVANCE", notes: "" });
       flash("success", "Prestamo/adelanto registrado");
       await loadLoans();
     } catch {
@@ -1014,7 +1017,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
               {payrollResult?.payrollRunStatus === "DRAFT" && (() => {
                 const totals = payrollResult.employees.reduce(
                   (acc, e) => {
-                    const split = splitNetPayBiweekly(e.grossSalary, e.netPay);
+                    const split = splitNetPayBiweekly(e.grossSalary, e.netPay, e.firstHalfDeductions ?? 0);
                     acc.first += split.firstHalf;
                     acc.second += split.secondHalf;
                     return acc;
@@ -1137,7 +1140,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                       <th className="text-right">Préstamos</th>
                       {isBiweekly ? (
                         <>
-                          <th className="text-right" title="Medio salario completo, sin deducciones">1ª quincena (día 15)</th>
+                          <th className="text-right" title="Medio salario menos los adelantos y la 1ª cuota de préstamos quincenales">1ª quincena (día 15)</th>
                           <th className="text-right" title="Medio salario menos TODAS las deducciones del mes (INSS, IR, préstamos)">2ª quincena (fin de mes)</th>
                         </>
                       ) : (
@@ -1197,7 +1200,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                           </td>
                           {isBiweekly ? (
                             (() => {
-                              const q = splitNetPayBiweekly(v.grossSalary, v.netPay);
+                              const q = splitNetPayBiweekly(v.grossSalary, v.netPay, v.firstHalfDeductions ?? 0);
                               return (
                                 <>
                                   <td className="text-right font-mono font-semibold text-[var(--color-success-700)]">{dim ? "—" : money(q.firstHalf)}</td>
@@ -1241,9 +1244,9 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                 prestaciones van dentro de &quot;Costo empresa&quot;: las paga el patrón aparte, nunca del salario.
                 {isBiweekly && (
                   <>
-                    {" "}<strong>La 1ª quincena paga medio salario completo</strong>; el INSS, el IR y los préstamos
-                    (que se cobran <strong>una sola vez al mes</strong>) se descuentan completos en la{" "}
-                    <strong>2ª quincena (fin de mes)</strong>. Así la resta cuadra a simple vista: 2ª = ½ salario − deducciones del mes.
+                    {" "}<strong>La 1ª quincena paga medio salario</strong> menos los adelantos dados antes del 15 y la 1ª cuota de los préstamos quincenales.
+                    El INSS, el IR y lo demás de préstamos (que se cobran <strong>una sola vez al mes</strong>) se descuentan en la{" "}
+                    <strong>2ª quincena (fin de mes)</strong>.
                   </>
                 )}
               </div>
@@ -1285,16 +1288,21 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                   <input type="number" min="0.01" step="0.01" value={loanForm.principalAmount} onChange={(e) => setLoanForm({ ...loanForm, principalAmount: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" />
                 </label>
                 <label className="grid gap-1 text-[0.6875rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">
-                  Frecuencia
-                  <select value={loanForm.installmentFrequency} onChange={(e) => setLoanForm({ ...loanForm, installmentFrequency: e.target.value as "MONTHLY" | "BIWEEKLY" })} className="hm-input rounded-lg text-sm font-normal normal-case">
-                    <option value="MONTHLY">Mensual</option>
-                    <option value="BIWEEKLY">Quincenal</option>
+                  Tipo
+                  <select value={loanForm.installmentFrequency} onChange={(e) => setLoanForm({ ...loanForm, installmentFrequency: e.target.value as "MONTHLY" | "BIWEEKLY" | "ADVANCE" })} className="hm-input rounded-lg text-sm font-normal normal-case" data-testid="loan-kind">
+                    <option value="ADVANCE">Adelanto de pago</option>
+                    <option value="BIWEEKLY">Préstamo quincenal</option>
+                    <option value="MONTHLY">Préstamo mensual</option>
                   </select>
                 </label>
-                <label className="grid gap-1 text-[0.6875rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">
-                  {loanForm.installmentFrequency === "BIWEEKLY" ? "Cuota por quincena" : "Cuota mensual"}
-                  <input type="number" min="0.01" step="0.01" value={loanForm.installmentAmount} onChange={(e) => setLoanForm({ ...loanForm, installmentAmount: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" />
-                </label>
+                {loanForm.installmentFrequency === "ADVANCE" ? (
+                  <p className="self-end pb-2 text-[0.75rem] text-[var(--color-text-secondary)]">Se descuenta completo el 15 o a fin de mes, el pago que venga primero.</p>
+                ) : (
+                  <label className="grid gap-1 text-[0.6875rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">
+                    {loanForm.installmentFrequency === "BIWEEKLY" ? "Cuota por quincena" : "Cuota mensual"}
+                    <input type="number" min="0.01" step="0.01" value={loanForm.installmentAmount} onChange={(e) => setLoanForm({ ...loanForm, installmentAmount: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" />
+                  </label>
+                )}
                 <button onClick={handleCreateLoan} disabled={loading} className="self-end flex items-center justify-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors">
                   <Plus className="h-4 w-4" /> Registrar
                 </button>
@@ -1339,7 +1347,9 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                         <td className="text-right font-mono">{money(loan.principalAmount)}</td>
                         <td className="text-right font-mono font-semibold">{money(loan.outstandingBalance)}</td>
                         <td className="text-right font-mono">
-                          {loan.installmentAmount ? money(loan.installmentAmount) : "—"}
+                          {loan.installmentFrequency === "ADVANCE" ? (
+                            <span className="inline-flex items-center rounded-full bg-[var(--color-warning-100)] px-1.5 py-0.5 font-sans text-[0.6875rem] font-semibold text-[var(--color-warning-700)]">Adelanto · todo en el siguiente pago</span>
+                          ) : loan.installmentAmount ? money(loan.installmentAmount) : "—"}
                           {loan.installmentAmount && (
                             <span className={`ml-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-[0.5625rem] font-semibold uppercase tracking-wide ${loan.installmentFrequency === "BIWEEKLY" ? "bg-[var(--color-info-100)] text-[var(--color-info-700)]" : "bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"}`}>
                               {loan.installmentFrequency === "BIWEEKLY" ? "Quincenal" : "Mensual"}
