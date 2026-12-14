@@ -6,6 +6,7 @@ import { requireCsrf } from "@/modules/security/csrf";
 import { toHttpErrorResponse } from "@/lib/http";
 import { ok, created, validationFail } from "@/lib/api/response";
 import { listAbsences, registerAbsence } from "@/modules/payroll/employee-absences-service";
+import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 
 /**
  * Asistencia correlacionada con la nómina: las faltas INJUSTIFICADAS
@@ -56,6 +57,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) return validationFail(parsed.error.issues);
 
     const absence = await registerAbsence(parsed.data, session!.userId);
+    await readjustAfterAttendance([absence.employeeId], absence.date, session!.userId);
     return created(absence);
   } catch (err: unknown) {
     return toHttpErrorResponse(err);

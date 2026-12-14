@@ -71,7 +71,7 @@ export async function deleteAbsence(id: string, actorUserId?: string) {
     metadataJson: { employeeId: absence.employeeId, date: absence.date.toISOString().slice(0, 10), kind: absence.kind },
   });
 
-  return { deleted: true };
+  return { deleted: true, employeeId: absence.employeeId, date: absence.date };
 }
 
 /** Faltas del mes (todas las clases) con datos del empleado, para el tab Asistencia. */
@@ -420,10 +420,12 @@ export async function unjustifiedAbsenceDaysByEmployee(
   employeeIds: string[],
   year: number,
   month: number,
+  /** Solo hasta este día del mes (incluido); sin él, todo el mes. */
+  lastDay?: number,
 ): Promise<Map<string, number>> {
   if (employeeIds.length === 0) return new Map();
   const start = new Date(Date.UTC(year, month - 1, 1));
-  const end = new Date(Date.UTC(year, month, 1));
+  const end = lastDay ? new Date(Date.UTC(year, month - 1, lastDay + 1)) : new Date(Date.UTC(year, month, 1));
   const grouped = await prisma.employeeAbsence.groupBy({
     by: ["employeeId"],
     where: { employeeId: { in: employeeIds }, kind: "UNJUSTIFIED", date: { gte: start, lt: end } },

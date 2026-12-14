@@ -2654,6 +2654,8 @@ model PayrollLine {
   /// Parte de loanDeductions que se descuenta en la 1ª quincena (adelantos de pago
   /// y 1ª cuota de préstamos quincenales). El resto va en la 2ª.
   firstHalfDeductions  Decimal  @default(0)
+  /// Faltas de los días 1–15 (parte de absenceDeduction): salen del pago del 15.
+  firstHalfAbsence     Decimal  @default(0)
   otherDeductions      Decimal  @default(0)
   /// Desglose Nicaragua (payroll-nicaragua.ts): retenciones al empleado…
   inssLaboral          Decimal  @default(0)

@@ -81,3 +81,9 @@ export function splitLoanDeductions(
   }
   return { total, firstHalf };
 }
+
+/** Parte del descuento por faltas que sale del pago del 15: la de los días 1–15. */
+export function firstHalfAbsenceAmount(absenceDeduction: number, absenceDays: number, firstHalfDays: number): number {
+  if (absenceDays <= 0) return 0;
+  return round2((absenceDeduction * Math.min(absenceDays, Math.max(0, firstHalfDays))) / absenceDays);
+}

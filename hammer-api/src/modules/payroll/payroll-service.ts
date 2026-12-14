@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
 import { calculateMonthlyPayroll, generateSalaryHistory, type ProratedSalaryResult } from "./payroll-calculator";
 import { generateDisbursementsForRun } from "./payroll-disbursement-service";
-import { splitLoanDeductions, splitNetPayBiweekly } from "./biweekly-split";
+import { firstHalfAbsenceAmount, splitLoanDeductions, splitNetPayBiweekly } from "./biweekly-split";
 import { managuaCalendarDate, paydayFor } from "./payday-calendar";
 import { computePayrollLineBreakdown, round2, type PayrollRates } from "./payroll-nicaragua";
 import { getPayrollRates } from "./payroll-rate-config";
@@ -520,6 +520,7 @@ function serializePayrollLine(line: PayrollLineWithEmployee, prorated?: Prorated
     absenceDeduction: Number(line.absenceDeduction),
     loanDeductions: Number(line.loanDeductions),
     firstHalfDeductions: Number(line.firstHalfDeductions),
+    firstHalfAbsence: Number(line.firstHalfAbsence),
     otherDeductions: Number(line.otherDeductions),
     netPay: Number(line.netPay),
     employerCost: Number(line.employerCost),
@@ -583,6 +584,8 @@ export type ComputedPayrollLine = ReturnType<typeof computePayrollLineBreakdown>
   employeeId: string;
   /** Préstamos/adelantos que se descuentan en la 1ª quincena (parte de loanDeductions). */
   firstHalfDeductions: number;
+  /** Faltas de los días 1–15 (parte de absenceDeduction): salen del pago del 15. */
+  firstHalfAbsence: number;
   firstHalf: number;
   secondHalf: number;
 };
@@ -603,6 +606,7 @@ function payrollLineAmounts(line: ComputedPayrollLine) {
     absenceDeduction: decimal(line.absenceDeduction),
     loanDeductions: decimal(line.loanDeductions),
     firstHalfDeductions: decimal(line.firstHalfDeductions),
+    firstHalfAbsence: decimal(line.firstHalfAbsence),
     otherDeductions: decimal(line.otherDeductions),
     netPay: decimal(line.netPay),
     employerCost: decimal(line.employerCost),
@@ -669,6 +673,13 @@ async function computePayrollLines(
     year,
     month,
   );
+  // Las faltas del 1 al 15 salen del pago del 15; las demás, del de fin de mes.
+  const firstHalfAbsenceDaysById = await unjustifiedAbsenceDaysByEmployee(
+    result.employees.map((emp) => emp.employeeId),
+    year,
+    month,
+    15,
+  );
 
   const lines: ComputedPayrollLine[] = [];
   const skippedAlreadyPosted: { employeeId: string; fullName: string }[] = [];
@@ -706,11 +717,13 @@ async function computePayrollLines(
       inssFixedLaboral: empFlags?.inssFixedLaboral != null ? Number(empFlags.inssFixedLaboral) : null,
       absenceDays: absenceDaysById.get(emp.employeeId) ?? 0,
     });
+    const firstHalfAbsence = firstHalfAbsenceAmount(line.absenceDeduction, line.absenceDays, firstHalfAbsenceDaysById.get(emp.employeeId) ?? 0);
     lines.push({
       ...line,
       employeeId: emp.employeeId,
       firstHalfDeductions: loan.firstHalf,
-      ...splitNetPayBiweekly(line.grossSalary, line.netPay, loan.firstHalf),
+      firstHalfAbsence,
+      ...splitNetPayBiweekly(line.grossSalary, line.netPay, loan.firstHalf + firstHalfAbsence),
     });
   }
 
@@ -1235,9 +1248,33 @@ async function readjustPostedLineForTermination(employeeId: string, actorUserId?
   const employee = await prisma.employee.findUnique({ where: { id: employeeId }, select: { endDate: true } });
   if (!employee?.endDate) return { status: "NO_END_DATE" as const };
   // Mismo calendario que calculateMonthlyPayroll (fecha del proceso; UTC en Vercel).
-  const year = employee.endDate.getFullYear();
-  const month = employee.endDate.getMonth() + 1;
+  return readjustPostedLine(employeeId, employee.endDate.getFullYear(), employee.endDate.getMonth() + 1, "payroll_line.readjusted_for_termination", actorUserId);
+}
 
+/**
+ * Falta marcada o quitada (pase de lista, Asistencia) con la planilla del mes YA
+ * posteada: la quincena que aún no se paga se rehace con las faltas al día — si
+ * no, la falta del 14 en una planilla posteada el 13 nunca se descontaba.
+ */
+export async function readjustAfterAttendance(employeeIds: string[], date: Date, actorUserId?: string) {
+  if (employeeIds.length === 0) return;
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  try {
+    const posted = await prisma.payrollLine.findMany({
+      where: { employeeId: { in: employeeIds }, payrollRun: { year, month, status: "POSTED" } },
+      select: { employeeId: true },
+    });
+    for (const { employeeId } of posted) {
+      await readjustPostedLine(employeeId, year, month, "payroll_line.readjusted_for_absence", actorUserId);
+    }
+  } catch (error) {
+    // La falta ya quedó guardada: si el reajuste falla se avisa y se repite al volver a marcar.
+    console.error("[payroll] no se pudo reajustar la planilla posteada tras la asistencia", employeeIds, error);
+  }
+}
+
+async function readjustPostedLine(employeeId: string, year: number, month: number, auditAction: string, actorUserId?: string) {
   const line = await prisma.payrollLine.findFirst({
     where: { employeeId, payrollRun: { year, month, status: "POSTED" } },
     include: { employee: { select: { id: true, fullName: true, position: true, branchId: true, monthlySalary: true } } },
@@ -1259,6 +1296,10 @@ async function readjustPostedLineForTermination(employeeId: string, actorUserId?
   const pending = disbursements.filter((d) => d.status === "PENDING");
   const { amounts, overpaid } = pendingHalvesAfterAdjust(next, paid, pending.map((d) => d.period));
   if (pending.length === 0) return { status: "ALREADY_PAID" as const, paid, netPay: next.netPay, overpaid };
+  const unchanged =
+    Math.abs(next.netPay - Number(line.netPay)) < 0.005 &&
+    pending.every((d) => Math.abs((amounts.get(d.period) ?? 0) - Number(d.amount)) < 0.005);
+  if (unchanged) return { status: "NO_CHANGE" as const };
 
   const before = { grossSalary: Number(line.grossSalary), netPay: Number(line.netPay) };
   const oldDeductions = Number(line.inssLaboral) + Number(line.ir) + Number(line.loanDeductions) + Number(line.otherDeductions);
@@ -1290,7 +1331,7 @@ async function readjustPostedLineForTermination(employeeId: string, actorUserId?
   await logAuditEvent({
     actorUserId,
     module: "payroll",
-    action: "payroll_line.readjusted_for_termination",
+    action: auditAction,
     entityType: "PayrollLine",
     entityId: line.id,
     metadataJson: { employeeId, year, month, before, after: { grossSalary: next.grossSalary, netPay: next.netPay }, paid, overpaid },

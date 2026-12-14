@@ -8,6 +8,7 @@ import { requireCsrf } from "@/modules/security/csrf";
 import { toHttpErrorResponse } from "@/lib/http";
 import { ok, validationFail } from "@/lib/api/response";
 import { getRollCall, takeRollCall } from "@/modules/payroll/employee-absences-service";
+import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 
 /**
  * Pase de asistencia diario desde el POS (pantalla Cobros, antes del primer
@@ -63,7 +64,13 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) return validationFail(parsed.error.issues);
     requireBranchCapability(session, parsed.data.branchId, CAPABILITIES.CASH_SESSION_OPEN);
 
-    return ok(await takeRollCall(parsed.data, session!.userId));
+    const result = await takeRollCall(parsed.data, session!.userId);
+    await readjustAfterAttendance(
+      parsed.data.entries.map((e) => e.employeeId),
+      new Date(`${parsed.data.date}T00:00:00.000Z`),
+      session!.userId,
+    );
+    return ok(result);
   } catch (err: unknown) {
     return toHttpErrorResponse(err);
   }

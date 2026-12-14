@@ -54,7 +54,7 @@ export async function generateDisbursementsForRun(
       where: { payrollLineId: line.id, status: PayrollDisbursementStatus.PENDING },
     });
 
-    const { firstHalf, secondHalf } = splitNetPayBiweekly(Number(line.grossSalary), Number(line.netPay), Number(line.firstHalfDeductions));
+    const { firstHalf, secondHalf } = splitNetPayBiweekly(Number(line.grossSalary), Number(line.netPay), Number(line.firstHalfDeductions) + Number(line.firstHalfAbsence));
     const branchId = line.employee.branchId;
 
     await db.payrollDisbursement.createMany({

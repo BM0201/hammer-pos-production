@@ -5,6 +5,7 @@ import { requireCsrf } from "@/modules/security/csrf";
 import { toHttpErrorResponse } from "@/lib/http";
 import { ok } from "@/lib/api/response";
 import { deleteAbsence } from "@/modules/payroll/employee-absences-service";
+import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -17,7 +18,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     assertFinanceAccess(session!);
 
     const { id } = await params;
-    return ok(await deleteAbsence(id, session!.userId));
+    const result = await deleteAbsence(id, session!.userId);
+    await readjustAfterAttendance([result.employeeId], result.date, session!.userId);
+    return ok({ deleted: result.deleted });
   } catch (err: unknown) {
     return toHttpErrorResponse(err);
   }

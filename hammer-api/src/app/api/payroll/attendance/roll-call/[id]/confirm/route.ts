@@ -6,6 +6,7 @@ import { requireCsrf } from "@/modules/security/csrf";
 import { toHttpErrorResponse } from "@/lib/http";
 import { ok, validationFail } from "@/lib/api/response";
 import { confirmRollCall } from "@/modules/payroll/employee-absences-service";
+import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -38,7 +39,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!parsed.success) return validationFail(parsed.error.issues);
 
     const { id } = await params;
-    return ok(await confirmRollCall(id, parsed.data.corrections ?? [], session!.userId));
+    const corrections = parsed.data.corrections ?? [];
+    const rollCall = await confirmRollCall(id, corrections, session!.userId);
+    await readjustAfterAttendance(corrections.map((c) => c.employeeId), rollCall.date, session!.userId);
+    return ok(rollCall);
   } catch (err: unknown) {
     return toHttpErrorResponse(err);
   }

@@ -1564,6 +1564,7 @@ const server = http.createServer(async (req, res) => {
           absenceDeduction: b.absenceDeduction,
           loanDeductions: b.loanDeductions,
           firstHalfDeductions: skipLoans.has(e.id) ? 0 : LOAN_FIRST_HALF[e.id] ?? 0,
+          firstHalfAbsence: b.absenceDays > 0 ? b.absenceDeduction : 0,
           otherDeductions: b.otherDeductions,
           netPay: b.netPay,
           employerCost: b.employerCost,

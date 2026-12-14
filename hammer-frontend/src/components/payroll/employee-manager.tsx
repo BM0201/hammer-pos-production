@@ -81,6 +81,8 @@ type PayrollEmployee = {
   loanDeductions: number;
   /** Parte de loanDeductions que sale de la 1ª quincena (adelantos, 1ª cuota quincenal). */
   firstHalfDeductions?: number;
+  /** Faltas de los días 1–15: salen del pago del 15. */
+  firstHalfAbsence?: number;
   otherDeductions: number;
   netPay: number;
   employerCost: number;
@@ -1017,7 +1019,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
               {payrollResult?.payrollRunStatus === "DRAFT" && (() => {
                 const totals = payrollResult.employees.reduce(
                   (acc, e) => {
-                    const split = splitNetPayBiweekly(e.grossSalary, e.netPay, e.firstHalfDeductions ?? 0);
+                    const split = splitNetPayBiweekly(e.grossSalary, e.netPay, (e.firstHalfDeductions ?? 0) + (e.firstHalfAbsence ?? 0));
                     acc.first += split.firstHalf;
                     acc.second += split.secondHalf;
                     return acc;
@@ -1140,7 +1142,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                       <th className="text-right">Préstamos</th>
                       {isBiweekly ? (
                         <>
-                          <th className="text-right" title="Medio salario menos los adelantos y la 1ª cuota de préstamos quincenales">1ª quincena (día 15)</th>
+                          <th className="text-right" title="Medio salario menos los adelantos, la 1ª cuota de préstamos quincenales y las faltas del 1 al 15">1ª quincena (día 15)</th>
                           <th className="text-right" title="Medio salario menos TODAS las deducciones del mes (INSS, IR, préstamos)">2ª quincena (fin de mes)</th>
                         </>
                       ) : (
@@ -1200,7 +1202,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                           </td>
                           {isBiweekly ? (
                             (() => {
-                              const q = splitNetPayBiweekly(v.grossSalary, v.netPay, v.firstHalfDeductions ?? 0);
+                              const q = splitNetPayBiweekly(v.grossSalary, v.netPay, (v.firstHalfDeductions ?? 0) + (v.firstHalfAbsence ?? 0));
                               return (
                                 <>
                                   <td className="text-right font-mono font-semibold text-[var(--color-success-700)]">{dim ? "—" : money(q.firstHalf)}</td>
@@ -1244,7 +1246,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                 prestaciones van dentro de &quot;Costo empresa&quot;: las paga el patrón aparte, nunca del salario.
                 {isBiweekly && (
                   <>
-                    {" "}<strong>La 1ª quincena paga medio salario</strong> menos los adelantos dados antes del 15 y la 1ª cuota de los préstamos quincenales.
+                    {" "}<strong>La 1ª quincena paga medio salario</strong> menos los adelantos dados antes del 15, la 1ª cuota de los préstamos quincenales y las faltas del 1 al 15.
                     El INSS, el IR y lo demás de préstamos (que se cobran <strong>una sola vez al mes</strong>) se descuentan en la{" "}
                     <strong>2ª quincena (fin de mes)</strong>.
                   </>

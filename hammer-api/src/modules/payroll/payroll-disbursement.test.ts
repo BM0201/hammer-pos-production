@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { paydayFor } from "./payday-calendar";
 import { describe, it } from "node:test";
-import { splitLoanDeductions, splitNetPayBiweekly } from "./biweekly-split";
+import { firstHalfAbsenceAmount, splitLoanDeductions, splitNetPayBiweekly } from "./biweekly-split";
 
 // Las fechas de paydayFor son instantes UTC anclados al mediodía de Managua
 // (ver payday-calendar.ts) — se leen con getUTC*, nunca con los getters
@@ -215,5 +215,23 @@ describe("splitLoanDeductions — adelanto completo en el siguiente pago, prést
   it("adelanto más grande que media quincena: lo que no cabe el 15 pasa a fin de mes", () => {
     const r = splitLoanDeductions([{ outstandingBalance: 8000, installmentAmount: null, installmentFrequency: "ADVANCE", issuedAt: before }], 12_000, firstPayday);
     assert.deepEqual(r, { total: 8000, firstHalf: 6000 });
+  });
+});
+
+describe("faltas en la 1ª quincena — el pago del 15 sale con adelanto y día perdido", () => {
+  it("LA QUE IMPORTA — postear el 13: pago del 15 = ½ salario − adelanto − falta del 10", () => {
+    // Salario 9,000 (día 300); 1 falta el día 10; adelanto 1,000 el día 12; INSS 630.
+    const absenceFirst = firstHalfAbsenceAmount(300, 1, 1);
+    assert.equal(absenceFirst, 300);
+    const net = 9000 - 300 - 630 - 1000;
+    assert.deepEqual(splitNetPayBiweekly(9000, net, 1000 + absenceFirst), { firstHalf: 3200, secondHalf: 3870 });
+  });
+
+  it("falta del 20 sale a fin de mes, no el 15", () => {
+    assert.equal(firstHalfAbsenceAmount(300, 1, 0), 0);
+  });
+
+  it("dos faltas, una antes y otra después del 15: mitad y mitad", () => {
+    assert.equal(firstHalfAbsenceAmount(600, 2, 1), 300);
   });
 });
