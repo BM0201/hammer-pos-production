@@ -186,12 +186,14 @@ export default function MasterOperationsPage() {
         const raw = await resp.json();
         if (!resp.ok) return null;
         const { day } = unwrapApiData(raw) as {
-          day: { id: string; openedAt: string; paidOrdersTotal: string | number; expectedCashTotal?: string | number | null; openCashSessionsCount: number } | null;
+          day: { id: string; openedAt: string; paidOrdersTotal: string | number; expectedCashTotal?: string | number | null; summaryJson?: { expectedCashOnHand?: number } | null; openCashSessionsCount: number } | null;
         };
         if (!day) return null;
         return {
           branchId: b.branchId, branchCode: b.branchCode, branchName: b.branchName, dayId: day.id, openedAt: day.openedAt,
-          paidOrdersTotal: Number(day.paidOrdersTotal ?? 0), expectedCashTotal: Number(day.expectedCashTotal ?? 0),
+          paidOrdersTotal: Number(day.paidOrdersTotal ?? 0),
+          // Con la caja abierta, expectedCashTotal solo se guarda si hubo un gasto o corrección; el del resumen es en vivo.
+          expectedCashTotal: Number(day.summaryJson?.expectedCashOnHand ?? day.expectedCashTotal ?? 0),
           openCashSessionsCount: day.openCashSessionsCount ?? 0,
         };
       } catch { return null; }
