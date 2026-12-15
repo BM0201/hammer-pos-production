@@ -50,6 +50,8 @@ export function PayrollSuggestedCard() {
   const [data, setData] = useState<Suggested | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Filtro por sucursal: "" = todas. Solo cambia lo que se ve; aprobar postea el mes completo.
+  const [branch, setBranch] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -76,7 +78,9 @@ export function PayrollSuggestedCard() {
   const accent = payday.daysUntil <= 1 ? "var(--color-warning-700)" : "var(--color-info-700)";
   // Solo la quincena que toca: medio salario, lo que se le resta en ESE pago y lo que recibe.
   const round2 = (v: number) => Math.round(v * 100) / 100;
-  const rows = data.pending.map((p) => {
+  const branches = [...new Set([...data.pending, ...data.posted].map((p) => p.branchName ?? "—"))].sort();
+  const inBranch = (p: { branchName: string | null }) => !branch || (p.branchName ?? "—") === branch;
+  const rows = data.pending.filter(inBranch).map((p) => {
     const half = round2(p.grossSalary / 2);
     const pay = payday.half === 1 ? p.firstHalf : p.secondHalf;
     return { ...p, half, deduction: round2(half - pay), pay };
@@ -137,6 +141,12 @@ export function PayrollSuggestedCard() {
             <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>⚠ {payday.adjustedNote}</p>
           )}
         </div>
+        {branches.length > 1 && (
+          <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Sucursal" className="hm-input rounded-md py-1.5 text-[12px]">
+            <option value="">Todas las sucursales</option>
+            {branches.map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        )}
         <Link
           href={PLANILLA_HREF}
           className="flex-shrink-0 rounded-md border px-3 py-1.5 text-[12px] font-semibold"
@@ -146,7 +156,7 @@ export function PayrollSuggestedCard() {
         </Link>
       </div>
 
-      {data.pending.length > 0 && (
+      {rows.length > 0 && (
         <div className="mt-3">
           <p className="mb-1.5 text-[11.5px] font-semibold" style={{ color: "var(--color-text)" }}>
             {payday.half}ª quincena por aprobar · {rows.length} empleado(s) · a pagar {money(totals.pay)}
@@ -191,13 +201,13 @@ export function PayrollSuggestedCard() {
         </div>
       )}
 
-      {data.posted.length > 0 && (
+      {data.posted.some(inBranch) && (
         <div className="mt-3">
           <p className="mb-1 text-[11.5px] font-semibold" style={{ color: "var(--color-text)" }}>
             Ya posteada (no se vuelve a calcular)
           </p>
           <ul className="space-y-0.5">
-            {data.posted.map((p) => (
+            {data.posted.filter(inBranch).map((p) => (
               <li key={p.employeeId} className="flex flex-wrap items-center gap-x-3 text-[12px]" style={{ color: "var(--color-text)" }}>
                 <span className="font-medium">{p.fullName}</span>
                 <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>{p.branchName ?? "—"}</span>
@@ -211,7 +221,7 @@ export function PayrollSuggestedCard() {
       {confirming && (
         <ConfirmDialog
           title={`¿Aprobar la planilla de ${monthName}?`}
-          message={`Se postea para ${rows.length} empleado(s): ${payday.half}ª quincena ${money(totals.pay)}, neto del mes ${money(data.pendingTotals.netPay)}. Se descuentan los préstamos y queda lista para pagar las quincenas desde Planilla.`}
+          message={`Se postea el mes completo para ${data.pending.length} empleado(s) de todas las sucursales: ${payday.half}ª quincena ${money(data.pendingTotals[payday.half === 1 ? "firstHalf" : "secondHalf"])}, neto del mes ${money(data.pendingTotals.netPay)}. Se descuentan los préstamos y queda lista para pagar las quincenas desde Planilla.`}
           confirmLabel="Aprobar y postear"
           tone="primary"
           busy={busy}
