@@ -145,7 +145,7 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
   // Pedir el cierre no tiene marcha atrás: el primer toque solo pregunta.
   const [confirmingClose, setConfirmingClose] = useState(false);
   // Hora del cierre automático de hoy (la trae el contexto de la caja) y la hora del último refresco.
-  const posContext = usePosCashContext(branchId).posContext;
+  const { posContext, refresh: refreshPosContext } = usePosCashContext(branchId);
   const closeAt = posContext?.cashAutoCloseAt ?? null;
   const countFrom = posContext?.cashCountFrom ?? null;
   const [now, setNow] = useState(() => Date.now());
@@ -252,6 +252,8 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
       setCloseResult(null);
       setNotice({ tone: "success", text: "Caja abierta. Ya puedes cobrar." });
       await refresh().catch(() => undefined);
+      // La hora del aviso de cierre viene en este contexto y se pidió con la caja cerrada.
+      void refreshPosContext();
     } else {
       setNotice({ tone: "error", text: result.text });
     }

@@ -456,7 +456,7 @@ export function PosShell({ session, children }: { session: ShellSession; childre
           </PosRealtimeSummaryShare.Provider>
         </main>
         {cashContext.posContext?.permissions?.canCloseCash ? (
-          <CashCloseReminder closeAt={cashContext.posContext.cashAutoCloseAt ?? null} countFrom={cashContext.posContext.cashCountFrom ?? null} cashSessionId={activeCashSessionId} />
+          <CashCloseReminder closeAt={cashContext.posContext.cashAutoCloseAt ?? null} countFrom={cashContext.posContext.cashCountFrom ?? null} cashSessionId={activeCashSessionId} branchId={branchId} />
         ) : null}
       </div>
     </div>

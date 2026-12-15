@@ -7,13 +7,14 @@ import { Button } from "./button";
 
 /**
  * Ventana modal con tokens de tema: el fondo es la página atenuada (sirve en claro y oscuro).
- * Escape y el clic afuera cierran, salvo mientras `busy`.
+ * Escape y el clic afuera cierran, salvo mientras `busy` o si es `sticky` (solo se cierra con sus botones).
  */
-export function Dialog({ title, subtitle, onClose, busy = false, footer, children, size = "md" }: {
+export function Dialog({ title, subtitle, onClose, busy = false, sticky = false, footer, children, size = "md" }: {
   title: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
   busy?: boolean;
+  sticky?: boolean;
   footer?: ReactNode;
   children?: ReactNode;
   size?: "sm" | "md" | "lg";
@@ -22,7 +23,7 @@ export function Dialog({ title, subtitle, onClose, busy = false, footer, childre
   const titleId = useId();
   // En ref: el llamador pasa una función nueva en cada render y no debe re-enfocar ni re-suscribir.
   const closeRef = useRef(onClose);
-  closeRef.current = busy ? () => {} : onClose;
+  closeRef.current = busy || sticky ? () => {} : onClose;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
@@ -36,7 +37,7 @@ export function Dialog({ title, subtitle, onClose, busy = false, footer, childre
   return createPortal(
     <div
       className="fixed inset-0 z-[150] flex items-end justify-center bg-[color-mix(in_srgb,var(--color-page-bg)_70%,transparent)] p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={() => { if (!busy) onClose(); }}
+      onClick={() => { if (!busy && !sticky) onClose(); }}
     >
       <div
         ref={panelRef}
@@ -51,9 +52,9 @@ export function Dialog({ title, subtitle, onClose, busy = false, footer, childre
             <h3 id={titleId} className="text-base font-semibold text-[var(--color-text)]">{title}</h3>
             {subtitle && <p className="mt-0.5 text-[13px] text-[var(--color-text-muted)]">{subtitle}</p>}
           </div>
-          <button type="button" aria-label="Cerrar" disabled={busy} onClick={onClose} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] disabled:opacity-45">
+          {!sticky && <button type="button" aria-label="Cerrar" disabled={busy} onClick={onClose} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] disabled:opacity-45">
             <X className="h-5 w-5" aria-hidden />
-          </button>
+          </button>}
         </div>
         {children && <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>}
         {/* Como hoja inferior en el teléfono: el pie no queda bajo la barra de gestos. */}

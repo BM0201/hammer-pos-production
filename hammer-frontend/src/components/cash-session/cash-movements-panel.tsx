@@ -1,5 +1,6 @@
 "use client";
 
+import { OPEN_EXPENSE_FORM_EVENT } from "@/components/pos/components/cash-close-reminder";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
@@ -132,6 +133,15 @@ export function CashMovementsPanel({
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    if (new URLSearchParams(window.location.search).get("gasto") === "1") {
+      show();
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    window.addEventListener(OPEN_EXPENSE_FORM_EVENT, show);
+    return () => window.removeEventListener(OPEN_EXPENSE_FORM_EVENT, show);
+  }, []);
   const [step, setStep] = useState<"pick" | "detail" | "confirm">("pick");
 
   const [selection, setSelection] = useState<Selection | null>(null);
