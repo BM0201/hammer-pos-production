@@ -19,3 +19,8 @@ test("Vender abre la caja mandando openingAmount, no openingBalance", () => {
   assert.ok(src.includes("openingAmount: balance"), "debe mandar openingAmount");
   assert.ok(!src.includes("openingBalance: balance"), "openingBalance no existe en openCashSessionSchema");
 });
+
+test("Vender propone el sencillo del último cierre, como la pantalla Caja", () => {
+  assert.ok(src.includes("/api/cashier/cash-sessions/after-close"), "debe leer lastCashFund");
+  assert.ok(!src.includes("caja chica"), "ya no se pide un monto inicial a mano sin proponer el sencillo");
+});

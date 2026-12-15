@@ -21,7 +21,7 @@ import { ChargeDialog } from "./components/charge-dialog";
 import { BelowCostOverrideDialog } from "./components/below-cost-override-dialog";
 import { OfflineBanner } from "./offline-banner";
 import { Button } from "@/components/ui/button";
-import { apiFetch } from "@/lib/client/api";
+import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { enqueueOfflineSale } from "@/lib/offline-db";
 import { money } from "@/lib/format";
 import { toCachedProduct } from "./product-cache";
@@ -51,6 +51,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
 
   // Cash gate state
   const [openingBalance, setOpeningBalance] = useState("0");
+  const [lastCashFund, setLastCashFund] = useState<{ amount: number; note: string | null; setByMaster?: boolean } | null>(null);
   const [isOpeningSession, setIsOpeningSession] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
 
@@ -151,6 +152,22 @@ export function BranchPos({ branchId }: { branchId: string }) {
         if (!cancelled) setRollCallStatus("clear");
       }
     })();
+    return () => { cancelled = true; };
+  }, [hasOpenCashSession, branchId]);
+
+  // Caja cerrada: propone el sencillo del último cierre (o el fijado), igual que la pantalla Caja.
+  useEffect(() => {
+    if (hasOpenCashSession || !branchId) return;
+    let cancelled = false;
+    apiFetch(`/api/cashier/cash-sessions/after-close?branchId=${encodeURIComponent(branchId)}`)
+      .then(async (r) => (r.ok ? (unwrapApiData(await r.json()) as { lastCashFund: typeof lastCashFund } | null) : null))
+      .then((data) => {
+        const fund = data?.lastCashFund ?? null;
+        if (cancelled || !fund || !(fund.amount > 0)) return;
+        setLastCashFund(fund);
+        setOpeningBalance((current) => (current === "0" || current === "" ? fund.amount.toFixed(2) : current));
+      })
+      .catch(() => undefined);
     return () => { cancelled = true; };
   }, [hasOpenCashSession, branchId]);
 
@@ -327,13 +344,19 @@ export function BranchPos({ branchId }: { branchId: string }) {
           {canOpen ? (
             <>
               <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                Ingresa el monto inicial para abrir la sesión de hoy.
+                {lastCashFund && Number(openingBalance) === lastCashFund.amount
+                  ? lastCashFund.setByMaster
+                    ? "Abre con el sencillo fijado para esta caja."
+                    : "Abre con el sencillo que quedó en el último cierre."
+                  : "¿Con cuánto sencillo empieza la gaveta?"}
               </p>
               <div className="mt-4 text-left">
-                <label className="mb-1 block text-xs font-medium text-[var(--color-text-muted)]">
-                  Monto inicial (caja chica) C$
+                <label htmlFor="pos-gate-opening" className="mb-1 block text-xs font-medium text-[var(--color-text-muted)]">
+                  Sencillo de apertura (C$)
                 </label>
                 <input
+                  id="pos-gate-opening"
+                  inputMode="decimal"
                   type="number"
                   min="0"
                   step="0.01"
@@ -342,6 +365,11 @@ export function BranchPos({ branchId }: { branchId: string }) {
                   onChange={(e) => { setOpeningBalance(e.target.value); setGateError(null); }}
                   placeholder="0.00"
                 />
+                {lastCashFund?.note && Number(openingBalance) === lastCashFund.amount ? (
+                  <p className="mt-1 text-xs text-[var(--color-text-soft)]">
+                    {lastCashFund.note.replace(/^Sencillo:\s*/, "")}. Si no coincide al contarlo, anota lo que hay.
+                  </p>
+                ) : null}
               </div>
               {gateError ? (
                 <p className="mt-2 text-xs text-[var(--color-danger-600)]">{gateError}</p>
