@@ -58,6 +58,7 @@ type CashSessionWithRefs = {
   requiresReview: boolean;
   openingAmount: { toNumber: () => number };
   expectedCashAmount: { toNumber: () => number } | null;
+  expectedUsdAmount: { toNumber: () => number } | null;
   countedCashAmount: { toNumber: () => number } | null;
   differenceAmount: { toNumber: () => number } | null;
   openedBy: { username: string } | null;
@@ -86,6 +87,7 @@ function serializeSession(s: CashSessionWithRefs) {
     requiresReview: s.requiresReview,
     openingAmount: num(s.openingAmount),
     expectedCashAmount: s.expectedCashAmount === null ? null : num(s.expectedCashAmount),
+    expectedUsdAmount: s.expectedUsdAmount === null ? null : num(s.expectedUsdAmount),
     countedCashAmount: s.countedCashAmount === null ? null : num(s.countedCashAmount),
     differenceAmount: s.differenceAmount === null ? null : num(s.differenceAmount),
   };

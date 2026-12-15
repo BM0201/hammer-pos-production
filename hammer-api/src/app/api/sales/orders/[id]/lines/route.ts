@@ -82,7 +82,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             const activeDiscounts = await getActiveDiscountsForBranch(order.branchId);
             const pricing = await getEffectiveProductPricing(prisma, { branchId: order.branchId, productId: line.productId });
             const unitPrice = line.unitPrice ?? Number(pricing.effectivePrice);
-            discountAmount = calculateDiscountForProduct(product, unitPrice, activeDiscounts) * line.quantity;
+            discountAmount = Math.round(calculateDiscountForProduct(product, unitPrice, activeDiscounts) * line.quantity * 100) / 100;
             // Toda campaña activa (Discount) exige assertMaster para crearse —
             // ver C8: la autoridad de este descuento es quien la creó, no el
             // cajero que la vende. addSaleOrderLine valida el riesgo con eso.

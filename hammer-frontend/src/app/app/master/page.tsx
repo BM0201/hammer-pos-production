@@ -35,7 +35,7 @@ import {
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import { isViewerRole } from "@/modules/rbac/role-routing";
-import { fmtDateNumeric } from "@/lib/format";
+import { fmtDateNumeric, localToday } from "@/lib/format";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-card";
 import { AttendanceTodayCard } from "@/components/payroll/attendance-today-card";
@@ -119,6 +119,7 @@ type CashClosure = {
   requiresReview: boolean;
   openingAmount: number;
   expectedCashAmount: number | null;
+  expectedUsdAmount?: number | null;
   countedCashAmount: number | null;
   differenceAmount: number | null;
 };
@@ -277,11 +278,6 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
 };
 const auditActionLabel = (a: string) => AUDIT_ACTION_LABELS[a] ?? a;
 
-function todayManaguaYmd(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Managua", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
-}
 
 function timeAgo(iso: string | null): string {
   if (!iso) return "—";
@@ -834,7 +830,7 @@ function InvoicesManagementCard({
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [totalOnServer, setTotalOnServer] = useState(0);
-  const [date, setDate] = useState<string>(() => todayManaguaYmd());
+  const [date, setDate] = useState<string>(() => localToday());
   const [branchId, setBranchId] = useState<string>("");
   const [docType, setDocType] = useState<DocTypeFilter>("ALL");
   const [showCancelled, setShowCancelled] = useState(false);
@@ -1002,7 +998,7 @@ function InvoicesManagementCard({
           onChange={setDocType}
         />
         <input
-          type="date" value={date} max={todayManaguaYmd()}
+          type="date" value={date} max={localToday()}
           onChange={(e) => setDate(e.target.value)}
           className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-xs text-[var(--color-text)]"
           style={{ borderRadius: 4 }}
@@ -1529,6 +1525,7 @@ export default function MasterCommandCenterPage() {
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [differenceTarget, setDifferenceTarget] = useState<CashClosure | null>(null);
   const [differenceAmount, setDifferenceAmount] = useState("");
+  const [differenceUsd, setDifferenceUsd] = useState("");
   const [differenceNote, setDifferenceNote] = useState("");
   const mounted = useRef(true);
 
@@ -1579,6 +1576,7 @@ export default function MasterCommandCenterPage() {
   const openDifferenceModal = useCallback((row: CashClosure) => {
     setDifferenceTarget(row);
     setDifferenceAmount(row.expectedCashAmount == null ? "" : String(row.expectedCashAmount));
+    setDifferenceUsd(row.expectedUsdAmount == null ? "" : String(row.expectedUsdAmount));
     setDifferenceNote("");
   }, []);
 
@@ -1587,9 +1585,12 @@ export default function MasterCommandCenterPage() {
     const countedCashAmount = Number(differenceAmount);
     if (!Number.isFinite(countedCashAmount) || countedCashAmount < 0) { toast.error("Monto contado invalido"); return; }
     if (differenceNote.trim().length < 5) { toast.error("Agrega una nota para la diferencia"); return; }
-    await reviewAutoClose(differenceTarget.id, { countedCashAmount, note: differenceNote.trim() });
-    setDifferenceTarget(null); setDifferenceAmount(""); setDifferenceNote("");
-  }, [differenceAmount, differenceNote, differenceTarget, reviewAutoClose]);
+    const hasUsd = (differenceTarget.expectedUsdAmount ?? 0) > 0;
+    const countedUsdAmount = hasUsd ? Number(differenceUsd) : null;
+    if (hasUsd && (!Number.isFinite(countedUsdAmount) || (countedUsdAmount as number) < 0)) { toast.error("Dólares contados invalidos"); return; }
+    await reviewAutoClose(differenceTarget.id, { countedCashAmount, note: differenceNote.trim(), ...(hasUsd ? { countedUsdAmount } : {}) });
+    setDifferenceTarget(null); setDifferenceAmount(""); setDifferenceUsd(""); setDifferenceNote("");
+  }, [differenceAmount, differenceUsd, differenceNote, differenceTarget, reviewAutoClose]);
 
   if (loading) {
     return <p className="font-mono text-xs text-[var(--color-text-muted)] animate-pulse">Cargando Centro de Comando…</p>;
@@ -1865,6 +1866,17 @@ export default function MasterCommandCenterPage() {
                   disabled={reviewingId === differenceTarget.id}
                 />
               </label>
+              {(differenceTarget.expectedUsdAmount ?? 0) > 0 && (
+                <label className="block text-xs font-medium text-[var(--color-text-secondary)]">
+                  Dólares contados (debía haber US$ {differenceTarget.expectedUsdAmount})
+                  <Input
+                    className="mt-1" type="number" min="0" step="0.01"
+                    value={differenceUsd}
+                    onChange={(event) => setDifferenceUsd(event.target.value)}
+                    disabled={reviewingId === differenceTarget.id}
+                  />
+                </label>
+              )}
               <label className="block text-xs font-medium text-[var(--color-text-secondary)]">
                 Nota
                 <textarea

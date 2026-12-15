@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import { isMasterOrAbove } from "@/modules/rbac/role-routing";
-import { money, fmtTimeNumeric } from "@/lib/format";
+import { money, fmtTimeNumeric, localToday } from "@/lib/format";
 import { fmtDateShort, round2 } from "./payroll-calc";
 
 /**
@@ -257,7 +257,7 @@ export function AttendancePanel() {
 
   const [form, setForm] = useState({
     employeeId: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: localToday(),
     kind: "UNJUSTIFIED" as "UNJUSTIFIED" | "JUSTIFIED",
     notes: "",
   });
@@ -373,7 +373,7 @@ export function AttendancePanel() {
           </label>
           <label className="grid gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
             Fecha *
-            <input type="date" value={form.date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setForm({ ...form, date: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" />
+            <input type="date" value={form.date} max={localToday()} onChange={(e) => setForm({ ...form, date: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" />
           </label>
           <label className="grid gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
             Tipo *

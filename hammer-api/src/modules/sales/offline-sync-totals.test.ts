@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
-import { aggregateOrderTotals, calculateLineSubtotal } from "@/modules/sales/totals";
+import { aggregateOrderTotals, calculateLineSubtotal, scaleDiscountToQuantity } from "@/modules/sales/totals";
 
 /**
  * Bug 1 + Bug 2 (auditoría ventas/pagos/POS, sync offline): syncOfflineSale
@@ -54,7 +54,7 @@ test("bug 2: linea con cantidad fraccionaria (ej. madera por pies tablares) da e
   // aggregateOrderTotals.subtotal es la suma de lineSubtotal — con una sola
   // línea, es exactamente el lineSubtotal de esa línea.
   assert.equal(viaOfflineSyncPath.subtotal.toString(), viaDirectCall.toString());
-  assert.equal(viaDirectCall.toString(), "27.0825"); // 11.333*2.5 - 1.25 = 28.3325 - 1.25
+  assert.equal(viaDirectCall.toString(), "27.08"); // 11.333*2.5 - 1.25 = 27.0825 → 2 decimales (auditoría 2026-12-10 #4)
 });
 
 test("bug 2: 3 * 1.1 da exactamente 3.3 en Decimal — el float nativo de JS da 3.3000000000000003", () => {
@@ -106,4 +106,19 @@ test("calculateLineSubtotal rechaza un descuento mayor al bruto de la línea (IN
     () => calculateLineSubtotal(new Prisma.Decimal(1), new Prisma.Decimal(10), new Prisma.Decimal(15)),
     /INVALID_LINE_TOTAL/,
   );
+});
+
+test("auditoría 2026-12-10 #4: el subtotal queda a 2 decimales — 1.5 m × C$12.75 = 19.13, no 19.125 (que el cobro rechazaba)", () => {
+  const subtotal = calculateLineSubtotal(new Prisma.Decimal("1.5"), new Prisma.Decimal("12.75"), new Prisma.Decimal(0));
+  assert.equal(subtotal.toString(), "19.13");
+  const { grandTotal } = aggregateOrderTotals([{ lineSubtotal: subtotal, discountAmount: new Prisma.Decimal(0) }]);
+  assert.ok(grandTotal.eq(new Prisma.Decimal("19.13")), "el POS manda 19.13 y el servidor compara exacto");
+});
+
+test("auditoría 2026-12-10 #9: cambiar solo la cantidad reescala el descuento de campaña (C$44 sobre 1 saco → C$88 sobre 2; de vuelta → C$44)", () => {
+  const d = (v: string | number) => new Prisma.Decimal(v);
+  assert.equal(scaleDiscountToQuantity(d(44), d(1), d(2)).toString(), "88");
+  assert.equal(scaleDiscountToQuantity(d(88), d(2), d(1)).toString(), "44");
+  assert.equal(scaleDiscountToQuantity(d(10), d(3), d(2)).toString(), "6.67", "a 2 decimales");
+  assert.equal(scaleDiscountToQuantity(d(44), d(0), d(2)).toString(), "44", "cantidad previa 0: se deja igual");
 });

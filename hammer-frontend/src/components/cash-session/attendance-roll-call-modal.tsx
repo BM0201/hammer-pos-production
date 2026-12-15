@@ -1,5 +1,6 @@
 "use client";
 
+import { localToday } from "@/lib/format";
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/client/api";
 
@@ -20,11 +21,6 @@ type RollCallData = {
   marks: Array<{ employeeId: string; kind: string; notes: string | null }>;
 };
 
-/** "YYYY-MM-DD" en hora LOCAL del dispositivo (Managua) — no UTC. */
-export function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 /** Simple para el cajero: solo vino o no vino. El detalle lo agrega Master. */
 type SimpleStatus = "PRESENT" | "ABSENT";

@@ -267,14 +267,21 @@ export async function approveStockCount(id: string, actorUserId: string, db: Pri
     return db.stockCount.findUniqueOrThrow({ where: { id } });
   }
 
-  const intakeResult = await createMultiBranchIntake({
-    clientRequestId: `stockcount_${id}`,
-    actorUserId,
-    kind: "PHYSICAL_COUNT",
-    reason: `Conteo ${stockCount.title}`,
-    branchIds: [stockCount.branchId],
-    lines: linesWithDiff,
-  }, db);
+  let intakeResult: Awaited<ReturnType<typeof createMultiBranchIntake>>;
+  try {
+    intakeResult = await createMultiBranchIntake({
+      clientRequestId: `stockcount_${id}`,
+      actorUserId,
+      kind: "PHYSICAL_COUNT",
+      reason: `Conteo ${stockCount.title}`,
+      branchIds: [stockCount.branchId],
+      lines: linesWithDiff,
+    }, db);
+  } catch (error) {
+    // Sin Entrada no hay ajuste: el conteo vuelve a SUBMITTED para poder reaprobarlo.
+    await db.stockCount.update({ where: { id }, data: { status: "SUBMITTED", reviewedById: null, reviewedAt: null } });
+    throw error;
+  }
 
   await db.$transaction([
     db.stockCount.update({ where: { id }, data: { appliedIntakeId: intakeResult.intake.id } }),

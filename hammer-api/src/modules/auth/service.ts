@@ -242,8 +242,9 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
     return cached.payload;
   }
 
-  // Check token revocation and sessionVersion when DB is available.
-  // If DB is unavailable, degrade gracefully instead of crashing pages.
+  // Auditoría 2026-12-10 #18: si la base no responde NO se da por buena la
+  // sesión (antes se cacheaba 30 s sin verificar revocación ni usuario activo).
+  // 401 → el cliente reintenta cuando la base vuelva.
   try {
     const revoked = await isTokenRevoked(raw);
     if (revoked) {
@@ -277,6 +278,7 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
     }
   } catch {
     logRuntimeEnvWarnings();
+    return null;
   }
 
   _sessionCache.set(cacheKey, { payload: session, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });

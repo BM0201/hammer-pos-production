@@ -110,6 +110,8 @@ function createFakeTx(opts: { accounts: FakeAccount[]; users?: Array<{ id: strin
       },
     },
     bankDeposit: {
+      findFirst: async ({ where }: { where: { bankAccountId: string; referenceNumber: string } }) =>
+        deposits.find((d) => (d as unknown as Record<string, unknown>).bankAccountId === where.bankAccountId && (d as unknown as Record<string, unknown>).referenceNumber === where.referenceNumber) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         seq += 1;
         const row = { id: `deposit-${seq}`, ...data } as unknown as FakeDeposit;

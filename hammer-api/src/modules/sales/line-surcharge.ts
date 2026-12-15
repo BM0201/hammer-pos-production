@@ -27,7 +27,7 @@ export async function raiseOrderLinePricesTx(tx: Prisma.TransactionClient, saleO
   const lines = [];
   for (const line of order.lines) {
     const unitPrice = raisedUnitPrice(line.unitPrice, percent);
-    const lineSubtotal = calculateLineSubtotal(line.quantity, unitPrice, line.discountAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const lineSubtotal = calculateLineSubtotal(line.quantity, unitPrice, line.discountAmount);
     await tx.saleOrderLine.update({ where: { id: line.id }, data: { unitPrice, lineSubtotal } });
     lines.push({ lineSubtotal, discountAmount: line.discountAmount });
   }

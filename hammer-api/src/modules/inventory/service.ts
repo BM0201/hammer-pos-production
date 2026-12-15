@@ -1936,9 +1936,10 @@ export async function createOpeningBalanceTx(
     });
     const baseQuantity = stockChange.enteredBaseQty;
     const baseDelta = stockChange.deltaBaseQty;
-    const movementBaseQty = baseDelta.abs();
+    // Con paquetes se recalculan abajo a partir de la composición real (cerrados × factor + sueltos).
+    let movementBaseQty = baseDelta.abs();
     const movementQty = stockChange.movementQuantity;
-    const movementType = baseDelta.lt(0) ? "ADJUSTMENT_OUT" : "ADJUSTMENT_IN";
+    let movementType: "ADJUSTMENT_OUT" | "ADJUSTMENT_IN" = baseDelta.lt(0) ? "ADJUSTMENT_OUT" : "ADJUSTMENT_IN";
 
     const [product, existingSetting] = await Promise.all([
       tx.product.findUniqueOrThrow({
@@ -2042,6 +2043,42 @@ export async function createOpeningBalanceTx(
       let nextQty = input.stockMode === "SET_PHYSICAL_STOCK"
         ? baseQuantity
         : balance.quantityOnHand.plus(baseQuantity);
+      let closedPackageBefore: Prisma.Decimal | null = null;
+      let closedPackageAfter: Prisma.Decimal | null = null;
+      let looseUnitBefore: Prisma.Decimal | null = null;
+      let looseUnitAfter: Prisma.Decimal | null = null;
+      let equivalentBaseBefore: Prisma.Decimal | null = null;
+      let equivalentBaseAfter: Prisma.Decimal | null = null;
+
+      if (conversion?.tracksPackages) {
+        const factor = new Prisma.Decimal(conversion.conversionFactorToBase ?? conversion.conversionFactor);
+        closedPackageBefore = balance.closedPackageQuantity;
+        looseUnitBefore = balance.looseUnitQuantity;
+        equivalentBaseBefore = balance.quantityOnHand;
+        closedPackageAfter = closedPackageBefore;
+        looseUnitAfter = looseUnitBefore;
+
+        // Auditoría 2026-12-10 #10: si el usuario eligió la unidad base
+        // ("500 UNIDAD"), son sueltos aunque el producto sea la presentación
+        // cerrada; antes se guardaban como 500 cajas.
+        if (conversion.isPackagePresentation && !isBaseUnit) {
+          closedPackageAfter = input.stockMode === "SET_PHYSICAL_STOCK"
+            ? requestedQty
+            : closedPackageBefore.add(requestedQty);
+        } else {
+          looseUnitAfter = input.stockMode === "SET_PHYSICAL_STOCK"
+            ? baseQuantity
+            : looseUnitBefore.add(baseQuantity);
+        }
+
+        equivalentBaseAfter = closedPackageAfter.mul(factor).add(looseUnitAfter);
+        nextQty = equivalentBaseAfter;
+        // El kardex refleja lo que de verdad cambió el saldo (antes salía de un
+        // delta sobre el total que ignoraba el otro lado de la composición).
+        const compositionDelta = equivalentBaseAfter.sub(equivalentBaseBefore);
+        movementBaseQty = compositionDelta.abs();
+        movementType = compositionDelta.lt(0) ? "ADJUSTMENT_OUT" : "ADJUSTMENT_IN";
+      }
       // Auditoría 2026-07-22 (ALTO Catálogo): la primera carga de existencias
       // de un producto/sucursal arranca con weightedAverageCost=0 (upsert de
       // arriba). Si el modo es SET_BRANCH_COST y sí viene un costo explícito,
@@ -2062,34 +2099,6 @@ export async function createOpeningBalanceTx(
       const movementUnitCost = isQuantityOnlyCount && movementType === "ADJUSTMENT_OUT"
         ? await quantityOnlyBaseUnitCostTx(tx, input.branchId, input.productId, nextWac, conversion?.conversionFactor)
         : nextWac;
-      let closedPackageBefore: Prisma.Decimal | null = null;
-      let closedPackageAfter: Prisma.Decimal | null = null;
-      let looseUnitBefore: Prisma.Decimal | null = null;
-      let looseUnitAfter: Prisma.Decimal | null = null;
-      let equivalentBaseBefore: Prisma.Decimal | null = null;
-      let equivalentBaseAfter: Prisma.Decimal | null = null;
-
-      if (conversion?.tracksPackages) {
-        const factor = new Prisma.Decimal(conversion.conversionFactorToBase ?? conversion.conversionFactor);
-        closedPackageBefore = balance.closedPackageQuantity;
-        looseUnitBefore = balance.looseUnitQuantity;
-        equivalentBaseBefore = balance.quantityOnHand;
-        closedPackageAfter = closedPackageBefore;
-        looseUnitAfter = looseUnitBefore;
-
-        if (conversion.isPackagePresentation) {
-          closedPackageAfter = input.stockMode === "SET_PHYSICAL_STOCK"
-            ? requestedQty
-            : closedPackageBefore.add(requestedQty);
-        } else {
-          looseUnitAfter = input.stockMode === "SET_PHYSICAL_STOCK"
-            ? baseQuantity
-            : looseUnitBefore.add(baseQuantity);
-        }
-
-        equivalentBaseAfter = closedPackageAfter.mul(factor).add(looseUnitAfter);
-        nextQty = equivalentBaseAfter;
-      }
 
       const movement = await tx.inventoryMovement.create({
         data: {

@@ -11,7 +11,7 @@ import { detectSalesDecisions } from "@/modules/brain/detectors/sales-detector";
 import { detectPurchasingDecisions } from "@/modules/brain/detectors/purchasing-detector";
 import { detectSecurityDecisions } from "@/modules/brain/detectors/security-detector";
 import { detectSystemDecisions } from "@/modules/brain/detectors/system-detector";
-import { makeDecisionFingerprint, riskScoreFor } from "@/modules/brain/scoring";
+import { makeDecisionFingerprint, riskScoreFor, severityRank } from "@/modules/brain/scoring";
 import type { KnownDetectorKey } from "@/modules/brain/detector-registry";
 import { businessDateFromInput, businessDateFromNow, operationalWindow } from "@/modules/operations/business-date";
 import { persistBrainDecisions, autoResolveNotRedetected, acquireScanRunLockTx, shouldAutoCloseAfterScan } from "@/modules/brain/service";
@@ -268,7 +268,9 @@ export async function runBrainScan(input: ScanBrainInput & { actorUserId?: strin
         .filter((draft) => mode !== "QUICK_SCAN" || ["CRITICAL", "HIGH"].includes(draft.severity));
       seenByDetector.set(detector.key, filtered.map((draft) => makeDecisionFingerprint(draft.fingerprintParts)));
       const capped = filtered.length > limits.maxIssues;
-      const kept = filtered.slice(0, limits.maxIssues);
+      // Auditoría 2026-12-10 #17: el tope se aplicaba en orden de llegada y las
+      // CRÍTICAS que salían después de 150 "sin costo" nunca se guardaban.
+      const kept = (capped ? [...filtered].sort((a, b) => severityRank(b.severity) - severityRank(a.severity)) : filtered).slice(0, limits.maxIssues);
       for (const draft of kept) allDrafts.push({ ...draft, detectorKey: detector.key });
       detectorSummaries.push({ key: detector.key, category: detector.category, ok: true, count: kept.length, capped, truncated: result.value.truncated, ms: result.value.ms });
     });

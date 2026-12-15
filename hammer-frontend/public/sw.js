@@ -18,7 +18,7 @@
 // "hammer-pos-v3" que queda commiteado acá es solo el default para `npm run
 // dev` (que nunca corre `next build`, así que nunca dispara el postbuild) —
 // en cualquier build real, este string sale sobrescrito.
-const CACHE = "hammer-pos-Z7akgfJtGmlocTw7CilxJ";
+const CACHE = "hammer-pos-edsVHffWGlVL7irsJRmAn";
 const PRECACHE = ["/"];
 
 self.addEventListener("install", (event) => {

@@ -146,6 +146,15 @@ export async function updateOfflineSale(sale: OfflineSale): Promise<void> {
   });
 }
 
+export async function deleteOfflineSale(offlineId: string): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction("queue", "readwrite").objectStore("queue").delete(offlineId);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
 export async function getPendingCount(): Promise<number> {
   const queue = await getOfflineQueue();
   return queue.filter(s => s.status === "PENDING_SYNC" || s.status === "SYNC_FAILED").length;

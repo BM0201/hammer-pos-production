@@ -9,9 +9,11 @@ type Props = {
   syncState: SyncState;
   lastSyncResult: { synced: number; failed: number } | null;
   onSync: () => void;
+  failedSales?: Array<{ offlineId: string; grandTotal: number; createdAt: string; syncError?: string }>;
+  onDiscard?: (offlineId: string) => void;
 };
 
-export function OfflineBanner({ isOffline, pendingCount, syncState, lastSyncResult, onSync }: Props) {
+export function OfflineBanner({ isOffline, pendingCount, syncState, lastSyncResult, onSync, failedSales = [], onDiscard }: Props) {
   if (!isOffline && pendingCount === 0 && syncState === "idle") return null;
 
   // Online and done syncing
@@ -42,19 +44,34 @@ export function OfflineBanner({ isOffline, pendingCount, syncState, lastSyncResu
   // Online but has pending/failed sales
   if (!isOffline && pendingCount > 0) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm"
+      <div className="space-y-2 rounded-xl px-3 py-2 text-sm"
         style={{ background: "var(--color-warning-100)", color: "var(--color-warning-700)", border: "0.5px solid var(--color-warning-300)" }}>
-        <div className="flex items-center gap-2">
-          <CloudOff className="h-4 w-4 shrink-0" />
-          <span>{pendingCount} venta{pendingCount !== 1 ? "s" : ""} pendiente{pendingCount !== 1 ? "s" : ""} de sincronización.</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CloudOff className="h-4 w-4 shrink-0" />
+            <span>{pendingCount} venta{pendingCount !== 1 ? "s" : ""} pendiente{pendingCount !== 1 ? "s" : ""} de sincronización.</span>
+          </div>
+          <button
+            onClick={onSync}
+            className="rounded-lg px-3 py-1 text-xs font-medium transition-colors"
+            style={{ background: "var(--btn-warning-bg)", color: "#fff" }}
+          >
+            Sincronizar
+          </button>
         </div>
-        <button
-          onClick={onSync}
-          className="rounded-lg px-3 py-1 text-xs font-medium transition-colors"
-          style={{ background: "var(--btn-warning-bg)", color: "#fff" }}
-        >
-          Sincronizar
-        </button>
+        {failedSales.map((sale) => (
+          <div key={sale.offlineId} className="flex items-center justify-between gap-2 text-xs">
+            <span>
+              Venta de C$ {sale.grandTotal.toFixed(2)} ({new Date(sale.createdAt).toLocaleString("es-NI")}): el servidor la rechazó
+              {sale.syncError ? ` — ${sale.syncError}` : ""}. Si ya se cobró a mano, descártala.
+            </span>
+            {onDiscard ? (
+              <button type="button" onClick={() => onDiscard(sale.offlineId)} className="shrink-0 rounded-lg border px-2 py-1 font-medium" style={{ borderColor: "var(--color-warning-600)" }}>
+                Descartar
+              </button>
+            ) : null}
+          </div>
+        ))}
       </div>
     );
   }

@@ -21,7 +21,7 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { money, fmtDateNumeric } from "@/lib/format";
+import { money, fmtDateNumeric, localToday } from "@/lib/format";
 import { DEFAULT_PAYROLL_RATES, splitNetPayBiweekly, MES_LARGO, type PayrollBreakdown, type PayrollRates } from "@/components/finance/payroll-calc";
 import { usePaydayForMonth, type PaydayForMonthEntry } from "@/components/finance/use-payday-for-month";
 import toast from "react-hot-toast";
@@ -719,7 +719,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
         </select>
         {activeTab === "employees" && (
           <button
-            onClick={() => { setShowForm(true); setEditingId(null); setForm({ fullName: "", position: "Vendedor", branchId: branches[0]?.id ?? "", monthlySalary: "", startDate: new Date().toISOString().slice(0, 10), inssSalary: "", inssMode: "LEY", inssFixed: "", applyIrRetention: false, nationalId: "" }); }}
+            onClick={() => { setShowForm(true); setEditingId(null); setForm({ fullName: "", position: "Vendedor", branchId: branches[0]?.id ?? "", monthlySalary: "", startDate: localToday(), inssSalary: "", inssMode: "LEY", inssFixed: "", applyIrRetention: false, nationalId: "" }); }}
             className="ml-auto flex items-center gap-2 bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
           >
             <Plus className="h-4 w-4" /> Agregar Empleado

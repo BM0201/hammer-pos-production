@@ -68,16 +68,16 @@ export async function detectInventoryDecisions(ctx: BrainDetectorContext): Promi
       (row) => row.id,
       { pageSize: 500, deadlineAt: readDeadline(0.35) },
     ),
-    prisma.saleOrderLine.findMany({
+    // Auditoría 2026-12-10 #17: antes era findMany take 2000 sin orderBy — una
+    // muestra distinta cada hora, así que las alertas se cerraban y reabrían.
+    prisma.saleOrderLine.groupBy({
+      by: ["productId", "branchId"],
+      _sum: { quantity: true },
       where: {
-        saleOrder: {
-          // J: use dateTo so DEEP_SCAN only counts sales within the specified range
-          createdAt: { gte: ctx.since, lte: ctx.dateTo },
-          ...(ctx.branchId ? { branchId: ctx.branchId } : {}),
-        },
+        branchId: ctx.branchId ?? { not: null },
+        // J: use dateTo so DEEP_SCAN only counts sales within the specified range
+        saleOrder: { createdAt: { gte: ctx.since, lte: ctx.dateTo } },
       },
-      select: { productId: true, quantity: true, saleOrder: { select: { branchId: true } } },
-      take: 2000,
     }),
     prisma.inventoryMovement.findMany({
       where: {
@@ -95,9 +95,9 @@ export async function detectInventoryDecisions(ctx: BrainDetectorContext): Promi
   const salesByBranchProduct = new Map<string, number>();
   const salesByProduct = new Map<string, number>();
   for (const line of recentLines) {
-    const qty = n(line.quantity);
+    const qty = n(line._sum.quantity);
     salesByProduct.set(line.productId, (salesByProduct.get(line.productId) ?? 0) + qty);
-    const key = `${line.saleOrder.branchId}:${line.productId}`;
+    const key = `${line.branchId}:${line.productId}`;
     salesByBranchProduct.set(key, (salesByBranchProduct.get(key) ?? 0) + qty);
   }
 

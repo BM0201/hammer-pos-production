@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { money } from "@/lib/format";
+import { money, localToday } from "@/lib/format";
 import { EmployeeManager, POSITIONS } from "@/components/payroll/employee-manager";
 import { BiweeklyCutsPanel } from "@/components/payroll/biweekly-cuts-panel";
 import { AguinaldoCalculator } from "@/components/payroll/aguinaldo-calculator";
@@ -387,7 +387,7 @@ export function PayrollFinancePanel() {
       position: "Vendedor",
       branchId: selectedBranch || branches[0]?.id || "",
       monthlySalary: "",
-      startDate: new Date().toISOString().slice(0, 10),
+      startDate: localToday(),
       applyIrRetention: false,
       inssSalary: "",
       nationalId: "",

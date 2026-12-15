@@ -242,7 +242,7 @@ export function ShipmentsTab({ branches, branchId, onChanged }: { branches: Bran
       )}
 
       {cancelling && (
-        <ConfirmDialog title="¿Cancelar este envío?" message={`${cancelling.fromBranch.name} a ${cancelling.toBranch.name}, ${cancelling.lines.length} producto(s). No se ha movido nada del inventario.`} confirmLabel="Cancelar envío" busy={busy} onCancel={() => setCancelling(null)} onConfirm={() => cancel(cancelling)} />
+        <ConfirmDialog title="¿Cancelar este envío?" message={`${cancelling.fromBranch.name} a ${cancelling.toBranch.name}, ${cancelling.lines.length} producto(s). ${ON_THE_WAY.includes(cancelling.status) ? "Lo que ya salió y no se recibió vuelve al inventario de origen." : "No se ha movido nada del inventario."}`} confirmLabel="Cancelar envío" busy={busy} onCancel={() => setCancelling(null)} onConfirm={() => cancel(cancelling)} />
       )}
 
       {receiving && (

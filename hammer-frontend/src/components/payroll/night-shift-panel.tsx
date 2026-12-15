@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { fmtTimeShort } from "@/lib/format";
-import { localToday } from "@/components/cash-session/attendance-roll-call-modal";
+import { localToday } from "@/lib/format";
 
 type NightStaff = {
   id: string;

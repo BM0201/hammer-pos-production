@@ -61,7 +61,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
   // (no bloquea la venta si el estado no se pudo consultar).
   const [rollCallStatus, setRollCallStatus] = useState<"checking" | "needed" | "clear">("checking");
 
-  const { isOffline, pendingCount, syncState, lastSyncResult, syncQueue, refreshPendingCount } = useOfflineMode();
+  const { isOffline, pendingCount, syncState, lastSyncResult, syncQueue, refreshPendingCount, failedSales, discardSale } = useOfflineMode();
   const offlineCart = useOfflineCart();
 
   const { loadRealtimeSummary } = usePosRealtimeSummary(branchId);
@@ -412,6 +412,8 @@ export function BranchPos({ branchId }: { branchId: string }) {
         pendingCount={pendingCount}
         syncState={syncState}
         lastSyncResult={lastSyncResult}
+        failedSales={failedSales}
+        onDiscard={(id) => { void discardSale(id); }}
         onSync={syncQueue}
       />
 

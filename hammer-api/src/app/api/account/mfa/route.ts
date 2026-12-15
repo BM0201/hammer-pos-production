@@ -62,8 +62,12 @@ export async function POST(req: Request) {
   }
 
   const ctx = getAuditContext(req);
-  const result = await initMfaSetup(session.userId, session.username, ctx);
-  return ok(result, 201);
+  try {
+    const result = await initMfaSetup(session.userId, session.username, ctx);
+    return ok(result, 201);
+  } catch (err) {
+    return toHttpErrorResponse(err);
+  }
 }
 
 const confirmSchema = z.object({ code: z.string().length(6) });

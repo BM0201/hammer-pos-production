@@ -6,7 +6,7 @@ import type { Route } from "next";
 import { Calculator, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { apiFetch } from "@/lib/client/api";
-import { money } from "@/lib/format";
+import { money, localToday } from "@/lib/format";
 import {
   computeMonthlyBreakdown,
   DEFAULT_LEGAL_RATES,
@@ -88,7 +88,7 @@ function getErrorMessage(payload: unknown, fallback: string) {
 
 export function EmployeeProfileDrawer({ employee, rates, includeProvisions = true, onClose, onChanged, editHref, onEdit, onGoToPayroll }: Props) {
   const [vacationFormOpen, setVacationFormOpen] = useState(false);
-  const [vacationForm, setVacationForm] = useState({ date: new Date().toISOString().slice(0, 10), days: "", kind: "GOZADAS" as "GOZADAS" | "PAGADAS" });
+  const [vacationForm, setVacationForm] = useState({ date: localToday(), days: "", kind: "GOZADAS" as "GOZADAS" | "PAGADAS" });
   const [vacationSaving, setVacationSaving] = useState(false);
 
   const [liquidationOpen, setLiquidationOpen] = useState(false);
@@ -99,7 +99,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
 
   useEffect(() => {
     setVacationFormOpen(false);
-    setVacationForm({ date: new Date().toISOString().slice(0, 10), days: "", kind: "GOZADAS" });
+    setVacationForm({ date: localToday(), days: "", kind: "GOZADAS" });
     setLiquidationOpen(false);
     setSettlementKind("ROLLOVER");
     setSeveranceCausal("DESPIDO_SIN_CAUSA");
@@ -133,7 +133,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
       }
       toast.success(vacationForm.kind === "GOZADAS" ? "Vacaciones gozadas registradas" : "Vacaciones pagadas registradas");
       setVacationFormOpen(false);
-      setVacationForm({ date: new Date().toISOString().slice(0, 10), days: "", kind: "GOZADAS" });
+      setVacationForm({ date: localToday(), days: "", kind: "GOZADAS" });
       await onChanged();
     } catch {
       toast.error("Error de conexión");
@@ -378,7 +378,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
               <div className="mb-2 grid grid-cols-1 gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-alt)] p-2.5 sm:grid-cols-4">
                 <label className="grid gap-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
                   Fecha
-                  <input type="date" max={new Date().toISOString().slice(0, 10)} value={vacationForm.date} onChange={(e) => setVacationForm({ ...vacationForm, date: e.target.value })} className="hm-input rounded-md text-xs font-normal normal-case" />
+                  <input type="date" max={localToday()} value={vacationForm.date} onChange={(e) => setVacationForm({ ...vacationForm, date: e.target.value })} className="hm-input rounded-md text-xs font-normal normal-case" />
                 </label>
                 <label className="grid gap-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
                   Días

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { consumeSharedStockForSaleTx } from "@/modules/inventory/service";
 import { logAuditEvent } from "@/modules/audit/service";
 import { getEffectiveProductPricing } from "@/modules/catalog/effective-pricing";
-import { getMaxDiscountPercentForRole, validateDiscountForRole } from "@/modules/sales/discount-policy";
+import { computeDiscountAgainstCatalogPrice, getMaxDiscountPercentForRole, validateDiscountForRole } from "@/modules/sales/discount-policy";
 import { resolvePolicyForProduct } from "@/modules/pricing/category-policy-service";
 import { buildCommercialIntelligenceForProduct } from "@/modules/pricing/commercial-intelligence";
 import { aggregateOrderTotals, calculateLineSubtotal } from "@/modules/sales/totals";
@@ -128,9 +128,15 @@ export async function syncOfflineSale(input: OfflineSyncInput) {
     const quantity = new Prisma.Decimal(line.quantity);
     const unitPrice = new Prisma.Decimal(line.unitPrice);
     const discountAmount = new Prisma.Decimal(line.discountAmount);
-    const discountPerUnit = quantity.gt(0) ? discountAmount.div(quantity) : new Prisma.Decimal(0);
-    const netUnitPriceAfterDiscount = unitPrice.sub(discountPerUnit);
-    const discountPercent = unitPrice.gt(0) ? discountPerUnit.div(unitPrice).mul(100) : new Prisma.Decimal(0);
+    // Auditoría 2026-12-10 #15: el % se medía contra el unitPrice que manda el
+    // dispositivo (unitPrice 300 para catálogo 440 pasaba como 0%). Misma
+    // referencia que la venta en línea: el precio de catálogo.
+    const { netUnitPriceAfterDiscount, discountPercent } = computeDiscountAgainstCatalogPrice({
+      catalogPrice: pricing.effectivePrice,
+      unitPrice,
+      discountAmount,
+      quantity: quantity.gt(0) ? quantity : new Prisma.Decimal(1),
+    });
 
     const policy = validateDiscountForRole({
       role: input.actorRole,

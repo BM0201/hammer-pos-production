@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
-import { computeOrderDebt, getPurchaseOrderPayable, listSupplierPayables } from "@/modules/purchase-orders/payables";
+import { canonicalizeDebtLines, computeOrderDebt, getPurchaseOrderPayable, listSupplierPayables } from "@/modules/purchase-orders/payables";
 
 /**
  * prompt-cxp.md Fase 1 — computeOrderDebt es la regla central: la deuda de
@@ -100,6 +100,8 @@ function createFakeDb(input: {
   // para los tests que no les importa la fecha (occurredAt lejano en el pasado).
   const paidEntries = input.paidEntries ?? Object.entries(input.paidByOrder ?? {}).map(([purchaseOrderId, amount]) => ({ purchaseOrderId, amount, occurredAt: new Date("2020-01-01T00:00:00Z") }));
   return {
+    // Sin fusión en estas fixtures: la resolución al canónico devuelve el mismo producto.
+    productStockGroupMember: { findFirst: async () => null },
     purchaseOrder: {
       findUniqueOrThrow: async () => input.po,
       findMany: async (args: { where: { date?: { lte: Date } } }) =>
@@ -271,4 +273,21 @@ test("listSupplierPayables: onlyOpen excluye órdenes ya saldadas por completo",
 
   const resultOpen = await listSupplierPayables({ onlyOpen: true }, db);
   assert.equal(resultOpen.length, 0, "con onlyOpen, una orden con balance 0 no debe listarse");
+});
+
+test("auditoría 2026-12-10 #5: la línea del pedido es el quintal y el movimiento la varilla — el IVA se resuelve al canónico y por factor", () => {
+  // 10 quintales a C$1,000 + IVA C$150 por quintal; factor 20 varillas por quintal.
+  const resolutions = new Map([["quintal", { inventoryProductId: "varilla", conversion: { conversionFactor: new Prisma.Decimal(20) } }]]);
+  const lines = canonicalizeDebtLines([{ productId: "quintal", unitTaxAmount: 150 }], resolutions);
+  assert.deepEqual(lines, [{ productId: "varilla", unitTaxAmount: 7.5 }]);
+
+  const debt = computeOrderDebt({
+    lines,
+    movements: [{ productId: "varilla", quantity: 200, unitCost: 50 }], // 200 varillas × C$50 = C$10,000
+  });
+  assert.equal(debt, 11500, "antes el IVA quedaba en 0 (C$10,000) porque quintal ≠ varilla");
+});
+
+test("canonicalizeDebtLines: sin fusión deja la línea igual", () => {
+  assert.deepEqual(canonicalizeDebtLines([{ productId: "p1", unitTaxAmount: 7.5 }], new Map()), [{ productId: "p1", unitTaxAmount: 7.5 }]);
 });

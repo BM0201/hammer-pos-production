@@ -233,10 +233,21 @@ test("LA QUE IMPORTA — doble cancelTransfer: el segundo falla", async () => {
   assert.equal(transfer.status, "CANCELLED");
 });
 
-test("cancelTransfer en transito: conserva el mensaje de negocio especifico (no ALREADY_PROCESSED)", async () => {
-  const { tx } = createTransferFakeStore({ status: "IN_TRANSIT" });
-  await assert.rejects(
-    () => cancelTransferTx(tx, TRANSFER_ID, "user-1"),
-    /No se puede cancelar un traslado en transito/,
-  );
+test("auditoría 2026-12-10 #12: cancelar un traslado en transito devuelve al origen lo despachado y no recibido", async () => {
+  // 20 despachados, 15 recibidos en destino: los 5 que volvieron en el camión no estaban en ningún saldo.
+  const { tx, transfer, movements, balances } = createTransferFakeStore({ status: "PARTIALLY_RECEIVED", quantityRequested: 20, quantityDispatched: 20, quantityReceived: 15, originStock: 980 });
+  const result = await cancelTransferTx(tx, TRANSFER_ID, "user-1");
+  assert.equal(result.status, "CANCELLED");
+  assert.equal(transfer.status, "CANCELLED");
+  const returned = movements.filter((m) => m.movementType === "TRANSFER_IN");
+  assert.equal(returned.length, 1);
+  assert.equal(Number(returned[0].quantity), 5);
+  assert.equal(returned[0].branchId, FROM_BRANCH_ID, "vuelve al ORIGEN, no al destino");
+  assert.equal(Number(balances.get(`${FROM_BRANCH_ID}:${PRODUCT_ID}`)!.quantityOnHand), 985);
+});
+
+test("cancelar un traslado en transito ya recibido por completo no mueve nada", async () => {
+  const { tx, movements } = createTransferFakeStore({ status: "IN_TRANSIT", quantityDispatched: 20, quantityReceived: 20 });
+  await cancelTransferTx(tx, TRANSFER_ID, "user-1");
+  assert.equal(movements.length, 0);
 });

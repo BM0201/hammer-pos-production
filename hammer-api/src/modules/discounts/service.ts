@@ -228,8 +228,8 @@ export function calculateDiscountForProduct(
       }
     }
   }
-  // Discount cannot exceed unit price
-  return Math.min(totalDiscount, unitPrice);
+  // Discount cannot exceed unit price; a 2 decimales (15% de 365.50 daba 54.8249999…)
+  return Math.round(Math.min(totalDiscount, unitPrice) * 100) / 100;
 }
 
 export type DiscountSuggestion = {

@@ -25,6 +25,7 @@ import { createInventoryMovementTx } from "@/modules/inventory/service";
 import { convertBaseUnitCostToSaleUnitCost } from "@/modules/inventory/unit-conversion";
 import { refreshOperationalDaySummaryTx, businessDateFromNow, sweepDayToAwaitingReviewTx } from "@/modules/operations/service";
 import { cancelSaleOrderTx, isSaleOrderReturnable } from "@/modules/sales/service";
+import { reverseSaleTenderEntriesTx } from "@/modules/treasury/service";
 import type { CashRefundHandling } from "@/modules/sales/cancellation-cash-policy";
 
 type Actor = {
@@ -723,8 +724,10 @@ export async function executeSaleReturn(returnId: string, input: ExecuteSaleRetu
       });
     } else {
       if (input.refundMethod === RefundMethod.CASH) {
-        const session = await tx.cashSession.findUniqueOrThrow({ where: { id: input.cashSessionId! } });
+        const session = await tx.cashSession.findUniqueOrThrow({ where: { id: input.cashSessionId! }, include: { physicalCashBox: { select: { branchId: true } } } });
         if (session.status !== CashSessionStatus.OPEN) throw new Error("CASH_SESSION_NOT_OPEN");
+        // El cliente manda el cashSessionId: sin esto, el reembolso podía salir de la gaveta de otra sucursal.
+        if (session.physicalCashBox.branchId !== saleReturn.branchId) throw new Error("CASH_BOX_BRANCH_MISMATCH");
         if (session.operationalDayId) await refreshOperationalDaySummaryTx(tx, session.operationalDayId);
         await tx.cashMovement.create({
           data: {
@@ -737,6 +740,17 @@ export async function executeSaleReturn(returnId: string, input: ExecuteSaleRetu
           },
         });
         await syncCashSessionSnapshotTx(tx, session.id);
+      } else if (input.refundMethod === RefundMethod.TRANSFER || input.refundMethod === RefundMethod.CARD) {
+        // El reembolso digital sale de la cuenta donde entró la venta (Tesorería).
+        await reverseSaleTenderEntriesTx(tx, {
+          paymentIds: saleReturn.saleOrder.payments.map((p) => p.id),
+          orderNumber: saleReturn.saleOrder.orderNumber,
+          amount: totalRefundable.toNumber(),
+          method: input.refundMethod,
+          occurredAt: new Date(),
+          createdByUserId: actor.userId,
+          notes: `Devolución ${saleReturn.returnNumber}`,
+        });
       }
       const refund = await tx.refund.create({
         data: {

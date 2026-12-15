@@ -9,6 +9,7 @@ import { isMaster } from "@/modules/rbac/guards";
 import { toHttpErrorResponse } from "@/lib/http";
 import { requireCsrf } from "@/modules/security/csrf";
 import { ok, fail } from "@/lib/api/response";
+import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
 import {
   approveSaleCancellation,
@@ -29,6 +30,17 @@ import { MATERIAL_PURCHASE_REFERENCE, executeApprovedMaterialPurchase, changeMat
 // Devoluciones/Cancelaciones (que tienen su propio estado real y ya se
 // desincronizaban si se resolvían desde aquí). Esta ruta ahora ramifica por
 // referenceType y delega/ejecuta la acción de negocio correspondiente.
+// Auditoría 2026-12-10 #6: la solicitud se marca APPROVED en su propia
+// transacción y la acción real corre después; si esa acción falla, la
+// solicitud quedaba aprobada sin aplicarse y sin poder reintentar
+// (APPROVAL_ALREADY_RESOLVED). Se reabre para que Master pueda repetirla.
+async function reopenAfterExecutionFailure(requestId: string) {
+  await prisma.approvalRequest.update({
+    where: { id: requestId },
+    data: { status: "REQUESTED", resolvedByUserId: null, resolvedAt: null, resolutionNotes: null },
+  });
+}
+
 async function denySelfReview(request: { requestedByUserId: string; branchId: string; id: string }, actorUserId: string) {
   try {
     assertNoSelfApproval(request.requestedByUserId, actorUserId);
@@ -111,7 +123,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         try {
           const payload = approval.payloadJson as { desiredQuantity?: number } | null;
           const desiredQuantity = Number(payload?.desiredQuantity ?? NaN);
-          if (Number.isFinite(desiredQuantity)) {
+          // Antes, sin cantidad se aprobaba en silencio y el stock no se movía.
+          if (!Number.isFinite(desiredQuantity)) throw new Error("STOCK_ADJUSTMENT_PAYLOAD_MISSING");
+          {
             // Se recalcula contra el stock ACTUAL (no el snapshot guardado al
             // solicitar) — el inventario pudo moverse entre la solicitud y la
             // aprobación (otra venta, otro ajuste, una recepción de compra).
@@ -146,6 +160,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
               reason: executionError instanceof Error ? executionError.message : "UNKNOWN",
             },
           });
+          await reopenAfterExecutionFailure(id);
           throw executionError;
         }
       }
@@ -178,6 +193,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
               reason: executionError instanceof Error ? executionError.message : "UNKNOWN",
             },
           });
+          await reopenAfterExecutionFailure(id);
           throw executionError;
         }
       }
@@ -211,6 +227,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
               reason: executionError instanceof Error ? executionError.message : "UNKNOWN",
             },
           });
+          await reopenAfterExecutionFailure(id);
           throw executionError;
         }
       }
@@ -239,6 +256,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
             entityId: approval.id,
             metadataJson: { employeeId: approval.referenceId, reason: executionError instanceof Error ? executionError.message : "UNKNOWN" },
           });
+          await reopenAfterExecutionFailure(id);
           throw executionError;
         }
       }
@@ -322,6 +340,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
               reason: executionError instanceof Error ? executionError.message : "UNKNOWN",
             },
           });
+          await reopenAfterExecutionFailure(id);
           throw executionError;
         }
       }

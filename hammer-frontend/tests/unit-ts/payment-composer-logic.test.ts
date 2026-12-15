@@ -20,7 +20,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { quickCashAmounts, quickUsdAmounts, splitUsdPlusCordobas, usdToNio, retentionCharge, withCashCoveringRest } from "@/components/payments/payment-composer";
+import { cardCharge, quickCashAmounts, quickUsdAmounts, splitUsdPlusCordobas, usdToNio, retentionCharge, withCashCoveringRest } from "@/components/payments/payment-composer";
 
 type TenderMethod = "CASH" | "CARD" | "TRANSFER";
 type DraftLine = { id: string; method: TenderMethod; amountRaw: string; receivedRaw: string; referenceNumber: string; bankAccountId: string };
@@ -319,4 +319,14 @@ it("varias formas: el efectivo cubre lo que dejan dólares, tarjeta y transferen
   assert.equal(withCashCoveringRest([{ method: "CARD", amountRaw: "4900" }, { method: "CASH", amountRaw: "" }], 4900)[1].amountRaw, "0");
   // Sin efectivo no cambia nada.
   assert.deepEqual(withCashCoveringRest([{ method: "CARD", amountRaw: "100" }], 4900), [{ method: "CARD", amountRaw: "100" }]);
+});
+
+it("auditoría 2026-12-10 #20: cardCharge redondea igual que el servidor (Decimal HALF_UP) en los .25/.75", () => {
+  assert.equal(cardCharge(466.25), 494.23); // 466.25 × 0.06 = 27.975 → 27.98
+  assert.equal(cardCharge(2.75), 2.92); // 0.165 → 0.17
+  assert.equal(cardCharge(440), 466.4);
+});
+
+it("auditoría 2026-12-10 #20: retentionCharge con % de 2 decimales coincide con lo que exige el servidor", () => {
+  assert.deepEqual(retentionCharge([{ quantity: 1, unitPrice: 1000, discountAmount: 0 }], 0, 1.33), { invoice: 1013.3, retention: 13.48, toPay: 999.82 });
 });

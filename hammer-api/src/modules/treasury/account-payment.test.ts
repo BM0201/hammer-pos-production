@@ -35,6 +35,8 @@ function createFakeTx(opts: {
   let seq = 0;
 
   const tx = {
+    // Sin fusión en estas fixtures (payables resuelve cada línea al canónico).
+    productStockGroupMember: { findFirst: async () => null },
     treasuryAccount: {
       findUniqueOrThrow: async ({ where }: { where: { id: string } }) => {
         const acc = accounts.get(where.id);

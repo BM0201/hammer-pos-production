@@ -769,6 +769,104 @@ export async function recordSaleTenderEntriesTx(
   }
 }
 
+/**
+ * Reparte un monto a revertir entre las entradas IN de una orden, en orden.
+ * Sin `amount` revierte todas completas (anulación); con `amount` corta al
+ * llegar (devolución parcial). Puro, para probarse sin BD.
+ */
+export function allocateTenderReversal(
+  entries: Array<{ accountId: string; amount: number }>,
+  amount?: number,
+): Array<{ accountId: string; amount: number }> {
+  let remaining = amount ?? Number.POSITIVE_INFINITY;
+  const out: Array<{ accountId: string; amount: number }> = [];
+  for (const entry of entries) {
+    if (remaining <= 0) break;
+    const take = Math.min(entry.amount, remaining);
+    if (take > 0) out.push({ accountId: entry.accountId, amount: take });
+    remaining -= take;
+  }
+  return out;
+}
+
+/**
+ * Contraparte de recordSaleTenderEntriesTx al anular o devolver: lo que
+ * entró por TRANSFER/CARD de esos pagos sale de la misma cuenta (OUT,
+ * RECONCILIATION, reference = número de orden). Antes la anulación solo
+ * marcaba el Payment VOIDED y el saldo del banco se quedaba con la venta.
+ * Igual que la entrada, nunca tumba la operación: si algo falla, audit y sigue.
+ */
+export async function reverseSaleTenderEntriesTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    paymentIds: string[];
+    orderNumber: string;
+    /** Sin monto = anulación completa; con monto = devolución parcial. */
+    amount?: number;
+    /** Solo entradas de este método (devolución por TRANSFER o CARD). */
+    method?: "TRANSFER" | "CARD";
+    occurredAt: Date;
+    createdByUserId: string;
+    notes: string;
+  },
+) {
+  if (input.paymentIds.length === 0) return;
+  try {
+    const tenders = await tx.paymentTender.findMany({ where: { paymentId: { in: input.paymentIds } }, select: { id: true } });
+    const entryTypes: TreasuryEntryType[] = input.method === "TRANSFER" ? ["SALE_TRANSFER"] : input.method === "CARD" ? ["SALE_CARD"] : ["SALE_TRANSFER", "SALE_CARD"];
+    const [entries, reversed] = await Promise.all([
+      tx.treasuryEntry.findMany({
+        where: { paymentTenderId: { in: tenders.map((t) => t.id) }, direction: "IN", entryType: { in: entryTypes } },
+        select: { accountId: true, amount: true },
+        orderBy: { occurredAt: "asc" },
+      }),
+      // Una devolución parcial previa ya sacó parte: la anulación solo revierte el resto.
+      tx.treasuryEntry.aggregate({
+        where: { reference: input.orderNumber, direction: "OUT", entryType: "RECONCILIATION" },
+        _sum: { amount: true },
+      }),
+    ]);
+    const totalIn = entries.reduce((sum, e) => sum + Number(e.amount), 0);
+    const alreadyOut = Number(reversed._sum.amount ?? 0);
+    const amount = Math.min(input.amount ?? totalIn, totalIn - alreadyOut);
+    if (entries.length === 0 || amount <= 0) {
+      if (input.amount) {
+        await logAuditEvent({
+          actorUserId: input.createdByUserId,
+          module: "treasury",
+          action: "TREASURY_REVERSAL_SKIPPED_NO_ENTRY",
+          entityType: "SaleOrder",
+          entityId: input.orderNumber,
+          metadataJson: { method: input.method ?? null, amount: input.amount },
+        });
+      }
+      return;
+    }
+    for (const part of allocateTenderReversal(entries.map((e) => ({ accountId: e.accountId, amount: Number(e.amount) })), amount)) {
+      await createTreasuryEntryTx(tx, {
+        accountId: part.accountId,
+        direction: "OUT",
+        amount: part.amount,
+        entryType: "RECONCILIATION",
+        counterpartyType: "CUSTOMER",
+        occurredAt: input.occurredAt,
+        reference: input.orderNumber,
+        notes: input.notes,
+        createdByUserId: input.createdByUserId,
+      });
+    }
+  } catch (error) {
+    await logAuditEvent({
+      actorUserId: input.createdByUserId,
+      module: "treasury",
+      action: "TREASURY_ENTRY_WRITE_FAILED",
+      entityType: "SaleOrder",
+      entityId: input.orderNumber,
+      metadataJson: { reversal: true, error: error instanceof Error ? error.message : String(error) },
+    });
+  }
+}
+
 // ─── Depósitos confirmados (§3, §7 pruebas 6-7) ───────────────────────────
 
 /**
@@ -841,6 +939,7 @@ export async function confirmBankDepositTx(
   // se podía confirmar un depósito de efectivo en córdobas contra una
   // cuenta en dólares (o inactiva, o no bancaria) sin que nada lo impidiera.
   await assertCashDepositTargetTx(tx, input.bankAccountId);
+  await assertNoDuplicateBankDepositTx(tx, input.bankAccountId, input.referenceNumber);
 
   const deposit = await tx.bankDeposit.create({
     data: {
@@ -1459,6 +1558,20 @@ type DirectDepositInput = {
  * Devuelve la cuenta completa para que el caller no tenga que volver a
  * buscarla si necesita otro campo (p.ej. branchId en sendCashOutToCustodyTx).
  */
+/**
+ * La misma boleta en la misma cuenta ya fue depositada: un doble clic o
+ * reintento de red creaba dos depósitos reales (lo de Rivas, 2026-12-01).
+ * Sin boleta no hay cómo saberlo; ahí sigue valiendo solo el saldo de custodia.
+ */
+export async function assertNoDuplicateBankDepositTx(tx: Prisma.TransactionClient, bankAccountId: string, referenceNumber?: string | null) {
+  const ref = referenceNumber?.trim();
+  if (!ref) return;
+  const existing = await tx.bankDeposit.findFirst({ where: { bankAccountId, referenceNumber: ref, voidedAt: null }, select: { id: true } });
+  if (existing) {
+    throw new Error(`CONFLICT: ya existe un depósito con la boleta ${ref} en esta cuenta; si es otro depósito, usá otra referencia`);
+  }
+}
+
 export async function assertCashDepositTargetTx(tx: Prisma.TransactionClient, bankAccountId: string) {
   const account = await tx.treasuryAccount.findUniqueOrThrow({ where: { id: bankAccountId } });
   if (account.type !== "BANK") {
@@ -1521,6 +1634,7 @@ export async function depositBranchCashDirectTx(
   }
 
   await assertCashDepositTargetTx(tx, input.bankAccountId);
+  await assertNoDuplicateBankDepositTx(tx, input.bankAccountId, input.referenceNumber);
 
   const deposit = await tx.bankDeposit.create({
     data: {

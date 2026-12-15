@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getOfflineQueue, getPendingCount, updateOfflineSale } from "@/lib/offline-db";
+import { deleteOfflineSale, getOfflineQueue, updateOfflineSale, type OfflineSale } from "@/lib/offline-db";
 import { apiFetch } from "@/lib/client/api";
 
 export type SyncState = "idle" | "syncing" | "done" | "partial_error";
@@ -11,16 +11,24 @@ export function useOfflineMode() {
     typeof window !== "undefined" ? !navigator.onLine : false,
   );
   const [pendingCount, setPendingCount] = useState(0);
+  // Auditoría 2026-12-10 #15: una venta rechazada por el servidor quedaba "1 fallida" para siempre sin motivo ni salida.
+  const [failedSales, setFailedSales] = useState<OfflineSale[]>([]);
   const [syncState, setSyncState] = useState<SyncState>("idle");
   const [lastSyncResult, setLastSyncResult] = useState<{ synced: number; failed: number } | null>(null);
   const syncingRef = useRef(false);
 
   const refreshPendingCount = useCallback(async () => {
     try {
-      const count = await getPendingCount();
-      setPendingCount(count);
+      const queue = await getOfflineQueue();
+      setPendingCount(queue.filter((s) => s.status === "PENDING_SYNC" || s.status === "SYNC_FAILED").length);
+      setFailedSales(queue.filter((s) => s.status === "SYNC_FAILED"));
     } catch { /* IDB not available */ }
   }, []);
+
+  const discardSale = useCallback(async (offlineId: string) => {
+    await deleteOfflineSale(offlineId).catch(() => {});
+    await refreshPendingCount();
+  }, [refreshPendingCount]);
 
   const syncQueue = useCallback(async () => {
     if (syncingRef.current) return;
@@ -92,5 +100,5 @@ export function useOfflineMode() {
     };
   }, [syncQueue]);
 
-  return { isOffline, pendingCount, syncState, lastSyncResult, syncQueue, refreshPendingCount };
+  return { isOffline, pendingCount, syncState, lastSyncResult, syncQueue, refreshPendingCount, failedSales, discardSale };
 }

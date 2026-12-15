@@ -10,6 +10,7 @@
  */
 import { prisma } from "@/lib/prisma";
 import { calculateSuggestedMarginForProduct } from "./abc-classifier";
+import { getMonthlyExpensesByBranch } from "@/modules/pricing/service";
 
 export type DynamicPriceResult = {
   productId: string;
@@ -62,18 +63,14 @@ export async function calculateDynamicPrice(
   const targetBranchId = branchId ?? relevantBalances[0]?.branchId;
   let opExpPerUnit = 0;
   if (targetBranchId && pricingConfig) {
-    // prompt-gastos-semana-quincena.md Fase 1 — antes sumaba TODO gasto
-    // activo sin ventana de vigencia ni filtro de kind: un gasto puntual del
-    // POS (kind:PAID) inflaba este prorrateo para siempre. RECURRING y
-    // PAYROLL_SYNC sí son presupuesto mensual real; PAID no.
-    const totalExpenses = await prisma.operatingExpense.aggregate({
-      _sum: { amount: true },
-      where: { branchId: targetBranchId, isActive: true, kind: { not: "PAID" } },
-    });
+    // Auditoría 2026-12-10 #16: la planilla crea una fila por mes y nunca
+    // desactiva las anteriores; sin ventana de vigencia el "gasto mensual"
+    // eran 12 planillas. Misma regla que Precios (vigencia + fuera de operación).
+    const totalExpenses = await getMonthlyExpensesByBranch(targetBranchId);
     const estimatedUnits = Number(pricingConfig.estimatedMonthlyUnits);
     // BUG FIX: Guard against division by zero when estimatedMonthlyUnits is 0
     opExpPerUnit = estimatedUnits > 0
-      ? Number(totalExpenses._sum.amount ?? 0) / estimatedUnits
+      ? totalExpenses.toNumber() / estimatedUnits
       : 0;
   }
 

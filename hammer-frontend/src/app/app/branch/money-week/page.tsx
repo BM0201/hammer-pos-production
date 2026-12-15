@@ -8,7 +8,7 @@ import { getActiveBranchId } from "@/lib/client/active-branch";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SendDepositModal, type CashPosition, type CashIndicatorState } from "@/components/navigation/cash-indicator-panel";
-import { money } from "@/lib/format";
+import { money, localToday } from "@/lib/format";
 import { UsdSalesLine, type UsdSales } from "@/components/operations/usd-sales-line";
 import toast from "react-hot-toast";
 
@@ -121,7 +121,7 @@ export default function BranchMoneyWeekPage() {
     return <p className="text-[var(--color-danger-600)]">No tienes una sucursal asignada.</p>;
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = localToday();
   const isCurrentOrFutureWeek = summary ? summary.weekEnd >= todayStr : false;
   const hasOther = summary ? summary.totals.other > 0.01 : false;
 

@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { resolveLineBrand } from "@/modules/catalog/brand-options";
 import { attachAuditToError, writePendingAuditFromError } from "@/modules/audit/service";
-import { aggregateOrderTotals, calculateLineSubtotal } from "@/modules/sales/totals";
+import { aggregateOrderTotals, calculateLineSubtotal, scaleDiscountToQuantity } from "@/modules/sales/totals";
 import { SALE_AUDIT_EVENTS } from "@/modules/sales/audit-events";
 import { getBranchModuleConfig } from "@/modules/branch-config/service";
 import { consumeSharedStockForSaleTx, createInventoryMovementTx, getSaleStockAvailabilityBatchTx } from "@/modules/inventory/service";
@@ -17,7 +17,7 @@ import { resolvePolicyForProduct } from "@/modules/pricing/category-policy-servi
 import { buildCommercialIntelligenceForProduct } from "@/modules/pricing/commercial-intelligence";
 import { syncCashSessionSnapshotTx, userCanOperateCashSessionTx } from "@/modules/cash-session/service";
 import { resolveCancellationCashPlan, type CashRefundHandling } from "@/modules/sales/cancellation-cash-policy";
-import { bumpBankAccountUsageTx, getLatestUsdToNioRate, recordSaleTenderEntriesTx } from "@/modules/treasury/service";
+import { bumpBankAccountUsageTx, getLatestUsdToNioRate, recordSaleTenderEntriesTx, reverseSaleTenderEntriesTx } from "@/modules/treasury/service";
 import { resolveUsdTenders } from "@/modules/payments/usd-tender";
 import { applyCardPriceTx } from "@/modules/payments/card-price";
 import { prepareRetentionTx } from "@/modules/payments/retention";
@@ -472,7 +472,11 @@ export async function updateSaleOrderLine(input: {
     const unitPrice = new Prisma.Decimal(input.unitPrice ?? existing.unitPrice);
     const discountAmount = input.discountPercent !== undefined && input.discountAmount === undefined
       ? unitPrice.mul(quantity).mul(input.discountPercent).div(100)
-      : new Prisma.Decimal(input.discountAmount ?? existing.discountAmount);
+      : input.discountAmount !== undefined
+        ? new Prisma.Decimal(input.discountAmount)
+        // Solo cambió la cantidad: el descuento guardado es un monto total de la
+        // línea y se reescala (C$44 de campaña sobre 1 saco → C$88 sobre 2).
+        : scaleDiscountToQuantity(existing.discountAmount, existing.quantity, quantity);
     const pricing = await getEffectiveProductPricing(tx, { branchId: order.branchId, productId: existing.productId });
     const categoryPolicy = await resolvePolicyForProduct({ branchId: order.branchId, productId: existing.productId });
     const commercialIntelligence = await buildCommercialIntelligenceForProduct({ branchId: order.branchId, productId: existing.productId });
@@ -1480,6 +1484,14 @@ export async function cancelSaleOrderTx(
     voidedPayments.push(p.id);
     cashSessionIds.add(p.cashSessionId);
   }
+  // Lo cobrado por transferencia/tarjeta sale de la cuenta donde entró.
+  await reverseSaleTenderEntriesTx(tx, {
+    paymentIds: voidedPayments,
+    orderNumber: order.orderNumber,
+    occurredAt: new Date(),
+    createdByUserId: input.actorUserId,
+    notes: `Anulación orden ${order.orderNumber}`,
+  });
 
   for (const { cashSessionId, cashAmount, action } of sessionPlans) {
     if (action === "CREATE_DRAWER_REFUND") {

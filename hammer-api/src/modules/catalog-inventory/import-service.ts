@@ -1342,10 +1342,15 @@ export async function executeUnifiedCatalogInventoryImport(input: ExecuteInput) 
             let movementQuantity = quantity;
             let movementType: InventoryMovementType = InventoryMovementType.ADJUSTMENT_IN;
             if (importType === "INVENTORY_SET_STOCK" || importType === "PHYSICAL_COUNT_ADJUSTMENT") {
+              // Un miembro de fusión (quintal) no tiene saldo propio: el stock vive en
+              // el canónico (varilla) en unidad base. Leerlo ahí y comparar en la
+              // unidad de la fila; antes "current" era siempre 0 y "fijar 10" SUMABA 10.
+              const conversion = await getProductStockConversion(tx, product.id);
               const balance = await tx.inventoryBalance.findUnique({
-                where: { branchId_productId: { branchId: line.targetBranchId, productId: product.id } },
+                where: { branchId_productId: { branchId: line.targetBranchId, productId: conversion?.canonicalProductId ?? product.id } },
               });
-              const current = Number(balance?.quantityOnHand ?? 0);
+              const factor = conversion ? Number(conversion.conversionFactor) : 1;
+              const current = Number(balance?.quantityOnHand ?? 0) / (factor > 0 ? factor : 1);
               const delta = quantity - current;
               if (delta === 0) {
                 await tx.inventoryImportLine.update({

@@ -477,11 +477,32 @@ export async function cancelTransferTx(tx: Prisma.TransactionClient, id: string,
     },
   });
   if (!transfer) throw new Error("NOT_FOUND");
-  if (transfer.status === "IN_TRANSIT" || transfer.status === "PARTIALLY_RECEIVED") {
-    throw new Error("INVALID_INPUT: No se puede cancelar un traslado en transito; requiere flujo de retorno");
-  }
-  if (!["DRAFT", "APPROVED"].includes(transfer.status)) {
+  if (!["DRAFT", "APPROVED", "IN_TRANSIT", "PARTIALLY_RECEIVED"].includes(transfer.status)) {
     throw new Error("ALREADY_PROCESSED");
+  }
+
+  // Auditoría 2026-12-10 #12: en tránsito, lo despachado y no recibido no
+  // estaba en ningún saldo y el traslado quedaba abierto para siempre (no
+  // existía el "flujo de retorno" que exigía el error). Lo pendiente vuelve
+  // al origen; lo que el destino ya recibió se queda donde está.
+  const returnedToOrigin: Array<{ productId: string; quantity: number }> = [];
+  for (const line of transfer.lines) {
+    const pending = Number(line.quantityDispatched) - Number(line.quantityReceived);
+    if (pending <= 0) continue;
+    await createInventoryMovementTx(tx, {
+      actorUserId: userId,
+      branchId: transfer.fromBranchId,
+      productId: line.productId,
+      movementType: "TRANSFER_IN",
+      quantity: pending,
+      unitCost: Number(line.unitCostSnapshot),
+      keepWac: Number(line.unitCostSnapshot) <= 0,
+      allowHighUnitCost: true,
+      referenceType: "Transfer",
+      referenceId: transfer.id,
+      notes: `Retorno por cancelacion ${transfer.transferNumber} (no recibido en ${transfer.toBranch.code})`,
+    });
+    returnedToOrigin.push({ productId: line.productId, quantity: pending });
   }
 
   const updateResult = await tx.transfer.updateMany({
@@ -507,6 +528,7 @@ export async function cancelTransferTx(tx: Prisma.TransactionClient, id: string,
         cancelledByUserId: userId,
         previousStatus: transfer.status,
         newStatus: "CANCELLED",
+        returnedToOrigin,
       } as unknown as Prisma.InputJsonValue,
     },
   });

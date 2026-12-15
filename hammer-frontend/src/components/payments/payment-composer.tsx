@@ -81,7 +81,9 @@ function round2(value: number) {
  */
 export const CARD_PRICE_RATE = 0.06;
 export function cardCharge(amount: number) {
-  return round2(amount + round2(amount * CARD_PRICE_RATE));
+  // En centavos enteros, como usdToNio: con flotantes 466.25 daba 494.22 y el servidor cobra 494.23.
+  const cents = Math.round(amount * 100);
+  return (cents + Math.round(cents * CARD_PRICE_RATE)) / 100;
 }
 
 /**
@@ -524,7 +526,8 @@ export function PaymentComposer({
                 type="text" inputMode="decimal" aria-label="Otro % de retención" placeholder="Otro %" value={retentionOtherRaw} disabled={isSubmitting}
                 onChange={(e) => {
                   setRetentionOtherRaw(e.target.value);
-                  const p = Number(e.target.value.replace(",", "."));
+                  // A 2 decimales: el servidor calcula la retención con el % a centésimas (1.333 → 1.33).
+                  const p = Math.round(Number(e.target.value.replace(",", ".")) * 100) / 100;
                   if (p > 0 && p <= 10) chooseRetention(p);
                 }}
                 className="hm-input min-h-11 text-center"

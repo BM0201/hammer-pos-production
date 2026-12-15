@@ -6,7 +6,18 @@ export function calculateLineSubtotal(quantity: Prisma.Decimal, unitPrice: Prism
   if (subtotal.lt(new Prisma.Decimal(0))) {
     throw new Error("INVALID_LINE_TOTAL");
   }
-  return subtotal;
+  // A 2 decimales: el cobro compara el total exacto con lo que el POS ve
+  // redondeado; 1.5 × 12.75 = 19.125 era imposible de pagar.
+  return subtotal.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+/**
+ * El descuento de una línea es un monto TOTAL (no por unidad): al cambiar solo
+ * la cantidad hay que reescalarlo, si no 10% sobre 1 saco queda 5% sobre 2.
+ */
+export function scaleDiscountToQuantity(discountAmount: Prisma.Decimal, fromQuantity: Prisma.Decimal, toQuantity: Prisma.Decimal) {
+  if (fromQuantity.lte(0) || fromQuantity.eq(toQuantity)) return new Prisma.Decimal(discountAmount);
+  return new Prisma.Decimal(discountAmount).mul(toQuantity).div(fromQuantity).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
 
 export function aggregateOrderTotals(

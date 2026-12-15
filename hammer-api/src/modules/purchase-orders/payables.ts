@@ -1,7 +1,30 @@
 import { PrismaClient, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { resolveInventoryProductForMovement } from "@/modules/inventory/unit-conversion";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
+
+/**
+ * Las líneas del pedido traen la presentación (quintal) y su IVA por quintal;
+ * el PURCHASE_IN se guarda con el producto canónico (varilla) en unidad base.
+ * Sin esto, computeOrderDebt no encontraba el movimiento y el IVA quedaba en 0.
+ */
+export function canonicalizeDebtLines(
+  lines: Array<{ productId: string; unitTaxAmount: number }>,
+  resolutionByProductId: Map<string, { inventoryProductId: string; conversion: { conversionFactor: Prisma.Decimal } | null }>,
+): PayableDebtLine[] {
+  return lines.map((line) => {
+    const resolution = resolutionByProductId.get(line.productId);
+    const factor = resolution?.conversion ? Number(resolution.conversion.conversionFactor) : 1;
+    return { productId: resolution?.inventoryProductId ?? line.productId, unitTaxAmount: factor > 0 ? line.unitTaxAmount / factor : line.unitTaxAmount };
+  });
+}
+
+async function resolveDebtLineProducts(db: DbClient, productIds: string[]) {
+  const distinct = Array.from(new Set(productIds));
+  const resolutions = await Promise.all(distinct.map(async (id) => [id, await resolveInventoryProductForMovement(db, id)] as const));
+  return new Map(resolutions);
+}
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -117,8 +140,9 @@ async function loadOrderDebtInputs(db: DbClient, purchaseOrderId: string, asOf: 
       select: { productId: true, quantity: true, unitCost: true },
     }),
   ]);
+  const resolutions = await resolveDebtLineProducts(db, lines.map((l) => l.productId));
   return {
-    lines: lines.map((l) => ({ productId: l.productId, unitTaxAmount: Number(l.unitTaxAmount) })),
+    lines: canonicalizeDebtLines(lines.map((l) => ({ productId: l.productId, unitTaxAmount: Number(l.unitTaxAmount) })), resolutions),
     movements: movements.map((m) => ({ productId: m.productId, quantity: Number(m.quantity), unitCost: Number(m.unitCost) })),
   };
 }
@@ -206,10 +230,11 @@ export async function listSupplierPayables(
     }),
   ]);
 
+  const resolutions = await resolveDebtLineProducts(db, lineRows.map((l) => l.productId));
   const linesByOrder = new Map<string, PayableDebtLine[]>();
   for (const row of lineRows) {
     const list = linesByOrder.get(row.purchaseOrderId) ?? [];
-    list.push({ productId: row.productId, unitTaxAmount: Number(row.unitTaxAmount) });
+    list.push(...canonicalizeDebtLines([{ productId: row.productId, unitTaxAmount: Number(row.unitTaxAmount) }], resolutions));
     linesByOrder.set(row.purchaseOrderId, list);
   }
   const movementsByOrder = new Map<string, PayableDebtMovement[]>();

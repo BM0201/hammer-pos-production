@@ -45,6 +45,12 @@ const MSY_NAME = "Masaya Central";
 const DEMO_PASSWORD = process.env.DEMO_USERS_PASSWORD ?? "Hammer1234!";
 
 async function main(): Promise<void> {
+  // Siembra usuarios demo con contraseña conocida y mustChangePassword=false:
+  // solo contra una base local. Producción usa seed-production.ts.
+  const dbUrl = process.env.DATABASE_URL ?? "";
+  if (process.env.NODE_ENV === "production" || !/localhost|127\.0\.0\.1/.test(dbUrl)) {
+    throw new Error("seed.ts es solo para desarrollo local (DATABASE_URL debe apuntar a localhost). Para producción: npm run db:seed:prod");
+  }
   console.log("🔧 Seed (development, V2) — starting …");
 
   // ── 1. Branch Managua Central + cash box (kept from V1) ─────────────────────

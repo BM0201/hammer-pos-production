@@ -39,7 +39,7 @@ type FakeAccount = {
 
 const USD_BANK_ACCOUNT_ID = "acc-bank-usd";
 
-function buildFakeTx(opts: { custodyOpeningBalance: number; intendedBankAccountId?: string | null }) {
+function buildFakeTx(opts: { custodyOpeningBalance: number; intendedBankAccountId?: string | null; existingReferenceNumber?: string }) {
   const accounts = new Map<string, FakeAccount>([
     [CUSTODY_ACCOUNT_ID, { id: CUSTODY_ACCOUNT_ID, type: "CUSTODY", isActive: true, openingBalance: opts.custodyOpeningBalance, openingBalanceAt: new Date("2026-01-01"), currencyCode: "NIO", bankName: "Custodia", accountAlias: "Juan Pérez" }],
     [BANK_ACCOUNT_ID, { id: BANK_ACCOUNT_ID, type: "BANK", isActive: true, openingBalance: 0, openingBalanceAt: new Date("2026-01-01"), currencyCode: "NIO", bankName: "BAC", accountAlias: "Cuenta corriente 123" }],
@@ -88,6 +88,8 @@ function buildFakeTx(opts: { custodyOpeningBalance: number; intendedBankAccountI
       },
     },
     bankDeposit: {
+      findFirst: async ({ where }: { where: { referenceNumber: string } }) =>
+        opts.existingReferenceNumber && where.referenceNumber === opts.existingReferenceNumber ? { id: "deposit-0" } : null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const bankAccount = accounts.get(data.bankAccountId as string)!;
         return {
@@ -372,4 +374,26 @@ test("LA QUE IMPORTA — confirmar contra una cuenta en dólares: rechazado, sin
     /VALIDATION_ERROR.*córdobas/,
   );
   assert.equal(treasuryEntries.length, 0, "sin transferencia si la validación de moneda rechaza");
+});
+
+test("auditoría 2026-12-10 #7: la misma boleta en la misma cuenta ya depositada → rechazado, sin BankDeposit ni transferencia (doble clic / reintento)", async () => {
+  const { tx, treasuryEntries } = buildFakeTx({ custodyOpeningBalance: 20000, existingReferenceNumber: "BOL-777" });
+  await assert.rejects(
+    confirmBankDepositTx(tx, {
+      custodyAccountId: CUSTODY_ACCOUNT_ID,
+      bankAccountId: BANK_ACCOUNT_ID,
+      branchId: BRANCH_ID,
+      amount: 5000,
+      confirmedByUserId: CONFIRMED_BY_USER_ID,
+      referenceNumber: "BOL-777",
+    }, 100),
+    /CONFLICT.*BOL-777/,
+  );
+  assert.equal(treasuryEntries.length, 0);
+});
+
+test("otra boleta en la misma cuenta sigue pasando", async () => {
+  const { tx, treasuryEntries } = buildFakeTx({ custodyOpeningBalance: 20000, existingReferenceNumber: "BOL-777" });
+  await confirmBankDepositTx(tx, { custodyAccountId: CUSTODY_ACCOUNT_ID, bankAccountId: BANK_ACCOUNT_ID, branchId: BRANCH_ID, amount: 5000, confirmedByUserId: CONFIRMED_BY_USER_ID, referenceNumber: "BOL-778" }, 100);
+  assert.equal(treasuryEntries.length, 2, "OUT custodia + IN banco");
 });

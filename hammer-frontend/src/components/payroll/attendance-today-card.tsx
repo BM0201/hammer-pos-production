@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import { CheckCircle2, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { fmtTimeNumeric } from "@/lib/format";
+import { fmtTimeNumeric, localToday } from "@/lib/format";
 
 /**
  * Asistencia de hoy en el Centro de operaciones: el Master confirma aquí los
@@ -49,9 +49,6 @@ type TodayRollCall = {
 const attended = (s: Status) => s === "PRESENT" || s === "PRESENT_LATE";
 const STATUS_NOTE: Partial<Record<Status, string>> = { PRESENT_LATE: "llegó tarde", JUSTIFIED: "falta justificada" };
 
-function todayManaguaYmd(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Managua", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
 
 function dayLabel(ymd: string, today: string): string {
   if (ymd === today) return "hoy";
@@ -69,7 +66,7 @@ export function AttendanceTodayCard({ branches, readOnly = false }: { branches: 
   // Presente/Ausente que el Master cambió, por fila y empleado.
   const [choices, setChoices] = useState<Record<string, Record<string, Status>>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const today = todayManaguaYmd();
+  const today = localToday();
   // El Centro re-arma la lista en cada sondeo: se compara por contenido para no recargar de más.
   const branchKey = JSON.stringify(branches);
 

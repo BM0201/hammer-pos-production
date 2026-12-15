@@ -98,6 +98,12 @@ export async function initMfaSetup(
   username: string,
   auditContext: { ipAddress?: string; userAgent?: string } = {},
 ): Promise<{ secret: string; otpauthUri: string }> {
+  // Con MFA activo, este update lo dejaba en false sin pedir código: cualquier
+  // sesión viva podía apagar el segundo factor. Reconfigurar pasa por DELETE.
+  const current = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { mfaEnabled: true } });
+  if (current.mfaEnabled) {
+    throw new Error("VALIDATION_ERROR: MFA ya está activo; desactívalo con tu código antes de reconfigurarlo");
+  }
   const secret = generateTotpSecret();
   const otpauthUri = buildOtpauthUri({ secret, username });
 
