@@ -16,7 +16,7 @@ type Half = { amount: number; paid: boolean } | null;
 type Suggested = {
   year: number;
   month: number;
-  pending: { employeeId: string; fullName: string; branchName: string | null; netPay: number; firstHalf: number; secondHalf: number }[];
+  pending: { employeeId: string; fullName: string; branchName: string | null; grossSalary: number; netPay: number; firstHalf: number; secondHalf: number }[];
   pendingTotals: { netPay: number; firstHalf: number; secondHalf: number };
   posted: { employeeId: string; fullName: string; branchName: string | null; netPay: number; firstHalf: Half; secondHalf: Half }[];
   nextPayday: NextPaydayApiResult;
@@ -74,6 +74,15 @@ export function PayrollSuggestedCard() {
   const monthName = new Date(Date.UTC(data.year, data.month - 1, 15)).toLocaleDateString("es-NI", { month: "long", timeZone: "UTC" });
   const whenLabel = payday.daysUntil <= 0 ? "HOY" : payday.daysUntil === 1 ? "MAÑANA" : `en ${payday.daysUntil} días`;
   const accent = payday.daysUntil <= 1 ? "var(--color-warning-700)" : "var(--color-info-700)";
+  // Solo la quincena que toca: medio salario, lo que se le resta en ESE pago y lo que recibe.
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const rows = data.pending.map((p) => {
+    const half = round2(p.grossSalary / 2);
+    const pay = payday.half === 1 ? p.firstHalf : p.secondHalf;
+    return { ...p, half, deduction: round2(half - pay), pay };
+  });
+  const totals = rows.reduce((acc, r) => ({ half: round2(acc.half + r.half), deduction: round2(acc.deduction + r.deduction), pay: round2(acc.pay + r.pay) }), { half: 0, deduction: 0, pay: 0 });
+  const deductionLabel = payday.half === 1 ? "Adelanto" : "Descuentos";
 
   const approve = async () => {
     setBusy(true);
@@ -140,34 +149,34 @@ export function PayrollSuggestedCard() {
       {data.pending.length > 0 && (
         <div className="mt-3">
           <p className="mb-1.5 text-[11.5px] font-semibold" style={{ color: "var(--color-text)" }}>
-            Sugerida por aprobar · {data.pending.length} empleado(s) · neto {money(data.pendingTotals.netPay)}
+            {payday.half}ª quincena por aprobar · {rows.length} empleado(s) · a pagar {money(totals.pay)}
           </p>
           <Table>
             <THead>
               <TR>
                 <TH>Empleado</TH>
                 <TH>Sucursal</TH>
-                <TH className="text-right">1ª quincena</TH>
-                <TH className="text-right">2ª quincena</TH>
-                <TH className="text-right">Neto del mes</TH>
+                <TH className="text-right">Quincena</TH>
+                <TH className="text-right">{deductionLabel}</TH>
+                <TH className="text-right">Pago correspondiente</TH>
               </TR>
             </THead>
             <TBody>
-              {data.pending.map((p) => (
-                <TR key={p.employeeId}>
-                  <TD>{p.fullName}</TD>
-                  <TD>{p.branchName ?? "—"}</TD>
-                  <TD className="text-right font-mono">{money(p.firstHalf)}</TD>
-                  <TD className="text-right font-mono">{money(p.secondHalf)}</TD>
-                  <TD className="text-right font-mono font-semibold">{money(p.netPay)}</TD>
+              {rows.map((r) => (
+                <TR key={r.employeeId}>
+                  <TD>{r.fullName}</TD>
+                  <TD>{r.branchName ?? "—"}</TD>
+                  <TD className="text-right font-mono">{money(r.half)}</TD>
+                  <TD className="text-right font-mono">{r.deduction > 0 ? `− ${money(r.deduction)}` : "—"}</TD>
+                  <TD className="text-right font-mono font-semibold">{money(r.pay)}</TD>
                 </TR>
               ))}
               <TR>
                 <TD className="font-semibold">Total</TD>
                 <TD>{""}</TD>
-                <TD className="text-right font-mono font-semibold">{money(data.pendingTotals.firstHalf)}</TD>
-                <TD className="text-right font-mono font-semibold">{money(data.pendingTotals.secondHalf)}</TD>
-                <TD className="text-right font-mono font-semibold">{money(data.pendingTotals.netPay)}</TD>
+                <TD className="text-right font-mono font-semibold">{money(totals.half)}</TD>
+                <TD className="text-right font-mono font-semibold">{totals.deduction > 0 ? `− ${money(totals.deduction)}` : "—"}</TD>
+                <TD className="text-right font-mono font-semibold">{money(totals.pay)}</TD>
               </TR>
             </TBody>
           </Table>
@@ -192,8 +201,7 @@ export function PayrollSuggestedCard() {
               <li key={p.employeeId} className="flex flex-wrap items-center gap-x-3 text-[12px]" style={{ color: "var(--color-text)" }}>
                 <span className="font-medium">{p.fullName}</span>
                 <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>{p.branchName ?? "—"}</span>
-                <HalfChip label="1ª" half={p.firstHalf} />
-                <HalfChip label="2ª" half={p.secondHalf} />
+                <HalfChip label={`${payday.half}ª`} half={payday.half === 1 ? p.firstHalf : p.secondHalf} />
               </li>
             ))}
           </ul>
@@ -203,7 +211,7 @@ export function PayrollSuggestedCard() {
       {confirming && (
         <ConfirmDialog
           title={`¿Aprobar la planilla de ${monthName}?`}
-          message={`Se postea para ${data.pending.length} empleado(s), neto ${money(data.pendingTotals.netPay)}. Se descuentan los préstamos y queda lista para pagar las quincenas desde Planilla.`}
+          message={`Se postea para ${rows.length} empleado(s): ${payday.half}ª quincena ${money(totals.pay)}, neto del mes ${money(data.pendingTotals.netPay)}. Se descuentan los préstamos y queda lista para pagar las quincenas desde Planilla.`}
           confirmLabel="Aprobar y postear"
           tone="primary"
           busy={busy}
