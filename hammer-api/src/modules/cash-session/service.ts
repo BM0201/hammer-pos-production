@@ -753,6 +753,7 @@ export async function closeCashSession(input: {
 export async function reviewAutoClosedCashSession(input: {
   cashSessionId: string;
   countedCashAmount?: number;
+  countedUsdAmount?: number | null;
   confirmOk?: boolean;
   note?: string | null;
   actorUserId: string;
@@ -777,14 +778,19 @@ export async function reviewAutoClosedCashSession(input: {
     const expectedCash = session.expectedCashAmount != null
       ? Number(session.expectedCashAmount)
       : (await calculateExpectedCashForSessionTx(tx, session.id, session.openingAmount)).expectedCash;
+    const expectedUsd = Number(session.expectedUsdAmount ?? 0);
+    const usdRate = expectedUsd > 0 || (input.countedUsdAmount ?? 0) > 0 ? await latestUsdRate(tx) : null;
     const now = new Date();
     const review = resolveAutoCloseReview({
       expectedCash,
       countedCashAmount: input.countedCashAmount,
       confirmOk: input.confirmOk,
       note: input.note,
+      expectedUsd,
+      countedUsdAmount: input.countedUsdAmount,
+      usdRate: usdRate == null ? null : Number(usdRate),
     });
-    const { countedCash, difference, note } = review;
+    const { countedCash, countedUsd, difference, note } = review;
 
     const updated = await tx.cashSession.update({
       where: { id: session.id },
@@ -795,6 +801,8 @@ export async function reviewAutoClosedCashSession(input: {
         countedCashAmount: toDecimal(countedCash),
         expectedCashAmount: toDecimal(expectedCash),
         differenceAmount: toDecimal(difference),
+        countedUsdAmount: countedUsd > 0 ? toDecimal(countedUsd) : null,
+        countedUsdRate: countedUsd > 0 && usdRate != null ? usdRate : null,
         requiresReview: false,
         reviewedAt: now,
         reviewedByUserId: input.actorUserId,
@@ -826,6 +834,8 @@ export async function reviewAutoClosedCashSession(input: {
         metadataJson: {
           expectedCash,
           countedCash,
+          expectedUsd,
+          countedUsd,
           difference,
           note,
           autoClosedAt: session.autoClosedAt,

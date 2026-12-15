@@ -30,6 +30,8 @@ export const reviewAutoClosedCashSessionSchema = z.object({
   cashSessionId: z.string().cuid(),
   confirmOk: z.boolean().optional().default(false),
   countedCashAmount: nonNegativeMoneySchema.optional(),
+  /** Dólares contados: obligatorio cuando la caja tenía dólares al cerrarse sola. */
+  countedUsdAmount: nonNegativeMoneySchema.optional().nullable(),
   note: z.string().trim().max(1000).optional().nullable(),
 }).superRefine((value, ctx) => {
   if (value.confirmOk) return;

@@ -57,7 +57,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const data = await reviewAutoClosedCashSession({
       cashSessionId: parsed.data.cashSessionId,
       countedCashAmount: parsed.data.countedCashAmount,
-      confirmOk: parsed.data.confirmOk,
+      countedUsdAmount: parsed.data.countedUsdAmount,
+      // Solo Master confirma "OK" sin contar (ruta master/...): la sucursal
+      // siempre declara lo contado, aunque el cuerpo traiga confirmOk.
+      confirmOk: false,
       note: parsed.data.note,
       actorUserId: session.userId,
     });

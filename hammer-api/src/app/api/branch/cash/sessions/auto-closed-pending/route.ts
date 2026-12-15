@@ -41,7 +41,15 @@ export async function GET(request: Request) {
     });
 
     // La sucursal cuenta a ciegas: lo esperado (y el contado que el cierre automático copió de ahí) no sale.
-    return ok(data.map((s) => ({ ...s, expectedCashAmount: null, countedCashAmount: null, closingAmount: null })));
+    return ok(data.map((s) => ({
+      ...s,
+      expectedCashAmount: null,
+      countedCashAmount: null,
+      closingAmount: null,
+      // Solo si hubo dólares (no cuánto): la revisión tiene que pedirlos.
+      hasUsd: s.expectedUsdAmount != null && Number(s.expectedUsdAmount) > 0,
+      expectedUsdAmount: null,
+    })));
   } catch (error) {
     return toHttpErrorResponse(error);
   }

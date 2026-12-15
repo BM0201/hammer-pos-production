@@ -554,6 +554,7 @@ const mockAssignments = new Set<string>();
 // Precio general por producto y precio propio por sucursal (clave "productId:branchId").
 const mockStandardPrices = new Map<string, number>([["p-varilla", 185], ["p-quintal", 2450], ["p-pintura", 360], ["p-plywood", 300]]);
 const MOCK_USD_RATE = 36.6243;
+const mockAutoClosed: Array<Record<string, unknown>> = [];
 let mockRivasTender = { method: "CASH", referenceNumber: "" };
 const mockExchangeRates: Array<Record<string, unknown>> = [{ id: "xr-0", fromCurrency: "USD", toCurrency: "NIO", rate: String(MOCK_USD_RATE), effectiveAt: "2026-12-10T12:00:00.000Z", source: "MANUAL", createdBy: { fullName: "Master Demo", username: "master" } }];
 function mockRivasSummary() {
@@ -947,7 +948,21 @@ const server = http.createServer(async (req, res) => {
       usdToNioRate: cash.status === "RECONCILING" ? 36.6243 : null,
     });
   }
-  if (path === "/api/branch/cash/sessions/auto-closed-pending") return ok(res, []);
+  // Caja que se cerró sola: GET /api/dev/mock-auto-closed la crea para probar la revisión.
+  if (path === "/api/dev/mock-auto-closed") {
+    mockAutoClosed.splice(0, mockAutoClosed.length, { id: "cs-auto-1", autoClosedAt: "2026-12-14T23:30:16.310Z", expectedCashAmount: null, hasUsd: true, physicalCashBox: { id: "box-1", code: "CASH-RIV-01" } });
+    return ok(res, { created: true });
+  }
+  if (path === "/api/branch/cash/sessions/auto-closed-pending") return ok(res, mockAutoClosed);
+  if (/^\/api\/branch\/cash\/sessions\/[^/]+\/review-auto-close$/.test(path) && method === "POST") {
+    const body = await readJson(req);
+    const counted = Number(body.countedCashAmount ?? 0);
+    const usd = Number(body.countedUsdAmount ?? 0);
+    mockAutoClosed.splice(0, mockAutoClosed.length);
+    const expectedCash = 21395;
+    const difference = Math.round((counted + usd * MOCK_USD_RATE - expectedCash - 20 * MOCK_USD_RATE) * 100) / 100;
+    return ok(res, { status: "AUTO_CLOSED", openingAmount: "116", expectedUsdAmount: "20", countedUsdRate: usd > 0 ? MOCK_USD_RATE : null, expectedCash, countedCash: counted, difference });
+  }
   // Barra de la caja: mismas cifras que "Mi día" de Central.
   if (path === "/api/branch/pos/realtime-summary") {
     return ok(res, { summary: { paidSalesTotal: 48230.75, paidSalesCount: 23, pendingPaymentTotal: 3200, pendingPaymentCount: 2 } });

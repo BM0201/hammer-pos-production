@@ -39,6 +39,8 @@ type AutoClosedSession = {
   id: string;
   autoClosedAt?: string | null;
   expectedCashAmount?: string | null;
+  /** La caja tenía dólares al cerrarse sola: hay que contarlos también. */
+  hasUsd?: boolean;
   physicalCashBox?: CashBox;
 };
 
@@ -294,13 +296,20 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
     setBusyAction(null);
   }
 
-  async function reviewAutoClosed(sessionId: string, countedCashAmount: number, note: string) {
+  async function reviewAutoClosed(sessionId: string, count: CashCountResult, note: string) {
     if (busyAction) return false;
     setBusyAction("review");
     setNotice(null);
-    const result = await post(`/api/branch/cash/sessions/${sessionId}/review-auto-close`, { countedCashAmount, note });
-    setNotice(result.ok ? { tone: "success", text: "Revisión registrada. La sesión quedó cerrada." } : { tone: "error", text: result.text });
-    if (result.ok) await refresh().catch(() => undefined);
+    const result = await post(`/api/branch/cash/sessions/${sessionId}/review-auto-close`, { countedCashAmount: count.total, note, countedUsdAmount: count.usd });
+    setNotice(result.ok ? { tone: "success", text: "Revisión registrada. Ya puedes abrir la caja." } : { tone: "error", text: result.text });
+    if (result.ok) {
+      // Mismo resultado que un cierre: lo contado contra lo que debía haber, y se abre con el sencillo contado.
+      const data = unwrapApiData(result.json) as { expectedCash?: number; difference?: number; countedUsdRate?: number | string | null; openingAmount?: number | string; expectedUsdAmount?: number | string | null } | null;
+      const expected = Number(data?.expectedCash ?? count.total);
+      setCloseResult({ counted: count.total, expected, difference: data?.difference ?? countDifference(count.total, expected), sales: count.sales, cashFund: count.cashFund, opening: data?.openingAmount != null ? Number(data.openingAmount) : null, usd: count.usd, expectedUsd: Number(data?.expectedUsdAmount ?? 0), usdRate: data?.countedUsdRate != null ? Number(data.countedUsdRate) : null });
+      setOpeningAmount(count.cashFund > 0 ? count.cashFund.toFixed(2) : "0");
+      await refresh().catch(() => undefined);
+    }
     setBusyAction(null);
     return result.ok;
   }
@@ -551,13 +560,27 @@ function AutoCloseReview({
 }: {
   sessions: AutoClosedSession[];
   busy: boolean;
-  onSubmit: (sessionId: string, countedCashAmount: number, note: string) => Promise<boolean>;
+  onSubmit: (sessionId: string, count: CashCountResult, note: string) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const [sessionId, setSessionId] = useState(sessions[0]?.id ?? "");
   const current = sessions.find((s) => s.id === sessionId) ?? sessions[0];
-  const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [usdRate, setUsdRate] = useState<number | null>(null);
+
+  // El conteo muestra a cuánto equivalen los dólares, igual que al cerrar.
+  useEffect(() => {
+    if (!open) return;
+    apiFetch("/api/cashier/exchange-rate")
+      .then((r) => r.json())
+      .then((json) => {
+        const rate = Number((unwrapApiData(json) as { usdToNioRate?: number | string | null } | null)?.usdToNioRate);
+        setUsdRate(Number.isFinite(rate) && rate > 0 ? rate : null);
+      })
+      .catch(() => undefined);
+  }, [open]);
+
+  const noteMissing = note.trim().length < 5;
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] p-5" data-testid="cash-session-pending-review">
@@ -568,7 +591,7 @@ function AutoCloseReview({
             <p className="text-sm font-semibold text-[var(--color-warning-700)]">
               {sessions.length === 1 ? "Una caja se cerró sola por horario" : `${sessions.length} cajas se cerraron solas por horario`}
             </p>
-            <p className="text-xs text-[var(--color-text-muted)]">Cuenta lo que quedó y deja una nota. Hasta entonces no se puede abrir otra.</p>
+            <p className="text-xs text-[var(--color-text-muted)]">Cuenta lo que quedó, igual que al cerrar, y deja una nota. Hasta entonces no se puede abrir otra.</p>
           </div>
         </div>
         <button
@@ -581,17 +604,13 @@ function AutoCloseReview({
           {open ? "Ocultar" : "Revisar ahora"}
         </button>
       </div>
-
       {open && current ? (
         <div className="space-y-3 border-t border-[var(--color-warning-200)] pt-3">
           {sessions.length > 1 ? (
             <select
               className="hm-input rounded-xl"
               value={current.id}
-              onChange={(event) => {
-                setSessionId(event.target.value);
-                setAmount("");
-              }}
+              onChange={(event) => setSessionId(event.target.value)}
               disabled={busy}
               aria-label="Sesión a revisar"
             >
@@ -601,33 +620,35 @@ function AutoCloseReview({
                 </option>
               ))}
             </select>
-          ) : null}
-          <label className="grid max-w-xs gap-1">
-            <span className="text-xs font-semibold text-[var(--color-text-muted)]">Contado (lo que hay en la gaveta)</span>
-            <input className="hm-input rounded-xl" type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={busy} />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs font-semibold text-[var(--color-text-muted)]">Nota de revisión</span>
+          ) : (
+            <p className="text-sm text-[var(--color-text-secondary)]">
+              {current.physicalCashBox?.code ?? "Caja"} · se cerró {current.autoClosedAt ? fmtDateTime(current.autoClosedAt) : "sola"}
+            </p>
+          )}
+          <label className="grid max-w-xl gap-1">
+            <span className="text-xs font-semibold text-[var(--color-text-muted)]">Nota (qué pasó y quién contó)</span>
             <textarea
-              className="hm-input min-h-20 rounded-xl px-3 py-2"
+              className="hm-input min-h-16 rounded-xl px-3 py-2"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Cómo se contó y quién estaba."
+              placeholder="Ej.: se fue la luz y no se cerró; contó Karen en la mañana."
               disabled={busy}
             />
           </label>
-          <div className="flex justify-end">
-            <button
-              type="button"
-              className="rounded-xl bg-[var(--btn-primary-bg,var(--color-info-700))] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover,var(--color-info-600))] disabled:cursor-not-allowed disabled:opacity-50"
-              onClick={async () => {
-                if (await onSubmit(current.id, Number(amount) || 0, note.trim())) setNote("");
-              }}
-              disabled={!note.trim() || amount.trim() === "" || busy}
-            >
-              {busy ? "Registrando…" : "Registrar revisión"}
-            </button>
-          </div>
+          {current.hasUsd ? (
+            <p className="text-xs font-semibold text-[var(--color-warning-700)]">Esta caja tenía dólares: cuéntalos también.</p>
+          ) : null}
+          <CashCount
+            key={current.id}
+            busy={busy}
+            usdRate={usdRate}
+            verb="Registrar revisión con"
+            busyText="Registrando…"
+            blockedText={noteMissing ? "Escribe la nota para registrar" : null}
+            onConfirm={async (count) => {
+              if (await onSubmit(current.id, count, note.trim())) setNote("");
+            }}
+          />
         </div>
       ) : null}
     </div>

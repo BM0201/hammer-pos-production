@@ -38,6 +38,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const data = await reviewAutoClosedCashSession({
       cashSessionId: parsed.data.cashSessionId,
       countedCashAmount: parsed.data.countedCashAmount,
+      countedUsdAmount: parsed.data.countedUsdAmount,
       confirmOk: parsed.data.confirmOk,
       note: parsed.data.note,
       actorUserId: session!.userId,

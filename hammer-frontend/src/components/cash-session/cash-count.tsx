@@ -59,7 +59,16 @@ export type CashCountResult = { total: number; sales: number; cashFund: number; 
  * dólares aparte (no suman a los córdobas; se muestra a cuánto equivalen). No
  * muestra cuánto debería haber; la diferencia se ve después de cerrar.
  */
-export function CashCount({ busy, usdRate, onConfirm }: { busy: boolean; usdRate: number | null; onConfirm: (result: CashCountResult) => void }) {
+export function CashCount({ busy, usdRate, onConfirm, verb = "Cerrar caja con", busyText = "Cerrando…", blockedText = null }: {
+  busy: boolean;
+  usdRate: number | null;
+  onConfirm: (result: CashCountResult) => void;
+  /** Texto del botón antes del monto (la revisión de una caja que se cerró sola usa otro). */
+  verb?: string;
+  busyText?: string;
+  /** Si viene, el botón queda apagado con este texto (falta algo fuera del conteo). */
+  blockedText?: string | null;
+}) {
   const [sales, setSales] = useState<Counts>({});
   const [fund, setFund] = useState<Counts>({});
   const [usd, setUsd] = useState<Counts>({});
@@ -140,10 +149,10 @@ export function CashCount({ busy, usdRate, onConfirm }: { busy: boolean; usdRate
         type="button"
         className="w-full rounded-xl bg-[var(--btn-primary-bg,var(--color-info-700))] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover,var(--color-info-600))] disabled:cursor-not-allowed disabled:opacity-50"
         onClick={() => onConfirm({ total, sales: salesTotal, cashFund: fundTotal, cashFundNote: describeDenominations(fund, FUND_DENOMINATIONS), usd: usdTotal })}
-        disabled={!hasCount || busy}
+        disabled={!hasCount || busy || Boolean(blockedText)}
         data-testid="cash-session-close"
       >
-        {busy ? "Cerrando…" : hasCount ? `Cerrar caja con ${money(total)}${usdTotal > 0 ? ` y ${usdMoney(usdTotal)}` : ""}` : "Anota cuántos billetes y monedas hay"}
+        {busy ? busyText : !hasCount ? "Anota cuántos billetes y monedas hay" : blockedText ? blockedText : `${verb} ${money(total)}${usdTotal > 0 ? ` y ${usdMoney(usdTotal)}` : ""}` }
       </button>
     </div>
   );

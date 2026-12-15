@@ -38,3 +38,22 @@ test("operational day close can proceed after pending auto-close review is resol
   assert.equal(isCommandCenterPendingStatus(CashSessionStatus.AUTO_CLOSED), false);
   assert.equal(isCommandCenterCompletedStatus(CashSessionStatus.AUTO_CLOSED), true);
 });
+
+test("auditoría 2026-12-10 #19: si la caja tenía dólares, la revisión exige contarlos", () => {
+  assert.throws(
+    () => resolveAutoCloseReview({ expectedCash: 1000, countedCashAmount: 1000, note: "Conteo de la mañana", expectedUsd: 100 }),
+    /hay que contar también los dólares/,
+  );
+});
+
+test("auditoría 2026-12-10 #19: los dólares faltantes entran a la diferencia en C$ con la tasa", () => {
+  const review = resolveAutoCloseReview({ expectedCash: 1000, countedCashAmount: 1000, note: "Conteo de la mañana", expectedUsd: 100, countedUsdAmount: 80, usdRate: 36.5 });
+  assert.equal(review.countedUsd, 80);
+  assert.equal(review.difference, -730);
+});
+
+test("auditoría 2026-12-10 #19: Master confirma OK → los dólares esperados quedan como contados", () => {
+  const review = resolveAutoCloseReview({ expectedCash: 500, confirmOk: true, expectedUsd: 40, usdRate: 36.5 });
+  assert.equal(review.countedUsd, 40);
+  assert.equal(review.difference, 0);
+});
