@@ -180,11 +180,58 @@ function createPoFakeStore(opts: {
         return { count: 1 };
       },
     },
+    // "Llegó a otra sucursal": la bodega y el envío que receivePurchaseOrderTx crea y aprueba.
+    branch: { findUnique: async ({ where }: { where: { id: string } }) => (where.id === WAREHOUSE_ID ? warehouse : null) },
+    transfer: {
+      create: async ({ data }: { data: Record<string, unknown> & { lines: { create: Record<string, unknown>[] } } }) => {
+        const row = { id: "tr-1", ...data, lines: data.lines.create, fromBranch: warehouse, toBranch: branch };
+        transfers.push(row);
+        return row;
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => transfers.find((t) => t.id === where.id) ?? null,
+      findUniqueOrThrow: async ({ where }: { where: { id: string } }) => transfers.find((t) => t.id === where.id)!,
+      updateMany: async ({ where, data }: { where: { id: string; status: string }; data: Record<string, unknown> }) => {
+        const row = transfers.find((t) => t.id === where.id && t.status === where.status);
+        if (!row) return { count: 0 };
+        Object.assign(row, data);
+        return { count: 1 };
+      },
+    },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 
-  return { tx: tx as Prisma.TransactionClient, po, lines, movements, auditLogs, balances };
+  return { tx: tx as Prisma.TransactionClient, po, lines, movements, auditLogs, balances, transfers };
 }
+
+const WAREHOUSE_ID = "branch-bodega";
+const warehouse = { id: WAREHOUSE_ID, code: "MGA", name: "Managua" };
+const transfers: Array<Record<string, unknown> & { id: string; status?: string }> = [];
+
+test("recibir en otra sucursal: el stock entra a la bodega y queda un envío APROBADO hacia la sucursal del pedido", async () => {
+  transfers.length = 0;
+  const { tx, movements, balances } = createPoFakeStore({ status: "APPROVED", quantity: 12 });
+
+  const result = await receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false, receivedAtBranchId: WAREHOUSE_ID });
+
+  assert.equal(result.statusAfter, "RECEIVED");
+  const inMovement = movements.find((m) => m.movementType === "PURCHASE_IN");
+  assert.equal(inMovement?.branchId, WAREHOUSE_ID, "la entrada es en la bodega, no en la sucursal del pedido");
+  assert.equal(balances.get(`${WAREHOUSE_ID}:${PRODUCT_ID}`)?.quantityOnHand.toNumber(), 12);
+  assert.equal(balances.has(`${BRANCH_ID}:${PRODUCT_ID}`), false, "la sucursal del pedido no recibe nada todavía");
+  assert.equal(transfers.length, 1);
+  assert.equal(transfers[0].status, "APPROVED");
+  assert.equal(transfers[0].fromBranchId, WAREHOUSE_ID);
+  assert.equal(transfers[0].toBranchId, BRANCH_ID);
+  assert.equal(result.transfer?.id, "tr-1");
+});
+
+test("recibir en la sucursal del pedido (sin receivedAtBranchId) no crea ningún envío", async () => {
+  transfers.length = 0;
+  const { tx } = createPoFakeStore({ status: "APPROVED", quantity: 5 });
+  const result = await receivePurchaseOrderTx(tx, PO_ID, "user-1", { updateGlobalCost: false });
+  assert.equal(transfers.length, 0);
+  assert.equal(result.transfer, null);
+});
 
 test("LA QUE IMPORTA — doble approvePurchaseOrder: el segundo falla, sin doble aprobación", async () => {
   const { tx, po } = createPoFakeStore({ status: "DRAFT" });

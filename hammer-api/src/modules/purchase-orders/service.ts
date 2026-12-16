@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
 import { getPurchaseOrderPayable, receiptCostIncludesTax } from "@/modules/purchase-orders/payables";
 import { createInventoryMovementTx } from "@/modules/inventory/service";
+import { approveTransferTx, createTransfer } from "@/modules/transfers/service";
 import { getEffectiveProductPricing } from "@/modules/catalog/effective-pricing";
 import { resolvePolicyForProduct } from "@/modules/pricing/category-policy-service";
 import {
@@ -84,6 +85,8 @@ type ReceivePurchaseOrderInput = {
   notes?: string;
   /** Días de crédito decididos al recibir (0 = contado). Solo cuenta en la primera recepción. */
   paymentTermDays?: number | null;
+  /** Sucursal donde entró físicamente la mercadería. Si no es la del pedido, el stock entra ahí y queda un envío APROBADO hacia la del pedido (se manda cuando salga el camión). */
+  receivedAtBranchId?: string;
 };
 type ReceivePurchaseOrderItem = NonNullable<ReceivePurchaseOrderInput["items"]>[number];
 
@@ -659,6 +662,12 @@ export async function receivePurchaseOrderTx(
   if (po.status !== "APPROVED") throw new Error("INVALID_INPUT: Solo se pueden recibir pedidos en estado APROBADO");
   if (input.branchId && input.branchId !== po.branchId) throw new Error("INVALID_INPUT: La sucursal de recepcion no coincide con el pedido");
   const statusAtLock = po.status;
+  // Donde entra el stock (y el WAC/costo). El precio se revisa en la sucursal del pedido, que es donde se venderá.
+  const stockBranchId = input.receivedAtBranchId ?? po.branchId;
+  const stockBranch = stockBranchId === po.branchId
+    ? po.branch
+    : await tx.branch.findUnique({ where: { id: stockBranchId }, select: { id: true, code: true, name: true } });
+  if (!stockBranch) throw new Error("INVALID_INPUT: La sucursal donde llegó la mercadería no existe");
 
   const lineStockResolutions = await Promise.all(po.lines.map(async (line) => ({
     lineId: line.id,
@@ -706,7 +715,7 @@ export async function receivePurchaseOrderTx(
   // sucursal, avisar antes de confirmar la recepción... No bloquea." Un
   // aviso más de línea (lineWarnings), mismo mecanismo que los de
   // precio/margen de abajo — nunca detiene la recepción.
-  const recentAddStockCodeByProductId = await findRecentManualAddStockCodesTx(tx, po.branchId, inventoryProductIds);
+  const recentAddStockCodeByProductId = await findRecentManualAddStockCodesTx(tx, stockBranchId, inventoryProductIds);
 
   {
     const receivedLines = [];
@@ -722,7 +731,7 @@ export async function receivePurchaseOrderTx(
         throw new Error(`INVALID_INPUT: No se puede recibir mas de lo pendiente para ${line.product.name}. Pendiente: ${pendingQty}`);
       }
 
-      const shared = await getSharedInventoryBalance(tx, { branchId: po.branchId, productId: line.productId });
+      const shared = await getSharedInventoryBalance(tx, { branchId: stockBranchId, productId: line.productId });
       const previousBalance = shared.balance;
       const previousStock = Number(previousBalance?.quantityOnHand ?? 0);
       const previousWac = previousBalance
@@ -739,7 +748,7 @@ export async function receivePurchaseOrderTx(
 
       const movementResult = await createInventoryMovementTx(tx, {
         actorUserId: userId,
-        branchId: po.branchId,
+        branchId: stockBranchId,
         productId: line.productId,
         movementType: "PURCHASE_IN",
         quantity: qtyReceived,
@@ -753,7 +762,7 @@ export async function receivePurchaseOrderTx(
         ? null
         : await updateGlobalProductCostForReceiptTx(tx, {
             actorUserId: userId,
-            branchId: po.branchId,
+            branchId: stockBranchId,
             productId: line.productId,
             purchaseOrderId: po.id,
             purchaseOrderLineId: line.id,
@@ -887,6 +896,20 @@ export async function receivePurchaseOrderTx(
 
     const statusAfter = fullyReceived ? "RECEIVED" : "PARTIALLY_RECEIVED";
 
+    // Llegó a otra sucursal (bodega): el envío hacia la del pedido queda aprobado, listo para "Mandar".
+    let transfer: { id: string; transferNumber: string } | null = null;
+    if (stockBranchId !== po.branchId) {
+      const created = await createTransfer({
+        userId,
+        fromBranchId: stockBranchId,
+        toBranchId: po.branchId,
+        notes: `Pedido ${po.orderNumber}: llegó a ${stockBranch.name} y va para ${po.branch.name}`,
+        lines: receivedLines.map((l) => ({ productId: l.productId, quantity: l.quantityReceived })),
+      }, tx);
+      await approveTransferTx(tx, created.id, userId);
+      transfer = { id: created.id, transferNumber: created.transferNumber };
+    }
+
     await tx.auditLog.create({
       data: {
         actorUserId: userId,
@@ -906,6 +929,8 @@ export async function receivePurchaseOrderTx(
           supplierName: po.supplierNameSnapshot ?? po.supplier ?? null,
           paymentTermDays: termDays,
           dueDate: dueDate.toISOString(),
+          receivedAtBranchCode: stockBranch.code,
+          transferNumber: transfer?.transferNumber ?? null,
         } as unknown as Prisma.InputJsonValue,
       },
     });
@@ -916,6 +941,8 @@ export async function receivePurchaseOrderTx(
       statusAfter,
       receivedLines,
       warnings,
+      receivedAtBranch: { id: stockBranch.id, code: stockBranch.code, name: stockBranch.name },
+      transfer,
     };
   }
 }

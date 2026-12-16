@@ -203,13 +203,18 @@ function StatusBadge({ status, receptionState }: { status: string; receptionStat
 /* ── Modal de recepción parcial (Fase B1) ── */
 function ReceivePurchaseOrderModal({
   order,
+  branches,
   onClose,
   onSubmitted,
 }: {
   order: PurchaseOrder;
+  branches: Branch[];
   onClose: () => void;
   onSubmitted: () => Promise<void> | void;
 }) {
+  // Dónde entró la mercadería: a la sucursal del pedido, o a otra (bodega) y se manda después.
+  const otherBranches = branches.filter((b) => b.id !== order.branch.id);
+  const [receivedAtBranchId, setReceivedAtBranchId] = useState(order.branch.id);
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
     Object.fromEntries(order.lines.map((l) => [l.id as string, String(l.pendingQuantity ?? 0)])),
   );
@@ -285,6 +290,7 @@ function ReceivePurchaseOrderModal({
           allowOverReceive,
           notes: notes || undefined,
           paymentTermDays: firstReceipt ? (payMode === "PAID" ? 0 : days) : undefined,
+          receivedAtBranchId: receivedAtBranchId !== order.branch.id ? receivedAtBranchId : undefined,
         }),
       });
       const raw = await res.json();
@@ -302,8 +308,10 @@ function ReceivePurchaseOrderModal({
         }
       }
       const warningCount = Array.isArray(data?.warnings) ? data.warnings.length : 0;
+      const transfer = (data as { transfer?: { transferNumber: string } | null })?.transfer;
       toast.success(
-        `Recibidas ${items.length} línea${items.length === 1 ? "" : "s"}${warningCount ? ` · ${warningCount} alerta${warningCount === 1 ? "" : "s"} de precio` : ""}`,
+        `Recibidas ${items.length} línea${items.length === 1 ? "" : "s"}${warningCount ? ` · ${warningCount} alerta${warningCount === 1 ? "" : "s"} de precio` : ""}${transfer ? ` · envío ${transfer.transferNumber} a ${order.branch.name} listo para mandar (Reposición › Envíos)` : ""}`,
+        transfer ? { duration: 8000 } : undefined,
       );
       await onSubmitted();
       onClose();
@@ -386,6 +394,32 @@ function ReceivePurchaseOrderModal({
               </span>
             </span>
           </label>
+
+          {otherBranches.length > 0 && (
+            <fieldset className="rounded-lg border border-[var(--color-border)] px-3 py-3">
+              <legend className="px-1 text-[0.8125rem] font-semibold text-[var(--color-text)]">¿Dónde llegó la mercadería?</legend>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Sucursal donde llegó la mercadería">
+                {([[order.branch.id, `A ${order.branch.name}`, "Entra a su existencia ahora"], [otherBranches[0].id, "A otra sucursal, se manda después", `Entra allá y queda un envío a ${order.branch.name} listo para mandar`]] as const).map(([value, label, hint]) => {
+                  const checked = value === order.branch.id ? receivedAtBranchId === order.branch.id : receivedAtBranchId !== order.branch.id;
+                  return (
+                    <button key={value} type="button" role="radio" aria-checked={checked} onClick={() => setReceivedAtBranchId(value)}
+                      className={`min-h-[44px] rounded-lg border px-3 py-2 text-left text-[0.8125rem] transition-colors ${checked ? "border-[var(--color-master-600)] bg-[var(--color-master-50)] text-[var(--color-master-700)]" : "border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}>
+                      <span className="block font-semibold">{label}</span>
+                      <span className="block text-[0.72rem] text-[var(--color-text-muted)]">{hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {receivedAtBranchId !== order.branch.id && (
+                <label className="mt-2 flex items-center gap-2 text-[0.8125rem] text-[var(--color-text-secondary)]">
+                  Llegó a
+                  <select value={receivedAtBranchId} onChange={(e) => setReceivedAtBranchId(e.target.value)} className="hm-input rounded-lg text-sm">
+                    {otherBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </label>
+              )}
+            </fieldset>
+          )}
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <label className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
@@ -1392,6 +1426,7 @@ export default function PurchaseOrdersPage() {
       {receiveOrder && (
         <ReceivePurchaseOrderModal
           order={receiveOrder}
+          branches={branches}
           onClose={() => setReceiveOrder(null)}
           onSubmitted={async () => {
             await fetchOrders();
