@@ -48,7 +48,7 @@ test("pagar material con lo guardado baja lo que falta depositar, y no deja gast
   assert.equal(adjustments[0].amount, -300);
   assert.equal((await getAccumulatedRetainedTx(tx, "b1")).accumulatedAmount, 700);
 
-  await assert.rejects(spendRetainedCashTx(tx, { ...input, amount: 800 }), /Solo hay C\$700\.00 guardado/);
+  await assert.rejects(spendRetainedCashTx(tx, { ...input, amount: 800 }), /No alcanza lo guardado/);
   assert.equal(adjustments.length, 1, "si no alcanza, no se anota nada");
 });
 

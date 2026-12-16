@@ -127,7 +127,7 @@ export async function spendRetainedCashTx(tx: Prisma.TransactionClient, input: S
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retained-cash:${input.branchId}`}))`;
   const { accumulatedAmount } = await getAccumulatedRetainedTx(tx, input.branchId);
   if (input.amount > accumulatedAmount + 0.01) {
-    throw new Error(`VALIDATION_ERROR: Solo hay C$${accumulatedAmount.toFixed(2)} guardado sin depositar en esta sucursal.`);
+    throw new Error("VALIDATION_ERROR: No alcanza lo guardado sin depositar para pagar eso.");
   }
   return tx.retainedCashAdjustment.create({
     data: { branchId: input.branchId, amount: -input.amount, reason: input.reason.slice(0, 200), createdByUserId: input.userId },
@@ -161,7 +161,8 @@ export async function getMaterialPurchaseContext(branchId: string) {
     getActiveCashSession({ branchId }),
     getAccumulatedRetainedTx(prisma, branchId),
   ]);
-  return { products, requests, cashOpen: Boolean(cashSession), retainedAvailable: retained.accumulatedAmount };
+  // Solo si hay o no: el monto guardado no se muestra en la sucursal.
+  return { products, requests, cashOpen: Boolean(cashSession), hasRetained: retained.accumulatedAmount > 0 };
 }
 
 /**

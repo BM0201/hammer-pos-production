@@ -1075,7 +1075,7 @@ const server = http.createServer(async (req, res) => {
       ],
       requests: [],
       cashOpen: url.searchParams.get("branchId") === "br-central",
-      retainedAvailable: 12500,
+      hasRetained: true,
     });
   }
   if (path === "/api/branch/dashboard") {

@@ -21,8 +21,8 @@ type MaterialPurchaseContext = {
   }[];
   /** Hay caja abierta en la sucursal (se puede pagar desde la gaveta). */
   cashOpen?: boolean;
-  /** Efectivo guardado sin depositar que todavía se puede usar. */
-  retainedAvailable?: number;
+  /** Hay efectivo guardado sin depositar (el monto no se muestra en la sucursal). */
+  hasRetained?: boolean;
 };
 
 type PaidFrom = "CASH_BOX" | "RETAINED";
@@ -79,10 +79,10 @@ export function MaterialPurchasePanel({ branchId, embedded = false, onDone }: {
   }
 
   const unit = ctx.products.find((p) => p.id === productId)?.unit ?? "";
-  const retainedAvailable = ctx.retainedAvailable ?? 0;
+  const hasRetained = ctx.hasRetained ?? false;
   const cashOpen = ctx.cashOpen ?? true;
   // Sin caja abierta, por defecto lo guardado; el usuario puede cambiarlo.
-  const paidFrom: PaidFrom = paidFromChoice ?? (cashOpen || retainedAvailable <= 0 ? "CASH_BOX" : "RETAINED");
+  const paidFrom: PaidFrom = paidFromChoice ?? (cashOpen || !hasRetained ? "CASH_BOX" : "RETAINED");
 
   const submit = async () => {
     const quantityNum = readTypedNumber(quantity);
@@ -92,7 +92,6 @@ export function MaterialPurchasePanel({ branchId, embedded = false, onDone }: {
       : !(quantityNum > 0) ? "Escribe la cantidad que llegó"
       : !(amountNum > 0) ? "Escribe cuánto pagaste"
       : paidFrom === "CASH_BOX" && !cashOpen ? "No hay caja abierta: elige pagar con lo guardado o abre la caja"
-      : paidFrom === "RETAINED" && amountNum > retainedAvailable + 0.01 ? `Solo hay ${money(retainedAvailable)} guardado sin depositar`
       : null;
     if (invalid) {
       toast.error(invalid);
@@ -150,7 +149,7 @@ export function MaterialPurchasePanel({ branchId, embedded = false, onDone }: {
             <div className="grid grid-cols-2 gap-2">
               {([
                 { key: "CASH_BOX", label: "Caja abierta", sub: cashOpen ? "sale de la gaveta" : "no hay caja abierta", disabled: !cashOpen },
-                { key: "RETAINED", label: "Dinero guardado", sub: `${money(retainedAvailable)} sin depositar`, disabled: retainedAvailable <= 0 },
+                { key: "RETAINED", label: "Dinero guardado", sub: hasRetained ? "sale de lo guardado" : "no hay dinero guardado", disabled: !hasRetained },
               ] as const).map((o) => (
                 <button
                   key={o.key}
