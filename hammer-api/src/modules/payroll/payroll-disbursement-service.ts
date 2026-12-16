@@ -338,6 +338,7 @@ export async function getCashStatusByRun(payrollRunId: string) {
       });
     }
     const entry = byBranch.get(d.branchId)!;
+    if (d.treasuryEntryId) continue; // pagada por transferencia: no toca caja
     if (d.cashMovementId) {
       entry.appliedCount++;
       entry.appliedAmount = round2(entry.appliedAmount + Number(d.amount));

@@ -28,7 +28,8 @@ export async function applyPendingPayrollCashOuts(
   actorUserId: string,
 ): Promise<number> {
   const pending = await tx.payrollDisbursement.findMany({
-    where: { branchId, status: "PAID", cashMovementId: null },
+    // Las pagadas por transferencia (treasuryEntryId) no salen de la gaveta.
+    where: { branchId, status: "PAID", cashMovementId: null, treasuryEntryId: null },
   });
   if (pending.length === 0) return 0;
 
