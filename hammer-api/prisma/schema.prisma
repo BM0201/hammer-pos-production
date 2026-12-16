@@ -2933,7 +2933,7 @@ model PayrollDisbursement {
   paidAt         DateTime?
   paidByUserId   String?
   cashMovementId String? /// null = aún no aplicado a ninguna caja física
-  treasuryEntryId String? @unique /// pagada por transferencia desde una cuenta de Tesorería: no sale de ninguna caja
+  treasuryEntryId String? @unique /// pagada fuera de la gaveta: id del TreasuryEntry (transferencia) o "SAFE:<id>" (caja fuerte sin cuenta en Tesorería); no sale de ninguna caja
   createdAt      DateTime                  @default(now())
   updatedAt      DateTime                  @updatedAt
 
