@@ -1,6 +1,5 @@
 import { CashMovementType, CashSessionStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { logAuditEvent } from "@/modules/audit/service";
 import { getActiveCashSession, syncCashSessionSnapshotTx } from "@/modules/cash-session/service";
 
 const PERIOD_LABEL: Record<string, string> = { FIRST_HALF: "1ra", SECOND_HALF: "2da" };
@@ -78,7 +77,8 @@ export async function applyPendingPayrollCashOuts(
       data: { cashMovementId: movement.id },
     });
 
-    await logAuditEvent({
+    // Dentro de la misma transacción: si se deshace, no queda un "aplicada" falso en la bitácora.
+    await tx.auditLog.create({ data: {
       actorUserId,
       branchId,
       module: "payroll",
@@ -94,7 +94,7 @@ export async function applyPendingPayrollCashOuts(
         scheduledDate: scheduledDate.toISOString(),
         appliedLate,
       },
-    });
+    } });
 
     applied++;
   }
@@ -121,5 +121,5 @@ export async function tryApplyPayrollCashOutNow(
   return prisma.$transaction(async (tx) => {
     const count = await applyPendingPayrollCashOuts(tx, branchId, activeSession.id, actorUserId);
     return { applied: count > 0, appliedGroups: count };
-  });
+  }, { timeout: 15000 });
 }

@@ -149,7 +149,7 @@ export async function openCashSession(input: {
   actorUserId: string;
 }) {
   try {
-    return await prisma.$transaction(async (tx) => {
+    const opened = await prisma.$transaction(async (tx) => {
       const cashBox = await tx.physicalCashBox.findUnique({
         where: { id: input.physicalCashBoxId },
       });
@@ -247,12 +247,19 @@ export async function openCashSession(input: {
       });
       await refreshOperationalDaySummaryTx(tx, operationalDayId);
 
-      // Auto-apply any payroll disbursements that were paid while the cash box was closed
-      const { applyPendingPayrollCashOuts } = await import("@/modules/payroll/payroll-cash-sync");
-      await applyPendingPayrollCashOuts(tx, input.branchId, session.id, input.actorUserId);
-
       return session;
     });
+
+    // La quincena pagada con la caja cerrada sale aparte, ya con la caja abierta:
+    // dentro de la apertura pasaba los 5 s de la transacción y no dejaba abrir (Masaya, 16-dic).
+    // Si falla, queda pendiente y se aplica en la próxima apertura o al pagar otra.
+    try {
+      const { tryApplyPayrollCashOutNow } = await import("@/modules/payroll/payroll-cash-sync");
+      await tryApplyPayrollCashOutNow(input.branchId, input.actorUserId);
+    } catch (error) {
+      console.error("[cash-session] la quincena pendiente no se aplicó al abrir", error);
+    }
+    return opened;
   } catch (error) {
     // FIX: Catch Prisma unique constraint violation (P2002) on activeSessionKey
     // and re-throw as a domain-specific error instead of uncontrolled 500
