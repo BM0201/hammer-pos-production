@@ -53,11 +53,16 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             su propio caché HTTP al chequear si hay una versión nueva; sin
             esto, un despliegue nuevo podía tardar mucho (o nunca, en una
             sesión larga) en detectarse, dejando clientes viendo la app vieja
-            aunque el servidor ya tuviera el código nuevo. */}
+            aunque el servidor ya tuviera el código nuevo.
+            Además: busca versión nueva cada 30 min y al volver a la app; cuando
+            el SW nuevo toma el control (controllerchange) recarga la página sola,
+            pero solo mientras la app está en segundo plano, para no cortar una
+            venta a medias. Una tablet que queda abierta días ya no se queda
+            con la pantalla vieja. */}
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){reg.update();}).catch(function(){});}`,
+            __html: `if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(function(reg){reg.update();setInterval(function(){reg.update();},1800000);document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update();});}).catch(function(){});navigator.serviceWorker.addEventListener('controllerchange',function(){if(document.hidden)location.reload();else document.addEventListener('visibilitychange',function(){if(document.hidden)location.reload();},{once:true});});}`,
           }}
         />
         {children}
