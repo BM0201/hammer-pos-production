@@ -488,7 +488,7 @@ export async function fetchTreasuryExpenseEntries(
       amount: num(e.amount),
       occurredAt: e.occurredAt,
       branchId: e.account.branchId,
-      kind: e.entryType === "CARD_FEE" ? ("CARD_FEE" as const) : e.account.type === "SAFE" ? ("RETAINED_CASH" as const) : ("BANK" as const),
+      kind: e.entryType === "CARD_FEE" ? ("CARD_FEE" as const) : e.account.type === "SAFE" || e.account.type === "CUSTODY" ? ("RETAINED_CASH" as const) : ("BANK" as const),
     }));
 }
 

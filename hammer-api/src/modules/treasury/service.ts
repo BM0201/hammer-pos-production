@@ -1382,6 +1382,60 @@ export async function returnCustodyToRetainedTx(tx: Prisma.TransactionClient, in
   return { entryId: entry.id, adjustmentId: adjustment.id, balanceBefore: balance.balance };
 }
 
+/**
+ * Pedido pagado con el efectivo retenido de la sucursal (caja fuerte). Inverso de
+ * returnCustodyToRetainedTx: el monto sale del acumulado (RetainedCashAdjustment
+ * negativo), entra a la custodia (RECONCILIATION IN) y sale de ella como pago del
+ * pedido (recordAccountPaymentTx, que valida el saldo del pedido). La custodia
+ * queda igual; el acumulado baja.
+ */
+export async function payPurchaseOrderFromRetainedTx(tx: Prisma.TransactionClient, input: {
+  branchId: string;
+  custodyAccountId: string;
+  purchaseOrderId: string;
+  amount: number;
+  notes?: string | null;
+  actorUserId: string;
+}) {
+  if (input.amount <= 0) throw new Error("VALIDATION_ERROR: el monto debe ser mayor que 0");
+  // Mismo lock que el depósito directo: serializa lo que sale del acumulado de la sucursal.
+  await tx.$queryRaw`SELECT id FROM "Branch" WHERE id = ${input.branchId} FOR UPDATE`;
+  const account = await tx.treasuryAccount.findUniqueOrThrow({ where: { id: input.custodyAccountId }, select: { type: true, branchId: true } });
+  if (account.type !== "CUSTODY" || account.branchId !== input.branchId) {
+    throw new Error("VALIDATION_ERROR: la custodia no es de esta sucursal");
+  }
+  const { accumulatedAmount } = await getAccumulatedRetainedTx(tx, input.branchId);
+  if (round2(input.amount - accumulatedAmount) > 0) {
+    throw new Error(`VALIDATION_ERROR: el pago (C${input.amount}) supera el efectivo retenido de la sucursal (C${accumulatedAmount})`);
+  }
+  const po = await tx.purchaseOrder.findUnique({ where: { id: input.purchaseOrderId }, select: { orderNumber: true, supplierNameSnapshot: true } });
+  if (!po) throw new Error("VALIDATION_ERROR: la orden de compra no existe");
+  const reason = `Pago del pedido ${po.orderNumber} con efectivo retenido`;
+  const adjustment = await tx.retainedCashAdjustment.create({
+    data: { branchId: input.branchId, amount: -round2(input.amount), reason, custodyAccountId: input.custodyAccountId, createdByUserId: input.actorUserId },
+  });
+  await createTreasuryEntryTx(tx, {
+    accountId: input.custodyAccountId,
+    direction: "IN",
+    amount: round2(input.amount),
+    entryType: "RECONCILIATION",
+    counterpartyType: "INTERNAL",
+    notes: `Sale del acumulado de sucursal: ${reason}`,
+    createdByUserId: input.actorUserId,
+  });
+  const payment = await recordAccountPaymentTx(tx, {
+    accountId: input.custodyAccountId,
+    amount: input.amount,
+    entryType: "SUPPLIER_PAYMENT",
+    counterpartyType: "SUPPLIER",
+    counterpartyName: po.supplierNameSnapshot ?? null,
+    purchaseOrderId: input.purchaseOrderId,
+    notes: input.notes ?? reason,
+    createdByUserId: input.actorUserId,
+  });
+  return { adjustmentId: adjustment.id, paymentEntryId: payment.id };
+}
+
 export async function returnCustodyToRetained(input: ReturnCustodyToRetainedInput) {
   const result = await prisma.$transaction((tx) => returnCustodyToRetainedTx(tx, input));
 
@@ -2520,7 +2574,8 @@ export async function recordAccountPaymentTx(tx: Prisma.TransactionClient, input
     where: { id: input.accountId },
     select: { id: true, type: true, isActive: true, openingBalance: true, currencyCode: true },
   });
-  if (account.type !== "BANK") {
+  // Custodia solo para pagar un pedido con efectivo retenido (payPurchaseOrderFromRetainedTx la fondea antes).
+  if (account.type !== "BANK" && !(account.type === "CUSTODY" && input.purchaseOrderId)) {
     throw new Error("VALIDATION_ERROR: solo se puede pagar desde una cuenta de banco registrada");
   }
   if (!account.isActive) {

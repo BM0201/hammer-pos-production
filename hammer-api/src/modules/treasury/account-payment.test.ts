@@ -81,6 +81,8 @@ function createFakeTx(opts: {
         return row;
       },
     },
+    // Compras pagadas con la gaveta ligadas al pedido (payables): ninguna en estas fixtures.
+    cashPurchase: { aggregate: async () => ({ _sum: { amount: null } }) },
     // Spy del lock de fila: registra "lock" en el mismo orden que "aggregate"
     // para que los tests puedan probar que el lock ocurre ANTES de leer el saldo.
     $queryRaw: async (..._args: unknown[]) => {
@@ -144,6 +146,25 @@ test("no se puede pagar desde una cuenta que no es de banco (custodia/safe/liqui
     () => recordAccountPaymentTx(tx, { accountId: "safe-1", amount: 100, entryType: "EXPENSE", counterpartyType: "SUPPLIER", createdByUserId: "u" }),
     /VALIDATION_ERROR/,
   );
+});
+
+test("una custodia solo paga si es un pedido de compra (efectivo retenido)", async () => {
+  const custody: FakeAccount = { id: "cus-1", type: "CUSTODY", isActive: true, openingBalance: 0, currencyCode: "NIO" };
+  const { tx, entries } = createFakeTx({
+    accounts: [custody],
+    existingEntries: [{ accountId: "cus-1", direction: "IN", amount: 880 }],
+    purchaseOrders: [{ id: "po-1", supplierId: null, dueDate: null }],
+    lines: [{ purchaseOrderId: "po-1", productId: "prod-1", unitTaxAmount: 0 }],
+    movements: [{ referenceId: "po-1", productId: "prod-1", quantity: 20, unitCost: 44 }],
+  });
+  await assert.rejects(
+    () => recordAccountPaymentTx(tx, { accountId: "cus-1", amount: 100, entryType: "EXPENSE", counterpartyType: "SUPPLIER", createdByUserId: "u" }),
+    /VALIDATION_ERROR/,
+  );
+  const entry = await recordAccountPaymentTx(tx, { accountId: "cus-1", amount: 880, entryType: "SUPPLIER_PAYMENT", counterpartyType: "SUPPLIER", purchaseOrderId: "po-1", createdByUserId: "u" });
+  assert.equal(entries.length, 1);
+  assert.equal(entry.purchaseOrderId, "po-1");
+  assert.equal(entry.amount.toString(), "880");
 });
 
 test("no se puede pagar desde una cuenta inactiva", async () => {

@@ -164,7 +164,7 @@ async function loadTreasuryRows(db: DbClient, branchId: string | null, start: Da
   return countable.map((e) => {
     const linked = e.expensePaymentId ? linkedById.get(e.expensePaymentId) : undefined;
     const branch = e.account.branchId ? branchMap.get(e.account.branchId) : undefined;
-    const source: ExpenseLedgerSource = e.entryType === "CARD_FEE" ? "COMISION_TARJETA" : e.account.type === "SAFE" ? "EFECTIVO_RETENIDO" : "BANCO";
+    const source: ExpenseLedgerSource = e.entryType === "CARD_FEE" ? "COMISION_TARJETA" : e.account.type === "SAFE" || e.account.type === "CUSTODY" ? "EFECTIVO_RETENIDO" : "BANCO";
     return {
       id: e.id,
       date: e.occurredAt,
