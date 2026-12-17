@@ -1073,6 +1073,7 @@ model Product {
   recipesAsInput             ProductionRecipeInput[]     @relation("RecipeInput")
   batchInputs                ProductionBatchInput[]      @relation("BatchInput")
   recipesAsSecondGrade       ProductionRecipe[]          @relation("RecipeSecondGrade")
+  recipesAsByproduct         ProductionRecipe[]          @relation("RecipeByproduct")
   brainDecisions             BrainDecision[]
   replenishmentDraftItems    ReplenishmentDraftItem[]    @relation("ReplenishmentDraftItemProduct")
   priceUpdateLines           PriceUpdateLine[]
@@ -3940,6 +3941,15 @@ model ProductionRecipe {
   secondGradeProductId String?
   secondGradeProduct   Product? @relation("RecipeSecondGrade", fields: [secondGradeProductId], references: [id])
 
+  /// Subproducto bueno (2026-12-17): un segundo producto que sale del mismo
+  /// corte (1 tablilla 1x6x5 → 1 regla 1x4x5 + 1 regla 1x2x5). Cantidad por
+  /// cada expectedQuantity del terminado y la fracción 0-1 del costo de
+  /// materiales que se lleva; el terminado se queda con el resto.
+  byproductProductId String?
+  byproductProduct   Product? @relation("RecipeByproduct", fields: [byproductProductId], references: [id])
+  byproductQuantity  Float?
+  byproductCostShare Decimal?
+
   /// Producción v2 Fase 1 — mano de obra es C$0 por defecto (el trabajador ya está en
   /// planilla). Si se activa, contribuye laborCostPerBatch (monto fijo) al costo del lote.
   laborEnabled      Boolean  @default(false)
@@ -4002,6 +4012,9 @@ model ProductionBatch {
   plannedQuantity      Float /// 1000 unidades planeadas
   producedGoodQuantity Float? /// 980 unidades buenas
   producedBadQuantity  Float? /// 20 unidades rechazadas
+  /// Subproducto bueno que entró al cerrar y su costo unitario (parte del costo de materiales).
+  byproductQuantity    Float?
+  byproductUnitCost    Decimal?
 
   materialsCost  Decimal?
   laborCost      Decimal?

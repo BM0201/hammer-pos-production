@@ -28,6 +28,8 @@ export function calculateBatchCosts(params: {
   overheadCost: Prisma.Decimal | number;
   producedGoodQuantity: Prisma.Decimal | number;
   targetMarginPct?: Prisma.Decimal | number | null;
+  /** Costo que se lleva el subproducto bueno: sigue dentro de totalCost, pero no del costo unitario del terminado. */
+  byproductCost?: Prisma.Decimal | number | null;
 }): CostBreakdown {
   const materialsCost = new Prisma.Decimal(params.materialsCost);
   const laborCost = new Prisma.Decimal(params.laborCost);
@@ -35,7 +37,8 @@ export function calculateBatchCosts(params: {
   const producedGoodQuantity = new Prisma.Decimal(params.producedGoodQuantity);
 
   const totalCost = materialsCost.add(laborCost).add(overheadCost);
-  const unitCost = producedGoodQuantity.gt(0) ? totalCost.div(producedGoodQuantity) : new Prisma.Decimal(0);
+  const byproductCost = new Prisma.Decimal(params.byproductCost ?? 0);
+  const unitCost = producedGoodQuantity.gt(0) ? totalCost.sub(byproductCost).div(producedGoodQuantity) : new Prisma.Decimal(0);
 
   let suggestedPrice: Prisma.Decimal | null = null;
   if (params.targetMarginPct != null) {
@@ -111,6 +114,8 @@ export type BatchCostSummary = CostBreakdown & {
   materialVarianceCost: Prisma.Decimal;
   /** yieldPct (real) − targetYieldPct (recipe.yieldPercent) — null sin meta configurada o sin intento. */
   yieldVariancePct: Prisma.Decimal | null;
+  /** materialsCost × byproductCostShare — lo que se lleva el subproducto bueno (0 sin subproducto). */
+  byproductCost: Prisma.Decimal;
 };
 
 /**
@@ -136,6 +141,8 @@ export function computeBatchCostSummary(params: {
   targetMarginPct?: Prisma.Decimal | number | null;
   /** Fase 2 — recipe.yieldPercent, la meta contra la que se compara el rendimiento real. */
   targetYieldPct?: Prisma.Decimal | number | null;
+  /** Fracción 0-1 del costo de materiales que se lleva el subproducto bueno (null = sin subproducto). */
+  byproductCostShare?: Prisma.Decimal | number | null;
 }): BatchCostSummary {
   const expectedQuantity = new Prisma.Decimal(params.recipeExpectedQuantity);
   const plannedQuantity = new Prisma.Decimal(params.plannedQuantity);
@@ -174,15 +181,18 @@ export function computeBatchCostSummary(params: {
     overheadCost = materialsCost.mul(new Prisma.Decimal(params.overheadValue));
   }
 
+  const share = params.byproductCostShare != null ? new Prisma.Decimal(params.byproductCostShare) : new Prisma.Decimal(0);
+  const byproductCost = materialsCost.mul(share);
   const costs = calculateBatchCosts({
     materialsCost,
     laborCost,
     overheadCost,
     producedGoodQuantity,
     targetMarginPct: params.targetMarginPct ?? null,
+    byproductCost,
   });
 
-  const standardTotalCost = standardMaterialsCost.add(laborCost).add(overheadCost);
+  const standardTotalCost = standardMaterialsCost.add(laborCost).add(overheadCost).sub(standardMaterialsCost.mul(share));
   const standardUnitCost = plannedQuantity.gt(0) ? standardTotalCost.div(plannedQuantity) : new Prisma.Decimal(0);
 
   const variancePct = producedGoodQuantity.gt(0) && standardUnitCost.gt(0)
@@ -193,5 +203,5 @@ export function computeBatchCostSummary(params: {
     ? yieldPct.sub(new Prisma.Decimal(params.targetYieldPct))
     : null;
 
-  return { ...costs, standardMaterialsCost, standardUnitCost, variancePct, yieldPct, materialVarianceCost, yieldVariancePct };
+  return { ...costs, standardMaterialsCost, standardUnitCost, variancePct, yieldPct, materialVarianceCost, yieldVariancePct, byproductCost };
 }

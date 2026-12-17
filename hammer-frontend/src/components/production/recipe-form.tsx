@@ -155,6 +155,9 @@ type ExistingRecipe = {
   overheadMode: string;
   processingCostPerBatch: number | string | null;
   secondGradeProductId: string | null;
+  byproductProductId: string | null;
+  byproductQuantity: number | string | null;
+  byproductCostShare: number | string | null;
   inputs: Array<{ inputProductId: string; quantity: number; unit: string; notes: string | null }>;
   batches: unknown[];
 };
@@ -200,6 +203,11 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
   // prompt-produccion-materiales.md Fase 2 — opcional: si se configura, el
   // cierre de lote pregunta cuántas unidades malas sirven como esta segunda.
   const [secondGradeProductId, setSecondGradeProductId] = useState("");
+  // Subproducto bueno: segundo producto del mismo corte (1 tabla 1x6x5 → 1
+  // regla 1x4x5 + 1 regla 1x2x5), con su parte del costo de materiales en %.
+  const [byproductProductId, setByproductProductId] = useState("");
+  const [byproductQuantity, setByproductQuantity] = useState("");
+  const [byproductCostShare, setByproductCostShare] = useState("");
 
   useEffect(() => {
     if (!recipeId) return;
@@ -229,11 +237,14 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
           setProcessingCostPerBatch(r.overheadMode === "FIXED" ? toInput(r.processingCostPerBatch) : "");
         }
         setSecondGradeProductId(r.secondGradeProductId ?? "");
+        setByproductProductId(r.byproductProductId ?? "");
+        setByproductQuantity(toInput(r.byproductQuantity));
+        setByproductCostShare(toPctInput(r.byproductCostShare));
         setInputs(r.inputs.length ? r.inputs.map((i) => ({ inputProductId: i.inputProductId, quantity: toInput(i.quantity), unit: i.unit, notes: i.notes ?? "" })) : [emptyInput()]);
         setHasBatches(r.batches.length > 0);
         // Sin filtro de activo ni de stock: la receta puede apuntar a un
         // producto que hoy está inactivo o sin existencias.
-        const ids = [...new Set([r.finishedProductId, r.secondGradeProductId, ...r.inputs.map((i) => i.inputProductId)].filter((id): id is string => Boolean(id)))];
+        const ids = [...new Set([r.finishedProductId, r.secondGradeProductId, r.byproductProductId, ...r.inputs.map((i) => i.inputProductId)].filter((id): id is string => Boolean(id)))];
         const list = await fetchProducts({ ids: ids.join(","), limit: String(ids.length) });
         if (!cancelled) remember(list);
       } catch {
@@ -258,7 +269,8 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
   const overheadCost = overheadMode === "PCT_MAT" ? totalCost * overheadValue / 100 : overheadValue;
   const processCost = overheadCost + Number(laborCostPerBatch || 0);
   const expectedQty = Number(expectedQuantity || 0);
-  const unitCost = expectedQty > 0 ? (totalCost + processCost) / expectedQty : 0;
+  const byproductShare = byproductProductId ? Number(byproductCostShare || 0) / 100 : 0;
+  const unitCost = expectedQty > 0 ? (totalCost * (1 - byproductShare) + processCost) / expectedQty : 0;
   const margin = Number(targetMarginPct || 0) / 100;
   const suggestedPrice = unitCost > 0 && margin > 0 && margin < 1 ? unitCost / (1 - margin) : null;
   const warnings = [
@@ -315,6 +327,9 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
         overheadMode: overheadValue > 0 ? overheadMode : "NONE",
         processingCostPerBatch: overheadValue > 0 ? (overheadMode === "PCT_MAT" ? overheadValue / 100 : overheadValue) : null,
         secondGradeProductId: secondGradeProductId || null,
+        byproductProductId: byproductProductId || null,
+        byproductQuantity: byproductProductId && byproductQuantity ? Number(byproductQuantity) : null,
+        byproductCostShare: byproductProductId && byproductCostShare ? Number(byproductCostShare) / 100 : null,
         inputs: inputs.filter((row) => row.inputProductId).map((row) => ({
           inputProductId: row.inputProductId,
           quantity: Number(row.quantity),
@@ -494,6 +509,27 @@ export function RecipeForm({ recipeId }: { recipeId?: string }) {
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">Si se configura, al cerrar un lote se puede marcar cuántas unidades malas sirven como esta segunda — entran a stock sin restar del costo de las buenas.</p>
             <div className="mt-4">
               <ProductPicker label="Producto de segunda" selected={secondGradeProductId ? productById.get(secondGradeProductId) : null} value={secondGradeProductId} onChange={(product) => { remember([product]); setSecondGradeProductId(product.id); }} placeholder="Buscar producto de segunda..." />
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-[var(--color-text)]">Subproducto bueno (opcional)</h2>
+              {byproductProductId && (
+                <button type="button" onClick={() => { setByproductProductId(""); setByproductQuantity(""); setByproductCostShare(""); }} className="text-xs font-semibold text-[var(--color-danger-600)] hover:underline">Quitar</button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-[var(--color-text-muted)]">Un segundo producto bueno que sale del mismo corte (de 1 tablilla 1x6x5 salen 1 regla 1x4x5 y 1 regla 1x2x5). Entra a stock con su parte del costo de materiales; el terminado se queda con el resto.</p>
+            <div className="mt-4 grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
+              <ProductPicker label="Subproducto" selected={byproductProductId ? productById.get(byproductProductId) : null} value={byproductProductId} onChange={(product) => { remember([product]); setByproductProductId(product.id); }} placeholder="Buscar subproducto..." />
+              <label className="block">
+                <span className="text-xs font-semibold uppercase text-[var(--color-text-muted)]">Cantidad por {expectedQuantity || "…"} {expectedUnit}</span>
+                <input type="number" min="0" step="any" value={byproductQuantity} onChange={(event) => setByproductQuantity(event.target.value)} disabled={!byproductProductId} className="mt-1 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm" />
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold uppercase text-[var(--color-text-muted)]">% del costo</span>
+                <input type="number" min="0" max="100" step="any" value={byproductCostShare} onChange={(event) => setByproductCostShare(event.target.value)} disabled={!byproductProductId} placeholder="33.33" className="mt-1 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm" />
+              </label>
             </div>
           </section>
         </div>

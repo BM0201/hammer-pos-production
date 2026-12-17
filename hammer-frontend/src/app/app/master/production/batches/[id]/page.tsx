@@ -41,6 +41,8 @@ type Batch = {
   plannedQuantity: number;
   producedGoodQuantity: number | null;
   producedBadQuantity: number | null;
+  byproductQuantity: number | null;
+  byproductUnitCost: number | null;
   materialsCost: number | null;
   laborCost: number | null;
   overheadCost: number | null;
@@ -55,7 +57,7 @@ type Batch = {
   reversalReason: string | null;
   notes: string | null;
   createdAt: string;
-  recipe: { id: string; name: string; code: string; targetMarginPct: number | null; updatedAt: string; finishedProduct: InputProduct; secondGradeProduct: InputProduct | null };
+  recipe: { id: string; name: string; code: string; targetMarginPct: number | null; updatedAt: string; finishedProduct: InputProduct; secondGradeProduct: InputProduct | null; byproductProduct: InputProduct | null };
   branch: { id: string; code: string; name: string };
   createdBy: { id: string; fullName: string };
   inputs: BatchInput[];
@@ -83,6 +85,7 @@ type InjectionPreview = {
     after: { unitCost: number | null; standardSalePrice: number | null; branchCost: number | null; branchPrice: number | null };
     priceApprovalRequired: boolean;
   };
+  byproduct: { productId: string; productName: string; quantity: number; cost: number; unitCost: number } | null;
   hash: string;
 };
 
@@ -112,6 +115,8 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
   // clave cuando el usuario de verdad edita esa fila.
   const [actualOverrides, setActualOverrides] = useState<Record<string, string>>({});
   const [secondGradeQty, setSecondGradeQty] = useState("0");
+  // Subproducto bueno: vacío = lo que dice la receta, escalado a las buenas.
+  const [byproductQty, setByproductQty] = useState("");
 
   const [showReverseForm, setShowReverseForm] = useState(false);
   const [reverseReason, setReverseReason] = useState("");
@@ -134,6 +139,7 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
         setProducedBad(data.producedBadQuantity != null ? String(data.producedBadQuantity) : "0");
         setActualOverrides({});
         setSecondGradeQty("0");
+        setByproductQty("");
       } catch {
         if (!cancelled) showToast("error", "No se pudo cargar el lote.");
       } finally {
@@ -167,6 +173,7 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
             producedGoodQuantity: good,
             producedBadQuantity: bad,
             ...(actualInputsPayload.length > 0 ? { actualInputs: actualInputsPayload } : {}),
+            ...(byproductQty.trim() !== "" ? { byproductQuantity: Number(byproductQty) } : {}),
           }),
         });
         if (!res.ok) { setPreview(null); return; }
@@ -179,7 +186,7 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
     }, 400);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- actualInputsPayload se deriva de actualOverrides, listado abajo
-  }, [id, batch, canClose, producedGood, producedBad, actualOverrides]);
+  }, [id, batch, canClose, producedGood, producedBad, actualOverrides, byproductQty]);
 
   async function changeStatus(newStatus: string) {
     setActionLoading(true);
@@ -213,6 +220,7 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
           expectedHash: preview.hash,
           ...(actualInputsPayload.length > 0 ? { actualInputs: actualInputsPayload } : {}),
           ...(batch?.recipe.secondGradeProduct ? { secondGradeQuantity: Number(secondGradeQty || 0) } : {}),
+          ...(byproductQty.trim() !== "" ? { byproductQuantity: Number(byproductQty) } : {}),
         }),
       });
       const raw = await res.json().catch(() => null);
@@ -331,6 +339,23 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
                   🧨 Las unidades malas se rompen y se reusan en el proceso — <b>sin movimiento de inventario</b>. Solo cuentan para el rendimiento del lote.
                 </div>
               )}
+              {batch.recipe.byproductProduct && (
+                <label className="mt-3 block">
+                  <span className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                    Subproducto bueno ({batch.recipe.byproductProduct.name})
+                  </span>
+                  <input
+                    type="number" min="0" step="any"
+                    value={byproductQty}
+                    placeholder={preview?.byproduct ? String(preview.byproduct.quantity) : "según receta"}
+                    onChange={(e) => setByproductQty(e.target.value)}
+                    className="hm-input mt-1 w-full text-right"
+                  />
+                  <span className="mt-1 block text-[11px] text-[var(--color-text-soft)]">
+                    Entra a stock con su parte del costo de materiales; el terminado se queda con el resto. Vacío = lo que dice la receta.
+                  </span>
+                </label>
+              )}
               <div className="mt-2 flex justify-between text-[12.5px]">
                 <span className="text-[var(--color-text-muted)]">Rendimiento</span>
                 <b className="hm-num" style={{ color: yieldPct != null && yieldPct >= 0.9 ? "var(--color-success-700)" : "var(--color-warning-700)" }}>{pct(yieldPct)}</b>
@@ -401,6 +426,9 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
               <div className="flex justify-between"><dt className="text-[var(--color-text-muted)]">Mano de obra</dt><dd className="hm-num font-semibold">{money(preview?.laborCost ?? 0)}</dd></div>
               <div className="flex justify-between"><dt className="text-[var(--color-text-muted)]">Overhead</dt><dd className="hm-num font-semibold">{money(preview?.overheadCost ?? 0)}</dd></div>
               <div className="flex justify-between border-t border-[var(--color-border)] pt-1.5"><dt className="text-[var(--color-text-muted)]">Costo total del lote</dt><dd className="hm-num font-bold">{money(preview?.totalCost)}</dd></div>
+              {preview?.byproduct && preview.byproduct.quantity > 0 && (
+                <div className="flex justify-between"><dt className="text-[var(--color-text-muted)]">Se lleva el subproducto ({preview.byproduct.quantity} {preview.byproduct.productName} a {money(preview.byproduct.unitCost)})</dt><dd className="hm-num font-semibold">− {money(preview.byproduct.cost)}</dd></div>
+              )}
               <div className="flex justify-between"><dt className="text-[var(--color-text-muted)]">Costo unitario real (÷ {producedGood || 0} buenas)</dt><dd className="hm-num font-bold text-[14px]">{money(preview?.unitCost)}</dd></div>
               {preview?.consumptionMode === "ACTUAL" && (
                 <div className="flex justify-between"><dt className="text-[var(--color-text-muted)]">Variancia de materiales (real − estándar)</dt><dd className="hm-num font-semibold" style={{ color: (preview.materialVarianceCost ?? 0) > 0 ? "var(--color-danger-700)" : "var(--color-success-700)" }}>{money(preview.materialVarianceCost)}</dd></div>
@@ -417,6 +445,9 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
                   <tr><td>+{producedGood || 0} al stock de <b>{batch.recipe.finishedProduct.name}</b></td><td className="hm-num">PRODUCTION_OUTPUT</td></tr>
                   <tr><td>Costo (WAC / branchCost)</td><td className="hm-num"><span className="text-[var(--color-text-soft)]">{money(preview.inject.before.branchCost)}</span> → <b>{money(preview.inject.after.branchCost)}</b></td></tr>
                   <tr><td>Precio de venta</td><td className="hm-num"><span className="text-[var(--color-text-soft)]">{money(preview.inject.before.branchPrice)}</span> → <b style={{ color: preview.inject.priceApprovalRequired ? "var(--color-warning-700)" : "var(--color-success-700)" }}>{preview.inject.priceApprovalRequired ? `${money(preview.inject.before.branchPrice)} (pendiente aprobación)` : money(preview.inject.after.branchPrice)}</b></td></tr>
+                  {preview.byproduct && preview.byproduct.quantity > 0 && (
+                    <tr><td>+{preview.byproduct.quantity} al stock de <b>{preview.byproduct.productName}</b> a {money(preview.byproduct.unitCost)}</td><td className="hm-num">PRODUCTION_OUTPUT</td></tr>
+                  )}
                 </tbody>
               </table>
             ) : (
@@ -440,6 +471,11 @@ export default function BatchDetailPage({ params }: { params: Promise<{ id: stri
             <div className="hm-kpi-tile"><span>C.U. estándar</span><b className="hm-num-lg">{money(batch.standardUnitCost)}</b></div>
             <div className="hm-kpi-tile"><span>C.U. real</span><b className="hm-num-lg">{money(batch.unitCost)}</b></div>
           </div>
+          {batch.recipe.byproductProduct && batch.byproductQuantity != null && batch.byproductQuantity > 0 && (
+            <div className="hm-alert hm-alert-info text-[12.5px]">
+              Subproducto: <b>{batch.byproductQuantity.toLocaleString("es-NI")} {batch.recipe.byproductProduct.name}</b> a {money(batch.byproductUnitCost)} c/u.
+            </div>
+          )}
           <Card>
             <div className="hm-section-rule">Costo final del lote</div>
             <dl className="grid grid-cols-2 gap-2 text-[12.5px] sm:grid-cols-4">

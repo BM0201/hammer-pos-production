@@ -62,6 +62,11 @@ export const createRecipeSchema = z.object({
   // opcional: las unidades malas aprovechables entran como stock de ESTE
   // producto al cerrar, sin restar del costo de las buenas.
   secondGradeProductId: z.string().cuid().optional().nullable(),
+  // Subproducto bueno: segundo producto del mismo corte, cantidad por cada
+  // expectedQuantity del terminado y fracción 0-1 del costo de materiales.
+  byproductProductId: z.string().cuid().optional().nullable(),
+  byproductQuantity: z.number().positive().optional().nullable(),
+  byproductCostShare: z.number().min(0).max(1).optional().nullable(),
   inputs: z.array(recipeInputSchema).min(1, "Se requiere al menos un insumo"),
 });
 
@@ -86,6 +91,11 @@ export const updateRecipeSchema = z.object({
   isActive: z.boolean().optional(),
   notes: z.string().max(1000).optional().nullable(),
   secondGradeProductId: z.string().cuid().optional().nullable(),
+  // Subproducto bueno: segundo producto del mismo corte, cantidad por cada
+  // expectedQuantity del terminado y fracción 0-1 del costo de materiales.
+  byproductProductId: z.string().cuid().optional().nullable(),
+  byproductQuantity: z.number().positive().optional().nullable(),
+  byproductCostShare: z.number().min(0).max(1).optional().nullable(),
   inputs: z.array(recipeInputSchema).min(1).optional(),
 });
 
@@ -151,6 +161,8 @@ export const completeBatchSchema = z.object({
   // tiene efecto si la receta tiene secondGradeProductId) — nunca más que
   // las malas declaradas, validado en el servidor (ver completeBatch).
   secondGradeQuantity: z.number().min(0).optional().default(0),
+  // Subproducto bueno que de verdad salió (null = lo que dice la receta, escalado a las buenas).
+  byproductQuantity: z.number().min(0).optional().nullable(),
 });
 
 export const calculateCostSchema = z.object({
@@ -167,6 +179,7 @@ export const injectionPreviewSchema = z.object({
   producedGoodQuantity: z.number().min(0),
   producedBadQuantity: z.number().min(0).default(0),
   actualInputs: z.array(actualInputSchema).optional(),
+  byproductQuantity: z.number().min(0).optional().nullable(),
 });
 
 export type CreateRecipeInput = z.infer<typeof createRecipeSchema>;

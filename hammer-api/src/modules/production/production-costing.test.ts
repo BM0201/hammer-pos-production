@@ -162,3 +162,31 @@ test("calculateBatchCosts: costo del navegador imposible por diseño — la firm
   // de {actualQuantity, unitCost} enviado por el formulario de cierre.
   assert.equal(Object.keys(costs).includes("inputs" as never), false);
 });
+
+test("Subproducto bueno: 7 tablillas 1x6x5 a C$301 -> 1x4x5 se queda con 2/3 (C$200.67) y el subproducto con 1/3 (C$702.33 del lote)", () => {
+  const summary = computeBatchCostSummary({
+    recipeExpectedQuantity: 1,
+    plannedQuantity: 7,
+    producedGoodQuantity: 7,
+    producedBadQuantity: 0,
+    inputLines: [{ quantity: 1, wacSaleUnit: 301 }],
+    laborCost: 0,
+    overheadMode: "NONE",
+    overheadValue: null,
+    byproductCostShare: new Prisma.Decimal(1).div(3),
+  });
+  assert.equal(summary.totalCost.toNumber(), 2107, "el costo total del lote no cambia");
+  assert.equal(Math.round(summary.byproductCost.toNumber() * 100) / 100, 702.33);
+  assert.equal(Math.round(summary.unitCost.toNumber() * 100) / 100, 200.67, "el terminado solo carga su parte");
+  assert.equal(Math.round(summary.standardUnitCost.toNumber() * 100) / 100, 200.67, "el estándar también, para que la variancia salga 0");
+  assert.equal(summary.variancePct?.toNumber(), 0);
+});
+
+test("Sin subproducto, byproductCost es 0 y el costo unitario no cambia", () => {
+  const summary = computeBatchCostSummary({
+    recipeExpectedQuantity: 1000, plannedQuantity: 1000, producedGoodQuantity: 1000, producedBadQuantity: 0,
+    inputLines: LOSETA_INPUTS, laborCost: 0, overheadMode: "NONE", overheadValue: null,
+  });
+  assert.equal(summary.byproductCost.toNumber(), 0);
+  assert.equal(summary.unitCost.toNumber(), 10.703);
+});

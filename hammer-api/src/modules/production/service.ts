@@ -127,6 +127,7 @@ export async function getRecipeById(id: string) {
     include: {
       finishedProduct: { select: { id: true, sku: true, name: true, unit: true } },
       secondGradeProduct: { select: { id: true, sku: true, name: true, unit: true } },
+      byproductProduct: { select: { id: true, sku: true, name: true, unit: true } },
       inputs: {
         include: {
           inputProduct: { select: { id: true, sku: true, name: true, unit: true } },
@@ -175,6 +176,13 @@ export async function createRecipe(input: CreateRecipeInput & { actorUserId: str
     const secondGradeProduct = await prisma.product.findUnique({ where: { id: input.secondGradeProductId } });
     if (!secondGradeProduct) throw new Error("INVALID_INPUT: Producto de segunda calidad no encontrado");
   }
+  if (input.byproductProductId) {
+    if (input.byproductProductId === input.finishedProductId) throw new Error("INVALID_INPUT: El subproducto no puede ser el mismo producto terminado");
+    const byproduct = await prisma.product.findUnique({ where: { id: input.byproductProductId }, select: { id: true } });
+    if (!byproduct) throw new Error("INVALID_INPUT: Subproducto no encontrado");
+    if (!input.byproductQuantity || input.byproductQuantity <= 0) throw new Error("VALIDATION_ERROR: Indicá cuántas unidades del subproducto salen por receta.");
+    if (input.byproductCostShare == null || input.byproductCostShare <= 0 || input.byproductCostShare >= 1) throw new Error("VALIDATION_ERROR: La parte del costo del subproducto debe estar entre 0 y 100 % (sin llegar a ninguno).");
+  }
 
   const recipe = await prisma.productionRecipe.create({
     data: {
@@ -195,6 +203,9 @@ export async function createRecipe(input: CreateRecipeInput & { actorUserId: str
       processingCostPerBatch: input.processingCostPerBatch ?? null,
       notes: input.notes ?? null,
       secondGradeProductId: input.secondGradeProductId ?? null,
+      byproductProductId: input.byproductProductId ?? null,
+      byproductQuantity: input.byproductProductId ? input.byproductQuantity ?? null : null,
+      byproductCostShare: input.byproductProductId ? input.byproductCostShare ?? null : null,
       createdByUserId: input.actorUserId,
       inputs: {
         create: input.inputs.map((i) => ({
@@ -259,6 +270,13 @@ export async function updateRecipe(
     const secondGradeProduct = await prisma.product.findUnique({ where: { id: input.secondGradeProductId } });
     if (!secondGradeProduct) throw new Error("INVALID_INPUT: Producto de segunda calidad no encontrado");
   }
+  if (input.byproductProductId) {
+    if (input.byproductProductId === input.finishedProductId) throw new Error("INVALID_INPUT: El subproducto no puede ser el mismo producto terminado");
+    const byproduct = await prisma.product.findUnique({ where: { id: input.byproductProductId }, select: { id: true } });
+    if (!byproduct) throw new Error("INVALID_INPUT: Subproducto no encontrado");
+    if (!input.byproductQuantity || input.byproductQuantity <= 0) throw new Error("VALIDATION_ERROR: Indicá cuántas unidades del subproducto salen por receta.");
+    if (input.byproductCostShare == null || input.byproductCostShare <= 0 || input.byproductCostShare >= 1) throw new Error("VALIDATION_ERROR: La parte del costo del subproducto debe estar entre 0 y 100 % (sin llegar a ninguno).");
+  }
 
   const recipe = await prisma.$transaction(async (tx) => {
     if (input.inputs) {
@@ -295,6 +313,9 @@ export async function updateRecipe(
         isActive: input.isActive,
         notes: input.notes,
         secondGradeProductId: input.secondGradeProductId,
+        byproductProductId: input.byproductProductId,
+        ...(input.byproductProductId === null ? { byproductQuantity: null, byproductCostShare: null } : {}),
+        ...(input.byproductProductId ? { byproductQuantity: input.byproductQuantity, byproductCostShare: input.byproductCostShare } : {}),
       },
       include: {
         finishedProduct: { select: { id: true, sku: true, name: true } },
@@ -519,6 +540,7 @@ export async function getBatchById(id: string) {
         include: {
           finishedProduct: { select: { id: true, sku: true, name: true, unit: true } },
           secondGradeProduct: { select: { id: true, sku: true, name: true, unit: true } },
+      byproductProduct: { select: { id: true, sku: true, name: true, unit: true } },
           inputs: {
             include: {
               inputProduct: { select: { id: true, sku: true, name: true, unit: true } },
@@ -914,6 +936,8 @@ export type ProductionInjectionPreview = {
   yieldVariancePct: number | null;
   warnings: string[];
   inject: { before: ProductionCostInjectionSnapshot; after: ProductionCostInjectionSnapshot; priceApprovalRequired: boolean };
+  /** Subproducto bueno de la receta: cuánto entra y a qué costo (su parte del costo de materiales). null sin subproducto. */
+  byproduct: { productId: string; productName: string; quantity: number; cost: number; unitCost: number } | null;
   hash: string;
 };
 
@@ -933,18 +957,29 @@ export async function buildProductionInjectionPreview(
     /** Fase 2 — consumo real por insumo, capturado al cerrar. Sin esto (o para
      * los insumos que no aparecen acá), el consumo es el estándar de siempre. */
     actualInputs?: Array<{ inputProductId: string; actualQuantity: number }>;
+    /** Subproducto bueno que de verdad salió; null/undefined = el de la receta, escalado a las buenas. */
+    byproductQuantity?: number | null;
   },
 ): Promise<ProductionInjectionPreview> {
   const batch = await db.productionBatch.findUnique({
     where: { id: params.batchId },
     include: {
-      recipe: { include: { finishedProduct: true, inputs: { include: { inputProduct: true } } } },
+      recipe: { include: { finishedProduct: true, byproductProduct: { select: { id: true, name: true } }, inputs: { include: { inputProduct: true } } } },
       inputs: { include: { inputProduct: true } },
     },
   });
   if (!batch) throw new Error("BATCH_NOT_FOUND");
 
   const warnings: string[] = [];
+
+  // Subproducto bueno: por defecto lo que dice la receta, escalado a las
+  // buenas (1 tabla → 1 regla 1x4x5 + 1 regla 1x2x5). Sin unidades, no se
+  // lleva costo: el terminado se queda con todo.
+  const recipeByproduct = batch.recipe.byproductProduct;
+  const byproductQuantity = recipeByproduct
+    ? Math.round((params.byproductQuantity ?? (batch.recipe.expectedQuantity > 0 ? (batch.recipe.byproductQuantity ?? 0) * params.producedGoodQuantity / batch.recipe.expectedQuantity : 0)) * 10000) / 10000
+    : 0;
+  const byproductCostShare = recipeByproduct && byproductQuantity > 0 ? batch.recipe.byproductCostShare : null;
 
   // prompt-produccion-materiales.md Fase 1 (fix Bug 2) — el lote consume
   // según SU PROPIA foto de insumos (batch.inputs, congelada al crearlo),
@@ -1005,7 +1040,11 @@ export async function buildProductionInjectionPreview(
     overheadValue: batch.recipe.processingCostPerBatch,
     targetMarginPct: batch.recipe.targetMarginPct,
     targetYieldPct: batch.recipe.yieldPercent,
+    byproductCostShare,
   });
+  const byproduct = recipeByproduct
+    ? { productId: recipeByproduct.id, productName: recipeByproduct.name, quantity: byproductQuantity, cost: summary.byproductCost.toNumber(), unitCost: byproductQuantity > 0 ? summary.byproductCost.div(byproductQuantity).toNumber() : 0 }
+    : null;
 
   const totalAttempted = params.producedGoodQuantity + params.producedBadQuantity;
   const realMultiplier = new Prisma.Decimal(basisQuantity).gt(0)
@@ -1077,6 +1116,7 @@ export async function buildProductionInjectionPreview(
     after,
     producedGoodQuantity: params.producedGoodQuantity,
     producedBadQuantity: params.producedBadQuantity,
+    byproduct,
   };
   const hash = createHash("sha256").update(JSON.stringify(hashPayload)).digest("hex");
 
@@ -1099,13 +1139,14 @@ export async function buildProductionInjectionPreview(
     yieldVariancePct: summary.yieldVariancePct?.toNumber() ?? null,
     warnings,
     inject: { before, after, priceApprovalRequired },
+    byproduct,
     hash,
   };
 }
 
 export async function getBatchInjectionPreview(
   batchId: string,
-  input: { producedGoodQuantity: number; producedBadQuantity: number; actualInputs?: Array<{ inputProductId: string; actualQuantity: number }> },
+  input: { producedGoodQuantity: number; producedBadQuantity: number; actualInputs?: Array<{ inputProductId: string; actualQuantity: number }>; byproductQuantity?: number | null },
 ): Promise<ProductionInjectionPreview> {
   return buildProductionInjectionPreview(prisma, { batchId, ...input });
 }
@@ -1164,6 +1205,7 @@ export async function completeBatchTx(
     producedGoodQuantity: input.producedGoodQuantity,
     producedBadQuantity: input.producedBadQuantity,
     actualInputs: input.actualInputs,
+    byproductQuantity: input.byproductQuantity,
   });
 
   if (preview.hash !== input.expectedHash) {
@@ -1175,6 +1217,9 @@ export async function completeBatchTx(
   // unidades buenas (>0) a costo cero (WAC de algún insumo es 0).
   if (input.producedGoodQuantity > 0 && preview.unitCost <= 0) {
     throw new Error("INVALID_INPUT: El costo unitario producido debe ser mayor a 0.");
+  }
+  if (preview.byproduct && preview.byproduct.quantity > 0 && preview.byproduct.unitCost <= 0) {
+    throw new Error("INVALID_INPUT: El subproducto quedaría a costo 0: revisá la parte del costo en la receta.");
   }
 
   const pricingConfig = await getProductionPricingConfig(tx);
@@ -1250,6 +1295,46 @@ export async function completeBatchTx(
     warnings.push("Lote completado con pérdida total: insumos consumidos, sin producto terminado.");
   }
 
+  // Subproducto bueno: entra con su parte del costo de materiales (ya
+  // restada del costo unitario del terminado en el preview). Costo de
+  // sucursal al mismo valor; precio solo si es madera sin precio (por pulgada).
+  if (preview.byproduct && preview.byproduct.quantity > 0) {
+    await createInventoryMovementTx(tx, {
+      actorUserId: input.actorUserId,
+      branchId: batch.branchId,
+      productId: preview.byproduct.productId,
+      movementType: "PRODUCTION_OUTPUT",
+      quantity: preview.byproduct.quantity,
+      unitCost: preview.byproduct.unitCost,
+      referenceType: "ProductionBatch",
+      referenceId: batch.id,
+      notes: `Subproducto lote ${batch.batchNumber}`,
+    });
+    outputsCreated += 1;
+    const [byproductBefore, byproductSetting] = await Promise.all([
+      tx.product.findUnique({ where: { id: preview.byproduct.productId }, select: { isTimber: true } }),
+      tx.branchProductSetting.findUnique({ where: { branchId_productId: { branchId: batch.branchId, productId: preview.byproduct.productId } }, select: { branchPrice: true } }),
+    ]);
+    const byproductTimberPrice = await timberBatchPrice(tx, batch.branchId, preview.byproduct.productId, byproductBefore?.isTimber, byproductSetting?.branchPrice ?? null);
+    const byproductCost = new Prisma.Decimal(preview.byproduct.unitCost);
+    await tx.branchProductSetting.upsert({
+      where: { branchId_productId: { branchId: batch.branchId, productId: preview.byproduct.productId } },
+      create: { branchId: batch.branchId, productId: preview.byproduct.productId, branchCost: byproductCost, ...(byproductTimberPrice ? { branchPrice: byproductTimberPrice, priceSource: "PRODUCTION_BATCH" } : {}) },
+      update: { branchCost: byproductCost, ...(byproductTimberPrice ? { branchPrice: byproductTimberPrice, priceSource: "PRODUCTION_BATCH" } : {}) },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorUserId: input.actorUserId,
+        branchId: batch.branchId,
+        module: "production",
+        action: "BATCH_BYPRODUCT",
+        entityType: "ProductionBatch",
+        entityId: batch.id,
+        metadataJson: { ...preview.byproduct } as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
   // prompt-produccion-materiales.md Fase 2 — segunda calidad: las malas
   // aprovechables entran como stock del producto de segunda, SIN restar del
   // costo de las buenas (unitCost de arriba ya se calculó sin tocar esto).
@@ -1289,6 +1374,8 @@ export async function completeBatchTx(
       status: "COMPLETED",
       producedGoodQuantity: input.producedGoodQuantity,
       producedBadQuantity: input.producedBadQuantity,
+      byproductQuantity: preview.byproduct ? preview.byproduct.quantity : null,
+      byproductUnitCost: preview.byproduct && preview.byproduct.quantity > 0 ? preview.byproduct.unitCost : null,
       materialsCost: preview.materialsCost,
       laborCost: preview.laborCost,
       overheadCost: preview.overheadCost,
@@ -1529,6 +1616,28 @@ export async function reverseBatchTx(
       referenceType: "ProductionBatch",
       referenceId: batch.id,
       notes: `Reversión lote ${batch.batchNumber}: retiro de producto terminado`,
+    });
+  }
+
+  // 1b. Retirar el subproducto bueno que había entrado.
+  if (batch.recipe.byproductProductId && batch.byproductQuantity != null && batch.byproductQuantity > 0) {
+    const byproductShared = await getSharedInventoryBalance(tx, { branchId: batch.branchId, productId: batch.recipe.byproductProductId });
+    const availableByproduct = byproductShared.conversion && byproductShared.balance
+      ? convertBaseQtyToSaleQty({ baseQuantity: byproductShared.balance.quantityOnHand, conversionFactor: byproductShared.conversion.conversionFactor })
+      : (byproductShared.balance?.quantityOnHand ?? new Prisma.Decimal(0));
+    if (availableByproduct.lt(batch.byproductQuantity)) {
+      throw new Error("INSUFFICIENT_STOCK_TO_REVERSE: El subproducto ya no tiene suficiente stock para revertir (fue vendido o trasladado).");
+    }
+    await createInventoryMovementTx(tx, {
+      actorUserId: input.actorUserId,
+      branchId: batch.branchId,
+      productId: batch.recipe.byproductProductId,
+      movementType: "PRODUCTION_REVERSAL_OUT",
+      quantity: batch.byproductQuantity,
+      unitCost: batch.byproductUnitCost ? Number(batch.byproductUnitCost) : 0,
+      referenceType: "ProductionBatch",
+      referenceId: batch.id,
+      notes: `Reversión lote ${batch.batchNumber}: retiro de subproducto`,
     });
   }
 

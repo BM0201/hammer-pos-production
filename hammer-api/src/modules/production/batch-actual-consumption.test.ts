@@ -16,6 +16,7 @@ const RECIPE_ID = "recipe-1";
 const FINISHED_PRODUCT_ID = "fin-1";
 const INPUT_PRODUCT_ID = "ins-1";
 const SECOND_GRADE_PRODUCT_ID = "seg-1";
+const BYPRODUCT_PRODUCT_ID = "sub-1";
 const BATCH_ID = "batch-1";
 
 type FakeBalance = { id: string; branchId: string; productId: string; quantityOnHand: Prisma.Decimal; closedPackageQuantity: Prisma.Decimal; looseUnitQuantity: Prisma.Decimal; weightedAverageCost: Prisma.Decimal; inventoryValue: Prisma.Decimal };
@@ -23,6 +24,7 @@ type FakeBalance = { id: string; branchId: string; productId: string; quantityOn
 function createFakeStore(opts: {
   recipeInputs: Array<{ inputProductId: string; quantity: number; unit: string }>;
   secondGradeProductId?: string | null;
+  byproduct?: { quantity: number; costShare: number } | null;
   insumoWac?: number;
   insumoStock?: number;
 }) {
@@ -33,6 +35,8 @@ function createFakeStore(opts: {
     plannedQuantity: 100,
     producedGoodQuantity: null as number | null,
     producedBadQuantity: null as number | null,
+    byproductQuantity: null as number | null,
+    byproductUnitCost: null as Prisma.Decimal | null,
     branchId: BRANCH_ID,
     recipeId: RECIPE_ID,
     pricePolicy: "KEEP_CURRENT",
@@ -82,6 +86,10 @@ function createFakeStore(opts: {
     targetMarginPct: new Prisma.Decimal(0.3),
     yieldPercent: null as Prisma.Decimal | null,
     secondGradeProductId: opts.secondGradeProductId ?? null,
+    byproductProductId: opts.byproduct ? BYPRODUCT_PRODUCT_ID : null,
+    byproductProduct: opts.byproduct ? { id: BYPRODUCT_PRODUCT_ID, name: "Subproducto" } : null,
+    byproductQuantity: opts.byproduct?.quantity ?? null,
+    byproductCostShare: opts.byproduct ? new Prisma.Decimal(opts.byproduct.costShare) : null,
     updatedAt: new Date("2026-01-01"),
     finishedProduct: { id: FINISHED_PRODUCT_ID, sku: "FIN", name: "Producto Terminado", unit: "UNIDAD" },
     inputs: opts.recipeInputs.map((ri) => ({
@@ -105,6 +113,7 @@ function createFakeStore(opts: {
     [FINISHED_PRODUCT_ID, { id: FINISHED_PRODUCT_ID, standardSalePrice: new Prisma.Decimal(12) }],
     [INPUT_PRODUCT_ID, { id: INPUT_PRODUCT_ID, standardSalePrice: new Prisma.Decimal(1) }],
     [SECOND_GRADE_PRODUCT_ID, { id: SECOND_GRADE_PRODUCT_ID, standardSalePrice: new Prisma.Decimal(5) }],
+    [BYPRODUCT_PRODUCT_ID, { id: BYPRODUCT_PRODUCT_ID, standardSalePrice: new Prisma.Decimal(3) }],
   ]);
   const branchProductSettings = new Map<string, { branchCost: Prisma.Decimal | null; branchPrice: Prisma.Decimal | null }>();
 
@@ -325,5 +334,59 @@ test("segunda calidad: rechaza si la receta no tiene secondGradeProductId config
   await assert.rejects(
     () => completeBatchTx(tx, BATCH_ID, { producedGoodQuantity: 100, producedBadQuantity: 3, laborEntries: [], expectedHash: preview.hash, secondGradeQuantity: 2, actorUserId: "user-1" }),
     /no tiene un producto de segunda calidad configurado/,
+  );
+});
+
+test("LA QUE IMPORTA — subproducto bueno: entra con 1/3 del costo de materiales y el terminado solo carga los otros 2/3", async () => {
+  // Receta "1 tabla → 1 regla 1x4x5 (terminado) + 1 regla 1x2x5 (subproducto)", expectedQuantity=100 en el fake.
+  const { tx, batch, movements, auditLogs } = createFakeStore({
+    recipeInputs: [{ inputProductId: INPUT_PRODUCT_ID, quantity: 100, unit: "UNIDAD" }],
+    insumoWac: 301,
+    byproduct: { quantity: 100, costShare: 1 / 3 },
+  });
+
+  const preview = await buildProductionInjectionPreview(tx, { batchId: BATCH_ID, producedGoodQuantity: 100, producedBadQuantity: 0 });
+  assert.equal(preview.byproduct?.quantity, 100, "por defecto sale lo de la receta, escalado a las buenas");
+  assert.equal(Math.round(preview.byproduct!.unitCost * 100) / 100, 100.33);
+  assert.equal(Math.round(preview.unitCost * 100) / 100, 200.67);
+  assert.equal(preview.totalCost, 30100, "el costo total del lote es el de las tablas");
+
+  await completeBatchTx(tx, BATCH_ID, { producedGoodQuantity: 100, producedBadQuantity: 0, laborEntries: [], expectedHash: preview.hash, secondGradeQuantity: 0, actorUserId: "user-1" });
+
+  const sub = movements.find((m) => m.productId === BYPRODUCT_PRODUCT_ID && m.movementType === "PRODUCTION_OUTPUT");
+  assert.ok(sub, "debe crear un PRODUCTION_OUTPUT del subproducto");
+  assert.equal(sub?.quantity.toNumber(), 100);
+  assert.equal(Math.round(sub!.unitCost.toNumber() * 100) / 100, 100.33);
+  const fin = movements.find((m) => m.productId === FINISHED_PRODUCT_ID && m.movementType === "PRODUCTION_OUTPUT");
+  assert.equal(Math.round(fin!.unitCost.toNumber() * 100) / 100, 200.67);
+  assert.equal(batch.byproductQuantity, 100);
+  assert.ok(auditLogs.some((l) => l.action === "BATCH_BYPRODUCT"), "debe auditar BATCH_BYPRODUCT");
+});
+
+test("subproducto bueno: la cantidad real del cierre manda, y en 0 el terminado carga todo el costo", async () => {
+  const { tx, movements } = createFakeStore({
+    recipeInputs: [{ inputProductId: INPUT_PRODUCT_ID, quantity: 100, unit: "UNIDAD" }],
+    insumoWac: 301,
+    byproduct: { quantity: 100, costShare: 1 / 3 },
+  });
+  const preview = await buildProductionInjectionPreview(tx, { batchId: BATCH_ID, producedGoodQuantity: 100, producedBadQuantity: 0, byproductQuantity: 0 });
+  assert.equal(preview.byproduct?.quantity, 0);
+  assert.equal(preview.unitCost, 301, "sin subproducto, la tabla entera va al terminado");
+  await completeBatchTx(tx, BATCH_ID, { producedGoodQuantity: 100, producedBadQuantity: 0, laborEntries: [], expectedHash: preview.hash, secondGradeQuantity: 0, byproductQuantity: 0, actorUserId: "user-1" });
+  assert.ok(!movements.some((m) => m.productId === BYPRODUCT_PRODUCT_ID), "sin unidades no hay movimiento del subproducto");
+});
+
+test("subproducto bueno: el hash del preview cambia con la cantidad de subproducto (nadie inyecta sin ver)", async () => {
+  const { tx } = createFakeStore({
+    recipeInputs: [{ inputProductId: INPUT_PRODUCT_ID, quantity: 100, unit: "UNIDAD" }],
+    insumoWac: 301,
+    byproduct: { quantity: 100, costShare: 1 / 3 },
+  });
+  const a = await buildProductionInjectionPreview(tx, { batchId: BATCH_ID, producedGoodQuantity: 100, producedBadQuantity: 0 });
+  const b = await buildProductionInjectionPreview(tx, { batchId: BATCH_ID, producedGoodQuantity: 100, producedBadQuantity: 0, byproductQuantity: 90 });
+  assert.notEqual(a.hash, b.hash);
+  await assert.rejects(
+    () => completeBatchTx(tx, BATCH_ID, { producedGoodQuantity: 100, producedBadQuantity: 0, laborEntries: [], expectedHash: a.hash, secondGradeQuantity: 0, byproductQuantity: 90, actorUserId: "user-1" }),
+    /INJECTION_PREVIEW_STALE/,
   );
 });
