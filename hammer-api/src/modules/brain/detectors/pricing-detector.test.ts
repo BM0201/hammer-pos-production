@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isPriceStaleAgainstCost, isReviewStillValid, evaluateBranchCostAgainstReference, escalateForTopMover, marginDecisionSeverity, unitLossForMarginDecision } from "@/modules/brain/detectors/pricing-detector";
+import { isPriceStaleAgainstCost, isReviewStillValid, evaluateBranchCostAgainstReference, escalateForTopMover, marginDecisionSeverity, unitLossForMarginDecision, placeholderPriceNeedsReview } from "@/modules/brain/detectors/pricing-detector";
 
 /**
  * Fase 1.2 (prompt-motor-precios-lote-herencia-gobierno.md) — la señal
@@ -279,4 +279,11 @@ test("LA QUE IMPORTA — marginDecisionSeverity: margen bajo la política nunca 
   assert.equal(marginDecisionSeverity(false, "MEDIUM", true, 0.82).severity, "HIGH", "clase A sigue subiendo un escalón");
   assert.equal(marginDecisionSeverity(false, "MEDIUM", false, 0.82).severity, "MEDIUM");
   assert.equal(marginDecisionSeverity(true, "MEDIUM", false, 0.82).severity, "CRITICAL", "vender bajo el costo siempre es CRITICAL");
+});
+
+test("precio de relleno (C$1): solo se revisa si se vendió a ese precio; con precio real siempre", () => {
+  assert.equal(placeholderPriceNeedsReview(1, 0), false);
+  assert.equal(placeholderPriceNeedsReview(1, 3), true);
+  assert.equal(placeholderPriceNeedsReview(2, 0), false);
+  assert.equal(placeholderPriceNeedsReview(85, 0), true);
 });

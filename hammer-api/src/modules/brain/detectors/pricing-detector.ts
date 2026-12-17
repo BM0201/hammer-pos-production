@@ -128,6 +128,11 @@ export function escalateForTopMover(severity: BrainDecisionSeverity, isTopMover:
  * debajo de la política (cemento al 4%) sigue dejando plata: tope en HIGH
  * aunque sea clase A, para que CRÍTICA signifique "pierdo dinero".
  */
+/** Un precio de relleno (≤ C$2) solo se revisa si se vendió a ese precio: sin ventas es "sin precio" (inventory-detector), no pérdida. */
+export function placeholderPriceNeedsReview(price: number, soldAtPlaceholder: number): boolean {
+  return price > PLACEHOLDER_PRICE_MAX || soldAtPlaceholder > 0;
+}
+
 export function marginDecisionSeverity(isBelowCost: boolean, base: BrainDecisionSeverity, isTopMover: boolean, baseConfidence: number): { severity: BrainDecisionSeverity; confidenceScore: number } {
   const escalated = escalateForTopMover(isBelowCost ? "CRITICAL" : base, isTopMover, baseConfidence);
   return !isBelowCost && escalated.severity === "CRITICAL" ? { ...escalated, severity: "HIGH" } : escalated;
@@ -233,6 +238,19 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
   ];
   const suspicionsByKey = await computeCostSuspicionsBatch(prisma, suspicionPairs);
 
+  // Precio de relleno (C$1 al crear el producto): solo importa si SÍ se vendió a ese precio en la ventana — ahí es pérdida real.
+  const placeholderSales = await prisma.saleOrderLine.groupBy({
+    by: ["branchId", "productId"],
+    where: {
+      unitPrice: { lte: PLACEHOLDER_PRICE_MAX },
+      createdAt: { gte: ctx.dateFrom, lte: ctx.dateTo },
+      ...(ctx.branchId ? { branchId: ctx.branchId } : {}),
+      saleOrder: { is: { status: { notIn: ["DRAFT", "CANCELLED"] } } },
+    },
+    _sum: { quantity: true },
+  });
+  const placeholderSoldByKey = new Map(placeholderSales.map((r) => [`${r.branchId}:${r.productId}`, n(r._sum.quantity)]));
+
   for (const balance of balances) {
     const key = `${balance.branchId}:${balance.productId}`;
     const effective = pricingByKey.get(key);
@@ -289,8 +307,9 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
       continue;
     }
     if (cost <= 0 || price <= 0) continue;
-    // Precio Y costo de relleno (C$1 al crear el producto): es "sin cargar", no "bajo costo".
-    if (price <= PLACEHOLDER_PRICE_MAX && cost <= PLACEHOLDER_PRICE_MAX) continue;
+    const soldAtPlaceholder = placeholderSoldByKey.get(key) ?? 0;
+    if (!placeholderPriceNeedsReview(price, soldAtPlaceholder)) continue;
+    const soldAtPlaceholderNote = price <= PLACEHOLDER_PRICE_MAX ? ` Se vendieron ${soldAtPlaceholder} a C$ ${price.toFixed(2)} en los últimos ${ctx.days} días.` : "";
 
     const margin = marginPct(price, cost);
     const minMargin = policy.categoryPolicy.minMarginPercent;
@@ -334,7 +353,7 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
         category: "PRICING",
         severity,
         title: `Margen bajo: ${balance.product.sku} - ${balance.product.name}`,
-        description: `${balance.branch.code} opera con margen efectivo de ${margin.toFixed(1)}%, por debajo de la politica (${minMargin.toFixed(1)}%).${isTopMover ? " Es uno de los productos que más se mueve (clase A)." : ""}`,
+        description: `${balance.branch.code} opera con margen efectivo de ${margin.toFixed(1)}%, por debajo de la politica (${minMargin.toFixed(1)}%).${soldAtPlaceholderNote}${isTopMover ? " Es uno de los productos que más se mueve (clase A)." : ""}`,
         recommendation: costLooksWrong
           ? "Costo dudoso: revisar antes de confiar en este margen."
           : isBelowCost
@@ -345,7 +364,8 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
         confidenceScore,
         // D.1.4 — un impacto calculado sobre un costo sospechoso no debe
         // sumar al total en riesgo (tray-service.ts ya excluye costLooksWrong).
-        impactAmount: costLooksWrong ? 0 : stockQty * unitLoss,
+        // A precio de relleno la pérdida ya ocurrió: cuenta lo vendido, no lo que queda en estante.
+        impactAmount: costLooksWrong ? 0 : (soldAtPlaceholderNote ? soldAtPlaceholder : stockQty) * unitLoss,
         riskScore: riskScoreFor(severity, confidenceScore),
         proposedActionType: isBelowCost ? "REVIEW_PRICE_BELOW_COST" : "REVIEW_PRICE_MARGIN_POLICY",
         proposedActionJson: {
@@ -459,8 +479,7 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
     if (!effective) continue;
     const price = n(effective.effectivePrice);
     const cost = effective.effectiveCost === null ? n(setting.branchCost) : n(effective.effectiveCost);
-    // Precio de relleno (C$1 al crear el producto) no es "bajo costo": lo avisa "Producto sin precio" (inventory-detector).
-    if (cost > 0 && price > PLACEHOLDER_PRICE_MAX && cost >= price) {
+    if (cost > 0 && price > 0 && cost >= price && placeholderPriceNeedsReview(price, placeholderSoldByKey.get(key) ?? 0)) {
       const policy = policyByKey.get(key);
       const commercial = commercialByKey.get(key);
       const stockQty = n(balanceByKey.get(key)?.quantityOnHand);
