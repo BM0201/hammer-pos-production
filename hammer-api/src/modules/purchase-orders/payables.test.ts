@@ -92,6 +92,8 @@ function createFakeDb(input: {
   movements?: { referenceId: string; productId: string; quantity: number; unitCost: number; createdAt?: Date }[];
   paidByOrder?: Record<string, number>;
   paidEntries?: { purchaseOrderId: string; amount: number; occurredAt: Date }[];
+  /** Compras pagadas con la gaveta ligadas a un pedido (CashPurchase.purchaseOrderId). */
+  cashPaid?: { purchaseOrderId: string; amount: number; createdAt?: Date }[];
   orders?: { id: string; orderNumber: string; dueDate: Date | null; supplierId: string | null; supplierNameSnapshot: string | null; supplier: string | null }[];
 }) {
   const lines = input.lines ?? [];
@@ -99,6 +101,7 @@ function createFakeDb(input: {
   // paidEntries es la fixture "fecha-consciente" — paidByOrder sigue andando
   // para los tests que no les importa la fecha (occurredAt lejano en el pasado).
   const paidEntries = input.paidEntries ?? Object.entries(input.paidByOrder ?? {}).map(([purchaseOrderId, amount]) => ({ purchaseOrderId, amount, occurredAt: new Date("2020-01-01T00:00:00Z") }));
+  const cashPaid = (input.cashPaid ?? []).map((c) => ({ ...c, createdAt: c.createdAt ?? new Date("2020-01-01T00:00:00Z") }));
   return {
     // Sin fusión en estas fixtures: la resolución al canónico devuelve el mismo producto.
     productStockGroupMember: { findFirst: async () => null },
@@ -137,8 +140,53 @@ function createFakeDb(input: {
         return [...byOrder.entries()].map(([purchaseOrderId, amount]) => ({ purchaseOrderId, _sum: { amount: new Prisma.Decimal(amount) } }));
       },
     },
+    cashPurchase: {
+      aggregate: async (args: { where: { purchaseOrderId: string; createdAt?: { lte: Date } } }) => {
+        const sum = cashPaid
+          .filter((c) => c.purchaseOrderId === args.where.purchaseOrderId && (!args.where.createdAt || c.createdAt <= args.where.createdAt.lte))
+          .reduce((s, c) => s + c.amount, 0);
+        return { _sum: { amount: new Prisma.Decimal(sum) } };
+      },
+      groupBy: async (args: { where: { purchaseOrderId: { in: string[] }; createdAt?: { lte: Date } } }) => {
+        const byOrder = new Map<string, number>();
+        for (const c of cashPaid.filter((c) => args.where.purchaseOrderId.in.includes(c.purchaseOrderId) && (!args.where.createdAt || c.createdAt <= args.where.createdAt.lte))) {
+          byOrder.set(c.purchaseOrderId, (byOrder.get(c.purchaseOrderId) ?? 0) + c.amount);
+        }
+        return [...byOrder.entries()].map(([purchaseOrderId, amount]) => ({ purchaseOrderId, _sum: { amount: new Prisma.Decimal(amount) } }));
+      },
+    },
   } as unknown as Parameters<typeof getPurchaseOrderPayable>[1];
 }
+
+test("getPurchaseOrderPayable: una compra pagada con la gaveta ligada al pedido cuenta como pago, igual que uno de banco", async () => {
+  // 10 × C$200 = C$2,000 recibidos; C$2,000 salieron de la caja como CashPurchase ligada: saldo 0.
+  const db = createFakeDb({
+    po: { dueDate: new Date("2026-12-17T00:00:00Z") },
+    lines: [{ purchaseOrderId: "po1", productId: "p1", unitTaxAmount: 0 }],
+    movements: [{ referenceId: "po1", productId: "p1", quantity: 10, unitCost: 200 }],
+    cashPaid: [{ purchaseOrderId: "po1", amount: 2000 }],
+  });
+  const result = await getPurchaseOrderPayable("po1", db);
+  assert.equal(result.debt, 2000);
+  assert.equal(result.paid, 2000);
+  assert.equal(result.balance, 0);
+  assert.equal(result.daysOverdue, null);
+});
+
+test("listSupplierPayables: lo pagado de la gaveta y lo pagado por banco se suman en el mismo pedido", async () => {
+  const db = createFakeDb({
+    orders: [{ id: "po1", orderNumber: "PO-1", dueDate: new Date("2026-01-10T00:00:00Z"), supplierId: "sup1", supplierNameSnapshot: "Griven", supplier: null }],
+    lines: [{ purchaseOrderId: "po1", productId: "p1", unitTaxAmount: 0 }],
+    movements: [{ referenceId: "po1", productId: "p1", quantity: 10, unitCost: 100 }],
+    paidByOrder: { po1: 300 },
+    cashPaid: [{ purchaseOrderId: "po1", amount: 500 }],
+  });
+  const [summary] = await listSupplierPayables({}, db);
+  assert.equal(summary.totalDebt, 1000);
+  assert.equal(summary.totalPaid, 800);
+  assert.equal(summary.totalBalance, 200);
+  assert.equal(summary.orders[0].paid, 800);
+});
 
 test("getPurchaseOrderPayable: sin pagos, balance = deuda completa", async () => {
   const db = createFakeDb({

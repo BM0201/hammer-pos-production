@@ -155,17 +155,23 @@ function computeDaysOverdue(dueDate: Date | null, balance: number, asOf: Date): 
 }
 
 export async function getPurchaseOrderPayable(purchaseOrderId: string, db: DbClient = prisma, asOf: Date = new Date()): Promise<PurchaseOrderPayable> {
-  const [po, { lines, movements }, paidAgg] = await Promise.all([
+  const [po, { lines, movements }, paidAgg, cashPaidAgg] = await Promise.all([
     db.purchaseOrder.findUniqueOrThrow({ where: { id: purchaseOrderId }, select: { dueDate: true, purchaseTaxTreatment: true, createdAt: true } }),
     loadOrderDebtInputs(db, purchaseOrderId, asOf),
     db.treasuryEntry.aggregate({
       where: { purchaseOrderId, direction: "OUT", occurredAt: { lte: asOf } },
       _sum: { amount: true },
     }),
+    // Lo pagado de la gaveta (CashPurchase ligada al pedido) también es pago: el
+    // dinero ya salió, solo que de la caja de la sucursal y no de un banco.
+    db.cashPurchase.aggregate({
+      where: { purchaseOrderId, createdAt: { lte: asOf } },
+      _sum: { amount: true },
+    }),
   ]);
 
   const debt = computeOrderDebt({ lines, movements, taxInMovements: receiptCostIncludesTax(po) });
-  const paid = round2(Number(paidAgg._sum.amount ?? 0));
+  const paid = round2(Number(paidAgg._sum.amount ?? 0) + Number(cashPaidAgg._sum.amount ?? 0));
   const balance = round2(debt - paid);
 
   return {
@@ -213,7 +219,7 @@ export async function listSupplierPayables(
 
   const orderIds = orders.map((o) => o.id);
 
-  const [lineRows, movementRows, paidRows] = await Promise.all([
+  const [lineRows, movementRows, paidRows, cashPaidRows] = await Promise.all([
     db.purchaseOrderLine.findMany({
       where: { purchaseOrderId: { in: orderIds } },
       select: { purchaseOrderId: true, productId: true, unitTaxAmount: true },
@@ -226,6 +232,11 @@ export async function listSupplierPayables(
     db.treasuryEntry.groupBy({
       by: ["purchaseOrderId"],
       where: { purchaseOrderId: { in: orderIds }, direction: "OUT", occurredAt: { lte: asOf } },
+      _sum: { amount: true },
+    }),
+    db.cashPurchase.groupBy({
+      by: ["purchaseOrderId"],
+      where: { purchaseOrderId: { in: orderIds }, createdAt: { lte: asOf } },
       _sum: { amount: true },
     }),
   ]);
@@ -243,7 +254,11 @@ export async function listSupplierPayables(
     list.push({ productId: row.productId, quantity: Number(row.quantity), unitCost: Number(row.unitCost) });
     movementsByOrder.set(row.referenceId, list);
   }
-  const paidByOrder = new Map(paidRows.map((row) => [row.purchaseOrderId as string, round2(Number(row._sum.amount ?? 0))]));
+  const paidByOrder = new Map<string, number>();
+  for (const row of [...paidRows, ...cashPaidRows]) {
+    const id = row.purchaseOrderId as string;
+    paidByOrder.set(id, round2((paidByOrder.get(id) ?? 0) + Number(row._sum.amount ?? 0)));
+  }
 
   const bySupplier = new Map<string, SupplierPayableSummary>();
   for (const order of orders) {

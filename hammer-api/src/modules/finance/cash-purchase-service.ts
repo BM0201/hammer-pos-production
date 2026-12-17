@@ -2,6 +2,7 @@ import { CashMovementType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getActiveCashSession, syncCashSessionSnapshotTx, userCanOperateCashSessionTx } from "@/modules/cash-session/service";
 import { logAuditEvent } from "@/modules/audit/service";
+import { getPurchaseOrderPayable } from "@/modules/purchase-orders/payables";
 
 /**
  * prompt-caja-gastos-pos-cobro.md Commit 1 — "Compra de mercadería o flete"
@@ -22,6 +23,8 @@ export type CreateCashPurchaseInput = {
   supplierName?: string | null;
   kind: "GOODS" | "FREIGHT";
   receiptPhotoUrl?: string | null;
+  /** Pedido de compra que se paga con esta salida de caja: descuenta su saldo en Por pagar. */
+  purchaseOrderId?: string | null;
 };
 
 export async function createCashPurchase(input: CreateCashPurchaseInput, actorUserId: string) {
@@ -33,6 +36,17 @@ export async function createCashPurchase(input: CreateCashPurchaseInput, actorUs
   const result = await prisma.$transaction(async (tx) => {
     if (!(await userCanOperateCashSessionTx(tx, { cashSessionId: activeSession.id, userId: actorUserId, branchId: input.branchId }))) {
       throw new Error("CASH_SESSION_OPERATOR_REQUIRED");
+    }
+    if (input.purchaseOrderId) {
+      // Mismo guard que un pago desde banco (treasury recordAccountPaymentTx): se traba el pedido y no se paga de más.
+      await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${input.purchaseOrderId} FOR UPDATE`;
+      const po = await tx.purchaseOrder.findUnique({ where: { id: input.purchaseOrderId }, select: { id: true } });
+      if (!po) throw new Error("VALIDATION_ERROR: la orden de compra no existe");
+      const payable = await getPurchaseOrderPayable(input.purchaseOrderId, tx);
+      if (payable.debt <= 0) throw new Error("VALIDATION_ERROR: esta orden todavía no tiene recepciones registradas — no hay deuda que pagar");
+      if (Math.round((input.amount - payable.balance) * 100) / 100 > 0) {
+        throw new Error(`PURCHASE_OVERPAYMENT: el pago (${input.amount}) supera el saldo pendiente de la orden (${payable.balance})`);
+      }
     }
 
     const movement = await tx.cashMovement.create({
@@ -55,6 +69,7 @@ export async function createCashPurchase(input: CreateCashPurchaseInput, actorUs
         cashMovementId: movement.id,
         createdById: actorUserId,
         receiptPhotoUrl: input.receiptPhotoUrl ?? null,
+        purchaseOrderId: input.purchaseOrderId ?? null,
       },
     });
 
@@ -70,7 +85,7 @@ export async function createCashPurchase(input: CreateCashPurchaseInput, actorUs
     action: "CASH_PURCHASE_CREATED",
     entityType: "CashPurchase",
     entityId: result.id,
-    metadataJson: { amount: input.amount, description: input.description, kind: input.kind, supplierName: input.supplierName ?? null },
+    metadataJson: { amount: input.amount, description: input.description, kind: input.kind, supplierName: input.supplierName ?? null, purchaseOrderId: input.purchaseOrderId ?? null },
   });
 
   return result;

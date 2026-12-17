@@ -3063,6 +3063,8 @@ model CashPurchase {
   supplierName   String?
   kind           String /// GOODS | FREIGHT
   linkedIntakeId String?
+  /// Pedido de compra que esta compra con caja paga (total o parcial): la deuda del pedido la descuenta como un pago.
+  purchaseOrderId String?
   cashMovementId String   @unique
   createdById    String
   /// prompt-caja-gastos-pos-cobro.md Commit 2 — URL del recibo en Vercel Blob (null = "No hay recibo", nunca obligatorio acá para no romper compras ya migradas).
@@ -3073,9 +3075,11 @@ model CashPurchase {
   branch       Branch             @relation(fields: [branchId], references: [id])
   cashMovement CashMovement       @relation(fields: [cashMovementId], references: [id])
   linkedIntake MultiBranchIntake? @relation(fields: [linkedIntakeId], references: [id])
+  purchaseOrder PurchaseOrder?    @relation(fields: [purchaseOrderId], references: [id])
 
   @@index([branchId, createdAt])
   @@index([linkedIntakeId])
+  @@index([purchaseOrderId])
 }
 
 model OperatingExpense {
@@ -3235,6 +3239,8 @@ model PurchaseOrder {
   group           PurchaseOrderGroup?  @relation(fields: [groupId], references: [id])
   lines           PurchaseOrderLine[]
   treasuryEntries TreasuryEntry[]
+  /// Compras pagadas con la gaveta ligadas a este pedido: cuentan como pagado en Por pagar.
+  cashPurchases   CashPurchase[]
 
   @@index([branchId, status])
   @@index([supplierId])

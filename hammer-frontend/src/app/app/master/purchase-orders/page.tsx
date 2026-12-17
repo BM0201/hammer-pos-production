@@ -228,7 +228,8 @@ function ReceivePurchaseOrderModal({
   const [localError, setLocalError] = useState<string | null>(null);
   // El pago se decide al recibir la primera vez: a crédito (N días) o ya pagado de contado.
   const firstReceipt = !order.dueDate;
-  const [payMode, setPayMode] = useState<"CREDIT" | "PAID">(order.paymentTermDaysSnapshot ? "CREDIT" : "PAID");
+  // CASHBOX: se pagó con la gaveta abierta de la sucursal (compra con caja ligada al pedido), no desde un banco.
+  const [payMode, setPayMode] = useState<"CREDIT" | "PAID" | "CASHBOX">(order.paymentTermDaysSnapshot ? "CREDIT" : "PAID");
   const [creditDays, setCreditDays] = useState(String(order.paymentTermDaysSnapshot || 30));
   const [payAccountId, setPayAccountId] = useState("");
   const [payReference, setPayReference] = useState("");
@@ -289,20 +290,29 @@ function ReceivePurchaseOrderModal({
           createPriceReviewAlerts,
           allowOverReceive,
           notes: notes || undefined,
-          paymentTermDays: firstReceipt ? (payMode === "PAID" ? 0 : days) : undefined,
+          paymentTermDays: firstReceipt ? (payMode === "CREDIT" ? days : 0) : undefined,
           receivedAtBranchId: receivedAtBranchId !== order.branch.id ? receivedAtBranchId : undefined,
         }),
       });
       const raw = await res.json();
       if (!res.ok) throw new Error(raw.error?.message ?? raw.message ?? "Error al recibir inventario");
       const data = unwrapApiData(raw);
-      if (firstReceipt && payMode === "PAID") {
+      if (firstReceipt && payMode !== "CREDIT") {
         // Lo que se debe sale de lo recibido (flete incluido): se paga ese saldo.
         try {
           const detailRes = await apiFetch(`/api/master/purchase-orders/${order.id}`);
           const detail = unwrapApiData(await detailRes.json()) as PurchaseOrder;
           const balance = detail.payable?.balance ?? 0;
-          if (balance > 0.001) await recordPurchaseOrderPayment({ purchaseOrderId: order.id, accountId: payAccountId, amount: balance, supplierName, reference: payReference, notes: "Pagado de contado al recibir" });
+          if (balance > 0.001 && payMode === "PAID") await recordPurchaseOrderPayment({ purchaseOrderId: order.id, accountId: payAccountId, amount: balance, supplierName, reference: payReference, notes: "Pagado de contado al recibir" });
+          if (balance > 0.001 && payMode === "CASHBOX") {
+            const cashRes = await apiFetch("/api/branch/cash-purchases", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ branchId: order.branch.id, amount: balance, description: `Pedido ${order.orderNumber}${supplierName ? ` · ${supplierName}` : ""}`, supplierName: supplierName || undefined, kind: "GOODS", purchaseOrderId: order.id }),
+            });
+            const cashRaw = await cashRes.json();
+            if (!cashRes.ok) throw new Error(cashRaw.error?.message ?? cashRaw.message ?? "No se pudo sacar el pago de la caja");
+          }
         } catch (payError) {
           toast.error(`Se recibió la mercadería, pero el pago no se anotó: ${getErrorMessage(payError, "error")}. Anótalo en el detalle del pedido.`, { duration: 8000 });
         }
@@ -436,8 +446,8 @@ function ReceivePurchaseOrderModal({
             <legend className="px-1 text-[0.8125rem] font-semibold text-[var(--color-text)]">¿Cómo se paga este pedido?</legend>
             {firstReceipt ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pago del pedido">
-                  {([["CREDIT", "A crédito", "Queda en Por pagar hasta que se pague"], ["PAID", "Ya se pagó (contado)", "Se anota el pago ahora"]] as const).map(([value, label, hint]) => (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pago del pedido">
+                  {([["CREDIT", "A crédito", "Queda en Por pagar hasta que se pague"], ["PAID", "Ya se pagó (banco)", "Se anota el pago desde una cuenta"], ["CASHBOX", `De la gaveta de ${order.branch.name}`, "Sale de la caja abierta de hoy"]] as const).map(([value, label, hint]) => (
                     <button key={value} type="button" role="radio" aria-checked={payMode === value} onClick={() => setPayMode(value)}
                       className={`min-h-[44px] rounded-lg border px-3 py-2 text-left text-[0.8125rem] transition-colors ${payMode === value ? "border-[var(--color-master-600)] bg-[var(--color-master-50)] text-[var(--color-master-700)]" : "border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-alt)]"}`}>
                       <span className="block font-semibold">{label}</span>
@@ -451,6 +461,8 @@ function ReceivePurchaseOrderModal({
                     <input type="number" min="1" max="365" step="1" value={creditDays} onChange={(e) => setCreditDays(e.target.value)} style={{ width: "5.5rem" }} className="hm-input rounded-lg text-right text-sm" />
                     {Number(creditDays) > 0 && <span className="text-[0.72rem] text-[var(--color-text-muted)]">vence el {fmtDate(new Date(Date.now() + Number(creditDays) * 86400000).toISOString())}</span>}
                   </label>
+                ) : payMode === "CASHBOX" ? (
+                  <p className="text-[0.8125rem] text-[var(--color-text-secondary)]">Lo que se debe por lo recibido sale de la caja abierta de {order.branch.name} como compra con caja, y el pedido queda pagado. Si no hay caja abierta ahí, la recepción se guarda igual y el pago no.</p>
                 ) : (
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <label className="text-[0.8125rem] font-medium text-[var(--color-text-secondary)]">
