@@ -4,6 +4,7 @@ import { riskScoreFor, severityForInventoryGap } from "@/modules/brain/scoring";
 import type { BrainDecisionDraft, BrainDetectorContext } from "@/modules/brain/types";
 import { parseWoodDimensions } from "@/modules/catalog/sku-generator";
 import { paginateAll } from "@/modules/brain/pagination";
+import { PLACEHOLDER_PRICE_MAX } from "@/modules/brain/suggestions";
 
 function n(value: Prisma.Decimal | number | null | undefined) {
   return Number(value ?? 0);
@@ -276,14 +277,14 @@ export async function detectInventoryDecisions(ctx: BrainDetectorContext): Promi
     }
 
     // El precio de venta es obligatorio por sucursal (sin fallback a standardSalePrice):
-    // un producto solo esta realmente "sin precio" si ninguna sucursal tiene branchPrice.
-    const hasAnyBranchPrice = product.branchProductSettings.some((s) => n(s.branchPrice) > 0);
+    // un producto solo esta realmente "sin precio" si ninguna sucursal tiene branchPrice. Un C$1 de relleno cuenta como sin precio.
+    const hasAnyBranchPrice = product.branchProductSettings.some((s) => n(s.branchPrice) > PLACEHOLDER_PRICE_MAX);
     if (!hasAnyBranchPrice) {
       decisions.push({
         category: "INVENTORY",
         severity: isWoodCategory ? "HIGH" : "HIGH",
         title: `${isWoodCategory ? "Madera" : "Producto"} sin precio: ${product.sku} - ${product.name}`,
-        description: "Producto activo sin precio de venta asignado en ninguna sucursal.",
+        description: "Producto activo sin precio de venta real en ninguna sucursal (vacío o C$1 de relleno).",
         recommendation: "Definir precio por sucursal en Inventario -> el producto -> Precios y costos antes de venderlo en POS.",
         productId: product.id,
         confidenceScore: 0.96,

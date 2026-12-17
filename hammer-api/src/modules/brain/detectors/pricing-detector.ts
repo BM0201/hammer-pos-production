@@ -414,25 +414,7 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
         });
       }
     }
-
-    if (commercial.combinedClass === "CZ" && n(balance.quantityOnHand) > 0) {
-      decisions.push({
-        category: "PRICING",
-        // C = poco valor: revisar su política es limpieza, no urgencia (eran 234 productos en ALTA).
-        severity: "LOW",
-        title: `Politica CZ con stock: ${balance.product.sku}`,
-        description: `${balance.product.name} esta clasificado CZ y mantiene stock en ${balance.branch.code}.`,
-        recommendation: "Revisar politica de precio/stock: vender bajo pedido, liquidar o reducir reposicion.",
-        branchId: balance.branchId,
-        productId: balance.productId,
-        confidenceScore: 0.75,
-        riskScore: riskScoreFor("LOW", 0.75),
-        proposedActionType: "REVIEW_CZ_STOCK_PRICE_POLICY",
-        evidenceJson: { stock: n(balance.quantityOnHand), commercialIntelligence: commercial, categoryPolicy: policy.categoryPolicy },
-        sourceJson: { detector: "pricing-detector" },
-        fingerprintParts: ["pricing", "cz-stock-policy", balance.branchId, balance.productId],
-      });
-    }
+    // "Política CZ con stock" se quitó (2026-12-17): un producto CZ con existencias es lo normal mientras se acaba; eran 213 avisos sin nada que hacer.
   }
 
   const settingsByProduct = new Map<string, typeof branchSettings>();
@@ -477,7 +459,8 @@ export async function detectPricingDecisions(ctx: BrainDetectorContext): Promise
     if (!effective) continue;
     const price = n(effective.effectivePrice);
     const cost = effective.effectiveCost === null ? n(setting.branchCost) : n(effective.effectiveCost);
-    if (cost > 0 && price > 0 && cost >= price) {
+    // Precio de relleno (C$1 al crear el producto) no es "bajo costo": lo avisa "Producto sin precio" (inventory-detector).
+    if (cost > 0 && price > PLACEHOLDER_PRICE_MAX && cost >= price) {
       const policy = policyByKey.get(key);
       const commercial = commercialByKey.get(key);
       const stockQty = n(balanceByKey.get(key)?.quantityOnHand);

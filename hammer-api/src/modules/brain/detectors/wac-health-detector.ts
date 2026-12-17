@@ -123,7 +123,9 @@ export function wacSeverityShown(severity: BrainDecisionDraft["severity"], wacDr
 export async function detectWacHealthDecisions(ctx: BrainDetectorContext): Promise<BrainDecisionDraft[]> {
   const decisions: BrainDecisionDraft[] = [];
   const wacDrivesCost = await isWacDrivesCostChainEnabled(prisma);
-  const wacOffNote = wacDrivesCost ? "" : " Hoy no cambia precios ni costos (el WAC está apagado).";
+  // WAC apagado: no mueve precios ni costos, así que un WAC raro no es una decisión (eran 246 avisos sin uso). Vuelve solo al prenderlo.
+  if (!wacDrivesCost) return decisions;
+  const wacOffNote = "";
 
   const balances = await prisma.inventoryBalance.findMany({
     where: {
