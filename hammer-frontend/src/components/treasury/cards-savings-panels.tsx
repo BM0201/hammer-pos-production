@@ -118,7 +118,7 @@ export function CardsPanel({ accounts }: { accounts: TreasuryAccountOption[] }) 
             <h2 className="text-sm font-semibold text-[var(--color-text)]">¿Qué cuenta carga más gastos?</h2>
           </div>
           <p className="mb-3 text-xs text-[var(--color-text-muted)]">
-            Últimos {data.windowDays} días. Pagos que salieron de cada cuenta (con o sin tarjeta) frente a lo que le entró. Los traspasos entre cuentas propias no cuentan.
+            Últimos {data.windowDays} días. Pagos que salieron de cada cuenta (con o sin tarjeta) frente a lo que le entró, depósitos de las sucursales incluidos. No cuentan los traspasos entre bancos propios, el ahorro ni los ajustes de conciliación.
           </p>
           {data.suggestion && <p className="mb-3 rounded-lg bg-[var(--color-surface-muted)] p-3 text-sm font-medium text-[var(--color-text)]">{data.suggestion}</p>}
           <div className="overflow-x-auto">

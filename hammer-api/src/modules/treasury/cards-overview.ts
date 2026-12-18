@@ -68,12 +68,23 @@ export async function getTreasuryCardsOverview(now: Date = new Date()) {
     orderBy: [{ bankName: "asc" }, { accountAlias: "asc" }],
   });
   const ids = accounts.map((a) => a.id);
-  // Traspasos internos (transferId) no son gasto ni ingreso: solo mueven entre cuentas propias.
-  const [sums, cardSums] = await Promise.all([
-    prisma.treasuryEntry.groupBy({ by: ["accountId", "direction"], where: { accountId: { in: ids }, transferId: null, occurredAt: { gte: since } }, _sum: { amount: true } }),
+  // Los ajustes de conciliación corrigen el saldo, no son pagos ni ingresos.
+  // Un traspaso cuenta como ingreso/gasto solo si la otra pata NO es otro banco propio: el depósito del
+  // efectivo de las sucursales (custodia → banco) sí es lo que le entra; mover entre bancos o al ahorro, no.
+  const [sums, cardSums, legs] = await Promise.all([
+    prisma.treasuryEntry.groupBy({ by: ["accountId", "direction"], where: { accountId: { in: ids }, transferId: null, entryType: { not: "RECONCILIATION" }, occurredAt: { gte: since } }, _sum: { amount: true } }),
     prisma.treasuryEntry.groupBy({ by: ["cardId"], where: { accountId: { in: ids }, cardId: { not: null }, direction: "OUT", occurredAt: { gte: since } }, _sum: { amount: true } }),
+    prisma.treasuryEntry.findMany({ where: { accountId: { in: ids }, transferId: { not: null }, entryType: { not: "EMERGENCY_SAVINGS" }, occurredAt: { gte: since } }, select: { transferId: true, accountId: true, direction: true, amount: true } }),
   ]);
-  const sumOf = (accountId: string, direction: "IN" | "OUT") => Number(sums.find((s) => s.accountId === accountId && s.direction === direction)?._sum.amount ?? 0);
+  const otherLegs = legs.length === 0 ? [] : await prisma.treasuryEntry.findMany({
+    where: { transferId: { in: legs.map((l) => l.transferId as string) }, accountId: { notIn: ids } }, select: { transferId: true },
+  });
+  const external = new Set(otherLegs.map((l) => l.transferId));
+  const totals = new Map<string, number>();
+  const add = (accountId: string, direction: string, amount: number) => totals.set(`${accountId}:${direction}`, (totals.get(`${accountId}:${direction}`) ?? 0) + amount);
+  for (const s of sums) add(s.accountId, s.direction, Number(s._sum.amount ?? 0));
+  for (const l of legs) if (external.has(l.transferId)) add(l.accountId, l.direction, Number(l.amount));
+  const sumOf = (accountId: string, direction: "IN" | "OUT") => totals.get(`${accountId}:${direction}`) ?? 0;
   const cardSpent = new Map(cardSums.map((c) => [c.cardId as string, Number(c._sum.amount ?? 0)]));
   const balances = await Promise.all(ids.map((id) => getTreasuryAccountBalance(id)));
 
