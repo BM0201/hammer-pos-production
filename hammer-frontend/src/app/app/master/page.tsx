@@ -35,7 +35,7 @@ import {
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import { isViewerRole } from "@/modules/rbac/role-routing";
-import { fmtDateNumeric, localToday } from "@/lib/format";
+import { fmtDateNumeric, localToday, qty2 } from "@/lib/format";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-card";
 import { AttendanceTodayCard } from "@/components/payroll/attendance-today-card";
@@ -61,6 +61,44 @@ type ConnectedUser = {
   lastSeenAt: string | null;
   activeCashSessions: { id: string }[];
 };
+
+type RunningOutItem = { productId: string; name: string; unit: string; onHand: number; daysOfCover: number | null; level: "out" | "short" | "watch" | "ok" };
+
+function runningOutLabel(p: RunningOutItem): string {
+  if (p.daysOfCover === null) return "Bajo mínimo";
+  if (p.daysOfCover < 1) return "Menos de 1 día";
+  const days = Math.floor(p.daysOfCover);
+  return `${days} ${days === 1 ? "día" : "días"}`;
+}
+
+function RunningOutList({ data }: { data: NonNullable<BranchBlock["runningOut"]> }) {
+  return (
+    <div className="border-t border-[var(--color-border)] pt-2 mt-1.5">
+      <p className="text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
+        Por acabarse{data.total > 0 ? ` · ${data.total}` : ""}
+      </p>
+      {data.items.length === 0 ? (
+        <p className="text-[11px] text-[var(--color-text-soft)]">Lo que se vende alcanza para más de una semana.</p>
+      ) : (
+        <ul className="space-y-1">
+          {data.items.map((p) => (
+            <li key={p.productId} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--color-text-secondary)]" title={p.name}>{p.name}</span>
+              <span className="shrink-0 text-[10.5px] text-[var(--color-text-muted)] font-mono">{qty2(Math.max(p.onHand, 0))} {p.unit}</span>
+              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${p.level === "watch" ? "bg-[var(--color-warning-50)] text-[var(--color-warning-700)]" : "bg-[var(--color-danger-50)] text-[var(--color-danger-700)]"}`}>{runningOutLabel(p)}</span>
+            </li>
+          ))}
+          {data.total > data.items.length && (
+            <li className="text-[10.5px] text-[var(--color-text-soft)]">y {data.total - data.items.length} más</li>
+          )}
+        </ul>
+      )}
+      {data.outCount > 0 && (
+        <p className="mt-1 text-[11px] font-semibold text-[var(--color-danger-700)]">Ya agotados: {data.outCount}</p>
+      )}
+    </div>
+  );
+}
 
 type BranchBlock = {
   branchId: string;
@@ -91,6 +129,8 @@ type BranchBlock = {
   estimatedGrossProfit: number | null;
   activeCashSessionIds: string[];
   lastSale: { orderNumber: string; amount: number; paidAt: string; method: string } | null;
+  /** Vendido en 2 semanas que alcanza 7 días o menos; lo agotado, solo contado. */
+  runningOut?: { total: number; outCount: number; items: RunningOutItem[] };
   operationalDay: {
     lifecycle: string;
     reviewStatus: string;
@@ -1471,6 +1511,8 @@ function BranchCard({ branch: b, pct }: { branch: BranchBlock; pct: number }) {
           </div>
         )}
       </div>
+
+      {b.runningOut && <RunningOutList data={b.runningOut} />}
 
       {/* Caja del día — detalle plegable, sin borde propio (de-anidado) */}
       <button

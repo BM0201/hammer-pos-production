@@ -121,7 +121,7 @@ type SoldRow = { productId: string; _sum: { quantity: Prisma.Decimal | null } };
  * últimas 2 semanas. Un derivado de fusión (bolsa, lata) se cuenta en su
  * canónico, que es donde vive el stock, convertido con conversionFactor.
  */
-async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd: Date) {
+async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd: Date, limit?: number) {
   if (soldToday.length === 0) return [];
   const soldIds = soldToday.map((s) => s.productId);
 
@@ -191,5 +191,26 @@ async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd
         reorderPoint: reorder == null ? null : Number(reorder),
       };
     }),
+    limit,
   );
+}
+
+/**
+ * Centro de Comando: lo vendido en las últimas 2 semanas que alcanza 7 días o
+ * menos (o ya se acabó). Reemplaza los avisos de tendencia de Brain (dueño 2026-12-18).
+ */
+export async function listRunningOutStock(branchId: string, now: Date, show = 8) {
+  const sold = await prisma.saleOrderLine.groupBy({
+    by: ["productId"],
+    where: { saleOrder: { branchId, status: { not: SaleOrderStatus.CANCELLED }, createdAt: { gte: new Date(now.getTime() - PACE_WINDOW_DAYS * 86_400_000), lt: now } } },
+    _sum: { quantity: true },
+  });
+  const rows = await listSoldTodayStock(branchId, sold, now, Infinity);
+  // Lo agotado se cuenta aparte: si no, llena la lista y no se ve lo que todavía se puede pedir a tiempo.
+  const soon = rows.filter((r) => r.level === "short" || r.level === "watch");
+  return {
+    total: soon.length,
+    outCount: rows.filter((r) => r.level === "out").length,
+    items: soon.slice(0, show).map(({ productId, name, unit, onHand, daysOfCover, level }) => ({ productId, name, unit, onHand, daysOfCover, level })),
+  };
 }

@@ -124,7 +124,8 @@ async function detectLegacyAiInsightDecisions(ctx: BrainDetectorContext): Promis
     ...summary.discountSuggestions,
     ...summary.anomalies,
     ...summary.discrepancies,
-    ...summary.patterns,
+    // Sin tendencia de demanda: el dueño la quiere en el Centro de Comando (lo que se acaba por sucursal), no como aviso (2026-12-18).
+    ...summary.patterns.filter((p) => p.patternType !== "demand_trend"),
     ...summary.recommendations,
   ].slice(0, 80);
 

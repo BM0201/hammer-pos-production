@@ -8,6 +8,7 @@ import {
 } from "@/modules/dashboard/command-center-policy";
 import { getAllBranchesSalesRealtimeSummary } from "@/modules/sales/realtime-sales-summary";
 import { cashTenderTotalDecimal } from "@/modules/cash-session/expected-cash";
+import { listRunningOutStock } from "@/modules/dashboard/service";
 
 /**
  * Centro de Comando (Command Center) snapshot.
@@ -333,6 +334,10 @@ export async function getCommandCenterSnapshot() {
     }
   }
 
+  const runningOutByBranch = new Map(
+    await Promise.all(branches.map(async (b) => [b.id, await listRunningOutStock(b.id, new Date())] as const)),
+  );
+
   // Per-branch aggregates.
   const byBranch = branches.map((branch) => {
     const boxes = physicalBoxes.filter((b) => b.branchId === branch.id);
@@ -381,6 +386,7 @@ export async function getCommandCenterSnapshot() {
       estimatedGrossProfit: null,
       activeCashSessionIds: cash.activeCashSessionIds,
       lastSale: sales?.lastSale ?? null,
+      runningOut: runningOutByBranch.get(branch.id) ?? { total: 0, outCount: 0, items: [] },
       /** Cobros en dólares (ya dentro de Efectivo): su propio apartado. */
       usdSales: sales?.usdSales ?? null,
       operationalDay: day

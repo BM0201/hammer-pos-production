@@ -13,54 +13,29 @@ function within(a: number, b: number) {
 
 export async function detectSalesDecisions(ctx: BrainDetectorContext): Promise<BrainDecisionDraft[]> {
   const decisions: BrainDecisionDraft[] = [];
-  const midPoint = new Date(ctx.now.getTime() - Math.floor(ctx.days / 2) * 24 * 60 * 60 * 1000);
   const saleOrderScope = ctx.saleOrderId ? { id: ctx.saleOrderId } : {};
 
-  const [orders, lines] = await Promise.all([
-    prisma.saleOrder.findMany({
-      where: {
-        ...saleOrderScope,
-        ...(ctx.branchId ? { branchId: ctx.branchId } : {}),
-        ...(ctx.saleOrderId ? {} : {
-          OR: [
-            { payments: { some: { paidAt: { gte: ctx.dateFrom, lt: ctx.dateTo } } } },
-            { manualInvoiceRegisteredAt: { gte: ctx.dateFrom, lt: ctx.dateTo } },
-            { updatedAt: { gte: ctx.dateFrom, lt: ctx.dateTo } },
-          ],
-        }),
-      },
-      include: {
-        branch: { select: { id: true, code: true, name: true } },
-        lines: true,
-        payments: { include: { tenders: true } },
-      },
-      take: ctx.limits.maxEntities,
-      orderBy: { updatedAt: "desc" },
-    }),
-    prisma.saleOrderLine.findMany({
-      where: {
-        ...(ctx.productId ? { productId: ctx.productId } : {}),
-        saleOrder: {
-          ...saleOrderScope,
-          ...(ctx.branchId ? { branchId: ctx.branchId } : {}),
-          ...(ctx.saleOrderId ? {} : { payments: { some: { paidAt: { gte: ctx.dateFrom, lt: ctx.dateTo } } } }),
-        },
-      },
-      include: {
-        product: { select: { id: true, sku: true, name: true } },
-        saleOrder: {
-          select: {
-            branchId: true,
-            payments: { where: { status: "POSTED" }, select: { paidAt: true }, orderBy: { paidAt: "asc" }, take: 1 },
-          },
-        },
-      },
-      orderBy: { id: "asc" },
-      take: Math.min(ctx.limits.maxEntities * 3, 3000),
-    }),
-  ]);
+  const orders = await prisma.saleOrder.findMany({
+    where: {
+      ...saleOrderScope,
+      ...(ctx.branchId ? { branchId: ctx.branchId } : {}),
+      ...(ctx.saleOrderId ? {} : {
+        OR: [
+          { payments: { some: { paidAt: { gte: ctx.dateFrom, lt: ctx.dateTo } } } },
+          { manualInvoiceRegisteredAt: { gte: ctx.dateFrom, lt: ctx.dateTo } },
+          { updatedAt: { gte: ctx.dateFrom, lt: ctx.dateTo } },
+        ],
+      }),
+    },
+    include: {
+      branch: { select: { id: true, code: true, name: true } },
+      lines: true,
+      payments: { include: { tenders: true } },
+    },
+    take: ctx.limits.maxEntities,
+    orderBy: { updatedAt: "desc" },
+  });
   if (orders.length === ctx.limits.maxEntities) ctx.markTruncated("sales:saleOrder");
-  if (lines.length === Math.min(ctx.limits.maxEntities * 3, 3000)) ctx.markTruncated("sales:saleOrderLine");
 
   const auditLogs = orders.length
     ? await prisma.auditLog.findMany({
@@ -270,56 +245,6 @@ export async function detectSalesDecisions(ctx: BrainDetectorContext): Promise<B
     }
   }
 
-  const productTrend = new Map<string, { productId: string; sku: string; name: string; early: number; late: number }>();
-  for (const line of lines) {
-    const row = productTrend.get(line.productId) ?? {
-      productId: line.productId,
-      sku: line.product.sku,
-      name: line.product.name,
-      early: 0,
-      late: 0,
-    };
-    const paidAt = line.saleOrder.payments[0]?.paidAt;
-    if (!paidAt) continue;
-    if (paidAt >= midPoint) row.late += n(line.quantity);
-    else row.early += n(line.quantity);
-    productTrend.set(line.productId, row);
-  }
-
-  for (const row of productTrend.values()) {
-    if (row.early + row.late < 10) continue;
-    if (row.late >= row.early * 2 && row.late >= 8) {
-      decisions.push({
-        category: "SALES",
-        severity: "INFO",
-        title: `Tendencia creciente: ${row.sku}`,
-        description: `${row.name} duplico ritmo reciente (${row.early} vs ${row.late} unidades).`,
-        recommendation: "Validar inventario y punto de reorden para no perder ventas por quiebre.",
-        productId: row.productId,
-        confidenceScore: 0.72,
-        riskScore: riskScoreFor("INFO", 0.72),
-        proposedActionType: "REVIEW_PRODUCT_DEMAND_TREND",
-        evidenceJson: { previousHalfUnits: row.early, recentHalfUnits: row.late },
-        sourceJson: { detector: "sales-detector" },
-        fingerprintParts: ["sales", "trend-up", row.productId, ctx.branchId ?? "all"],
-      });
-    } else if (row.early >= row.late * 2 && row.early >= 8) {
-      decisions.push({
-        category: "SALES",
-        severity: "LOW",
-        title: `Tendencia decreciente: ${row.sku}`,
-        description: `${row.name} bajo de ${row.early} a ${row.late} unidades entre mitades del periodo.`,
-        recommendation: "Revisar precio, disponibilidad y rotacion antes de reponer agresivamente.",
-        productId: row.productId,
-        confidenceScore: 0.7,
-        riskScore: riskScoreFor("LOW", 0.7),
-        proposedActionType: "REVIEW_PRODUCT_DEMAND_TREND",
-        evidenceJson: { previousHalfUnits: row.early, recentHalfUnits: row.late },
-        sourceJson: { detector: "sales-detector" },
-        fingerprintParts: ["sales", "trend-down", row.productId, ctx.branchId ?? "all"],
-      });
-    }
-  }
-
+  // Sin tendencia de demanda: el Centro de Comando muestra lo que se acaba por sucursal (dueño 2026-12-18).
   return decisions;
 }

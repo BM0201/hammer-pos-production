@@ -1626,6 +1626,11 @@ const server = http.createServer(async (req, res) => {
         cashTenderNetTotal: 0, cashMovementsNet: 0, cashExpensesTotal: 0, cashOutflowsTotal: 0, expectedCashOnHand: 0,
         cashNetWithoutOpening: 0, cardTenderTotal: 0, transferTenderTotal: 0, otherTenderTotal: 0,
         estimatedCostOfGoodsSold: null, estimatedGrossProfit: null, activeCashSessionIds: [], lastSale: null, operationalDay: null,
+        runningOut: { total: 3, outCount: 2, items: [
+          { productId: "mock-ro-1", name: "CEMENTO CANAL 42.5KG", unit: "BOLSA", onHand: 12, daysOfCover: 1.8, level: "short" },
+          { productId: "mock-ro-2", name: "UNION LISA PVC 1/2\" NIC.", unit: "UNIDAD", onHand: 1, daysOfCover: 0.6, level: "short" },
+          { productId: "mock-ro-3", name: "REGLA 1X3X5", unit: "UNIDAD", onHand: 40, daysOfCover: 5.4, level: "watch" },
+        ] },
       })),
       // La caja de /api/dev/mock-auto-closed sale pendiente en el Centro (botón Contar).
       cashClosures: {
