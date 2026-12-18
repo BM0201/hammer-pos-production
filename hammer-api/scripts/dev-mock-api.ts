@@ -834,8 +834,26 @@ const server = http.createServer(async (req, res) => {
     { account: { id: "ba-1", bankName: "BAC", accountAlias: "Operativa", accountNumber: "100200300", currencyCode: "NIO" }, total: 48250.5, breakdown: [{ entryType: "DEPOSIT_CONFIRMED", total: 48250.5, count: 2 }] },
   ]);
   if (path === "/api/master/treasury/payables") return ok(res, [
-    { supplierId: "sup-1", supplierName: "Ferretería El Clavo", totalDebt: 12000, totalPaid: 2500, totalBalance: 9500, orders: [{ purchaseOrderId: "po-1", orderNumber: "PO-000031", debt: 12000, paid: 2500, balance: 9500, dueDate: "2026-12-20", daysOverdue: null }] },
+    { supplierId: "sup-1", supplierName: "Ferretería El Clavo", totalDebt: 16300, totalPaid: 6800, totalBalance: 9500, orders: [
+      { purchaseOrderId: "po-1", orderNumber: "PO-000031", debt: 12000, paid: 2500, balance: 9500, dueDate: "2026-12-20", daysOverdue: null },
+      { purchaseOrderId: "po-3", orderNumber: "PO-000029", debt: 4300, paid: 4300, balance: 0, dueDate: "2026-12-01", daysOverdue: null },
+    ] },
+    { supplierId: "sup-2", supplierName: "CEMEX NICARAGUA (CANAL)", totalDebt: 90348.83, totalPaid: 0, totalBalance: 90348.83, orders: [
+      { purchaseOrderId: "po-2", orderNumber: "PO-000030", debt: 90348.83, paid: 0, balance: 90348.83, dueDate: "2026-12-10", daysOverdue: 8 },
+    ] },
   ]);
+  // Pedidos de compra: uno con deuda, uno vencido, uno pagado, uno por recibir y un borrador.
+  if (path === "/api/master/purchase-orders" && method === "GET") {
+    const po = (id: string, orderNumber: string, date: string, status: string, supplier: string, total: number) =>
+      ({ id, orderNumber, date, status, receptionState: status === "RECEIVED" ? "FULL" : "NONE", supplierNameSnapshot: supplier, supplier, branch: { id: "br-central", code: "MGA", name: "Central" }, total, lines: [] });
+    return ok(res, [
+      po("po-1", "PO-000031", "2026-12-15", "RECEIVED", "Ferretería El Clavo", 12000),
+      po("po-2", "PO-000030", "2026-11-10", "RECEIVED", "CEMEX NICARAGUA (CANAL)", 90348.83),
+      po("po-3", "PO-000029", "2026-11-01", "RECEIVED", "Ferretería El Clavo", 4300),
+      po("po-4", "PO-000032", "2026-12-17", "APPROVED", "Griven", 4330),
+      po("po-5", "PO-000033", "2026-12-18", "DRAFT", "Griven", 2900),
+    ]);
+  }
   if (path === "/api/master/treasury/deposit-summary") return ok(res, { period: { from: "2026-12-01", to: "2026-12-11" }, deposited: { total: 48250.5, count: 2, accountsCount: 1 }, byAccount: [{ accountId: "ba-1", bankName: "BAC", accountAlias: "Operativa", accountNumber: "100200300", currencyCode: "NIO", total: 48250.5, count: 2, lastDepositAt: "2026-12-05T15:00:00.000Z" }], byBranch: [{ branchId: "br-central", branchName: "Central", total: 48250.5, count: 2 }] });
   if (path === "/api/cashier/exchange-rate") return ok(res, { usdToNioRate: MOCK_USD_RATE });
 

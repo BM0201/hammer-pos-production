@@ -76,6 +76,11 @@ type PurchaseOrderPayable = {
   dueDate: string | null;
   daysOverdue: number | null;
 };
+type OrderView = "" | "OWE" | "OVERDUE" | "PAID" | "TO_RECEIVE" | "DRAFT" | "RECEIVED" | "CANCELLED" | "SUPPLIERS";
+const VIEW_TABS: [OrderView, string][] = [
+  ["", "Todos"], ["OWE", "Debo"], ["OVERDUE", "Vencidos"], ["PAID", "Pagados"], ["TO_RECEIVE", "Por recibir"],
+  ["DRAFT", "Borradores"], ["RECEIVED", "Recibidos"], ["CANCELLED", "Cancelados"], ["SUPPLIERS", "Por proveedor"],
+];
 type PurchaseOrder = {
   id: string;
   orderNumber: string;
@@ -544,12 +549,10 @@ export default function PurchaseOrdersPage() {
   const [showModal, setShowModal] = useState(false);
 
   // Lista operable (Fase B4): filtrado 100% cliente — ver nota en resumen final
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  // "Por pagar": lo que se le debe a cada proveedor (mismo panel que Tesorería).
-  const [showPayables, setShowPayables] = useState(false);
-  // Deuda por pedido (mismo cálculo que Por pagar), para la columna Pago y los filtros Debo/Pagados.
+  // Una sola vista: por pago (Debo/Vencidos/Pagados), por estado, o la deuda agrupada por proveedor.
+  const [view, setView] = useState<OrderView>("");
+  // Deuda por pedido (mismo cálculo que Por pagar).
   const [payByOrder, setPayByOrder] = useState<Record<string, PurchaseOrderPayable>>({});
-  const [payFilter, setPayFilter] = useState<"" | "OWE" | "PAID">("");
   const [searchQuery, setSearchQuery] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const [dateRange, setDateRange] = useState<DateRange>("");
@@ -1047,27 +1050,32 @@ export default function PurchaseOrdersPage() {
     });
   }, [orders, branchFilter, dateRange, searchQuery]);
 
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = { "": scopedOrders.length, DRAFT: 0, APPROVED: 0, RECEIVED: 0, CANCELLED: 0 };
-    for (const o of scopedOrders) counts[o.status] = (counts[o.status] ?? 0) + 1;
-    return counts;
-  }, [scopedOrders]);
+  const inView = useCallback((o: PurchaseOrder, v: OrderView) => {
+    const pay = payByOrder[o.id];
+    const owes = (pay?.balance ?? 0) > 0.001;
+    switch (v) {
+      case "": case "SUPPLIERS": return true;
+      case "OWE": return owes;
+      case "OVERDUE": return owes && !!pay?.daysOverdue;
+      case "PAID": return (pay?.debt ?? 0) > 0 && !owes;
+      case "TO_RECEIVE": return o.status === "APPROVED";
+      default: return o.status === v;
+    }
+  }, [payByOrder]);
 
-  const owes = (id: string) => (payByOrder[id]?.balance ?? 0) > 0.001;
-  const isPaid = (id: string) => (payByOrder[id]?.debt ?? 0) > 0 && !owes(id);
-  const payCounts = useMemo(
-    () => ({ OWE: scopedOrders.filter((o) => owes(o.id)).length, PAID: scopedOrders.filter((o) => isPaid(o.id)).length }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scopedOrders, payByOrder],
-  );
+  const summary = useMemo(() => {
+    const sum = (v: OrderView, pick: (p: PurchaseOrderPayable) => number) =>
+      scopedOrders.filter((o) => inView(o, v)).reduce((s, o) => s + (payByOrder[o.id] ? pick(payByOrder[o.id]) : 0), 0);
+    const count = (v: OrderView) => scopedOrders.filter((o) => inView(o, v)).length;
+    return {
+      counts: Object.fromEntries(VIEW_TABS.map(([v]) => [v, count(v)])) as Record<OrderView, number>,
+      owed: sum("OWE", (p) => p.balance),
+      overdue: sum("OVERDUE", (p) => p.balance),
+      paid: sum("PAID", (p) => p.paid),
+    };
+  }, [scopedOrders, payByOrder, inView]);
 
-  const filteredOrders = useMemo(
-    () => scopedOrders.filter((o) =>
-      (!statusFilter || o.status === statusFilter)
-      && (payFilter === "" || (payFilter === "OWE" ? owes(o.id) : isPaid(o.id)))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scopedOrders, statusFilter, payFilter, payByOrder],
-  );
+  const filteredOrders = useMemo(() => scopedOrders.filter((o) => inView(o, view)), [scopedOrders, view, inView]);
 
   return (
     <section className="space-y-6">
@@ -1094,32 +1102,37 @@ export default function PurchaseOrdersPage() {
         </div>
       )}
 
-      {/* Filtros: estado (KPI-filter), búsqueda, sucursal, rango de fecha */}
+      {/* Lo que debo, de un vistazo: cada cuadro abre su lista. */}
+      <div className="hm-kpi-grid">
+        <button type="button" onClick={() => setView("OWE")} className={`hm-kpi-tile text-left ${summary.owed > 0 ? "hm-kpi-tile-alert" : ""}`}>
+          <span className="text-xs font-semibold text-[var(--color-text-muted)]">Debo a proveedores</span>
+          <b className="hm-num-lg block text-[var(--color-warning-700)]">{money(summary.owed)}</b>
+          <span className="text-xs text-[var(--color-text-muted)]">{summary.counts.OWE} pedidos sin pagar</span>
+        </button>
+        <button type="button" onClick={() => setView("OVERDUE")} className="hm-kpi-tile text-left" style={summary.overdue > 0 ? { borderColor: "var(--color-danger-300)" } : undefined}>
+          <span className="text-xs font-semibold text-[var(--color-text-muted)]">Vencido</span>
+          <b className={`hm-num-lg block ${summary.overdue > 0 ? "text-[var(--color-danger-700)]" : "text-[var(--color-text)]"}`}>{money(summary.overdue)}</b>
+          <span className="text-xs text-[var(--color-text-muted)]">{summary.counts.OVERDUE ? `${summary.counts.OVERDUE} pasados del plazo` : "Nada vencido"}</span>
+        </button>
+        <button type="button" onClick={() => setView("PAID")} className="hm-kpi-tile hm-kpi-tile-ok text-left">
+          <span className="text-xs font-semibold text-[var(--color-text-muted)]">Pagados y entregados</span>
+          <b className="hm-num-lg block text-[var(--color-success-700)]">{summary.counts.PAID}</b>
+          <span className="text-xs text-[var(--color-text-muted)]">{money(summary.paid)} pagado</span>
+        </button>
+        <button type="button" onClick={() => setView("TO_RECEIVE")} className="hm-kpi-tile text-left">
+          <span className="text-xs font-semibold text-[var(--color-text-muted)]">Por recibir</span>
+          <b className="hm-num-lg block text-[var(--color-text)]">{summary.counts.TO_RECEIVE}</b>
+          <span className="text-xs text-[var(--color-text-muted)]">aprobados, falta que lleguen</span>
+        </button>
+      </div>
+
+      {/* Vistas y filtros: búsqueda, sucursal, rango de fecha */}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "" && payFilter === ""} onClick={() => { setStatusFilter(""); setPayFilter(""); setShowPayables(false); }}>
-          <b>{statusCounts[""] ?? 0}</b> Todos
-        </button>
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "DRAFT"} onClick={() => { setStatusFilter("DRAFT"); setShowPayables(false); }}>
-          <b>{statusCounts.DRAFT ?? 0}</b> Borradores
-        </button>
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "APPROVED"} onClick={() => { setStatusFilter("APPROVED"); setShowPayables(false); }}>
-          <b>{statusCounts.APPROVED ?? 0}</b> Aprobados
-        </button>
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "RECEIVED"} onClick={() => { setStatusFilter("RECEIVED"); setShowPayables(false); }}>
-          <b>{statusCounts.RECEIVED ?? 0}</b> Recibidos
-        </button>
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "CANCELLED"} onClick={() => { setStatusFilter("CANCELLED"); setShowPayables(false); }}>
-          <b>{statusCounts.CANCELLED ?? 0}</b> Cancelados
-        </button>
-        <button type="button" className="hm-kpi-filter" data-active={showPayables} onClick={() => setShowPayables((v) => !v)}>
-          <Landmark className="h-3.5 w-3.5" /> Por pagar
-        </button>
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && payFilter === "OWE"} onClick={() => { setPayFilter((v) => (v === "OWE" ? "" : "OWE")); setShowPayables(false); }}>
-          <b>{payCounts.OWE}</b> Debo
-        </button>
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && payFilter === "PAID"} onClick={() => { setPayFilter((v) => (v === "PAID" ? "" : "PAID")); setShowPayables(false); }}>
-          <b>{payCounts.PAID}</b> Pagados
-        </button>
+        {VIEW_TABS.map(([v, label]) => (
+          <button key={v} type="button" className="hm-kpi-filter" data-active={view === v} onClick={() => setView(v)}>
+            {v === "SUPPLIERS" ? <Landmark className="h-3.5 w-3.5" /> : <b>{summary.counts[v]}</b>} {label}
+          </button>
+        ))}
 
         <div className="relative min-w-[200px] flex-1">
           <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-soft)]" />
@@ -1157,10 +1170,10 @@ export default function PurchaseOrdersPage() {
         </div>
       </div>
 
-      {showPayables && <PayablesPanel />}
+      {view === "SUPPLIERS" && <PayablesPanel />}
 
       {/* Orders Table */}
-      {showPayables ? null : loading ? (
+      {view === "SUPPLIERS" ? null : loading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-[var(--color-master-500)]" />
           <span className="ml-2 text-sm text-[var(--color-text-muted)]">Cargando pedidos...</span>
@@ -1184,7 +1197,6 @@ export default function PurchaseOrdersPage() {
                 <th>Proveedor</th>
                 <th>Sucursal</th>
                 <th>Estado</th>
-                <th>Recepción</th>
                 <th className="hm-num">Total</th>
                 <th>Pago</th>
                 <th className="text-center">Acciones</th>
@@ -1208,24 +1220,19 @@ export default function PurchaseOrdersPage() {
                     </span>
                   </td>
                   <td><StatusBadge status={order.status} receptionState={order.receptionState} /></td>
-                  <td>
-                    {order.status === "APPROVED" && order.receptionState === "PARTIAL" ? (
-                      <span className="text-xs text-[var(--color-warning-700)]">Parcial</span>
-                    ) : null}
-                  </td>
                   <td className="hm-num font-semibold text-[var(--color-text)]">
                     {money(order.total)}
                   </td>
                   <td className="text-xs">
-                    {owes(order.id) ? (
+                    {(payByOrder[order.id]?.balance ?? 0) > 0.001 ? (
                       <span className={payByOrder[order.id].daysOverdue ? "font-semibold text-[var(--color-danger-700)]" : "font-semibold text-[var(--color-warning-700)]"}>
                         Debo {money(payByOrder[order.id].balance)}
                         <span className="block font-normal text-[var(--color-text-muted)]">
                           {payByOrder[order.id].daysOverdue ? `vencido hace ${payByOrder[order.id].daysOverdue} d` : payByOrder[order.id].dueDate ? `vence ${fmtDate(payByOrder[order.id].dueDate!)}` : "sin fecha"}
                         </span>
                       </span>
-                    ) : isPaid(order.id) ? (
-                      <span className="font-semibold text-[var(--color-success-700)]">Pagado</span>
+                    ) : (payByOrder[order.id]?.debt ?? 0) > 0 ? (
+                      <span className="hm-badge hm-badge-success">Pagado</span>
                     ) : (
                       <span className="text-[var(--color-text-muted)]">—</span>
                     )}
