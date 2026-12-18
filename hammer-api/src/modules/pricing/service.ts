@@ -25,6 +25,8 @@ export type CreateOperatingExpenseOptions = {
    * pero sin egreso de caja (cashApplied=false, reason=NO_OPEN_SESSION).
    */
   registerCashMovement?: boolean;
+  /** Camión al que corresponde el gasto (pagos del camión desde Camiones). */
+  truckId?: string | null;
 };
 
 export type CreateOperatingExpenseResult = Prisma.OperatingExpenseGetPayload<{}> & {
@@ -75,6 +77,7 @@ export async function createOperatingExpense(
     payee: input.payee ?? null,
     receiptNumber: input.receiptNumber ?? null,
     receiptPhotoUrl: input.receiptPhotoUrl ?? null,
+    truckId: options.truckId ?? null,
     ...kindFields,
   };
 

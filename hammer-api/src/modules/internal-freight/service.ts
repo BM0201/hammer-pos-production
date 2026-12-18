@@ -99,43 +99,6 @@ export async function createInternalFreightRoute(input: {
   return route;
 }
 
-export async function listTrucks() {
-  return prisma.truck.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] });
-}
-
-export async function createTruck(input: {
-  name: string;
-  plate?: string | null;
-  fuelEfficiencyKmPerGallon?: number | null;
-  maintenanceCostPerKm?: number | null;
-  notes?: string | null;
-}, actorUserId?: string) {
-  if (!input.name?.trim()) throw new Error("INVALID_INPUT: nombre del camion es requerido");
-  const fuelEfficiency = input.fuelEfficiencyKmPerGallon == null ? null : nonNegative(input.fuelEfficiencyKmPerGallon, "fuelEfficiencyKmPerGallon");
-  const maintenance = nonNegative(input.maintenanceCostPerKm, "maintenanceCostPerKm");
-
-  const truck = await prisma.truck.create({
-    data: {
-      name: input.name.trim(),
-      plate: input.plate?.trim() || null,
-      fuelEfficiencyKmPerGallon: fuelEfficiency && fuelEfficiency > 0 ? decimal(fuelEfficiency) : null,
-      maintenanceCostPerKm: decimal(maintenance),
-      notes: input.notes?.trim() || null,
-    },
-  });
-
-  await logAuditEvent({
-    actorUserId,
-    module: "internal-freight",
-    action: "truck.created",
-    entityType: "Truck",
-    entityId: truck.id,
-    metadataJson: { plate: truck.plate },
-  });
-
-  return truck;
-}
-
 async function buildLinesFromTransfer(transferId: string, route: { originBranchId: string; destinationBranchId: string }) {
   const transfer = await prisma.transfer.findUnique({
     where: { id: transferId },

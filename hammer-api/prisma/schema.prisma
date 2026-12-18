@@ -406,6 +406,7 @@ model Branch {
   purchaseOrders              PurchaseOrder[]
   timberTrips                 TimberTrip[]
   operatingExpenses           OperatingExpense[]
+  trucks                      Truck[]
   cashPurchases               CashPurchase[]
   pricingConfig               PricingConfig?
   productPricings             ProductPricing[]
@@ -2453,7 +2454,27 @@ model Truck {
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 
-  trips InternalFreightTrip[]
+  /// Camiones (2026-12-18) — especificaciones.
+  brand            String?
+  model            String?
+  year             Int?
+  capacity         Decimal?
+  capacityUnit     String? /// TON | M3
+  truckType        String? /// volquete, plataforma, pick-up… (texto libre)
+  branchId         String?
+  driverEmployeeId String?
+  /// Cómo se paga: propio o alquilado, a quién, con qué y cuánto.
+  ownership        String   @default("OWN") /// OWN | RENTED
+  payee            String?
+  paymentMethod    String? /// CASH | BANK | CREDIT
+  paymentAmount    Decimal?
+  paymentFrequency String? /// MONTHLY | PER_TRIP | OTHER
+
+  branch   Branch?            @relation(fields: [branchId], references: [id])
+  driver   Employee?          @relation(fields: [driverEmployeeId], references: [id])
+  trips    InternalFreightTrip[]
+  /// Pagos del camión: gastos de Transporte ligados (gaveta o cuenta de banco).
+  expenses OperatingExpense[]
 }
 
 model InternalFreightTrip {
@@ -2550,6 +2571,7 @@ model Employee {
   aguinaldoPayments    AguinaldoPayment[]
   settlements          EmployeeSettlement[]
   operatingExpenses    OperatingExpense[]
+  trucksDriven         Truck[]
   loans                EmployeeLoan[]
   payrollLines         PayrollLine[]
   payrollDisbursements PayrollDisbursement[]
@@ -3113,17 +3135,21 @@ model OperatingExpense {
   /// respuesta válida, el gasto se registra igual.
   receiptPhotoUrl  String?
   paidAt           DateTime? /// Fecha real del pago (PAID/PAYROLL_SYNC); null en RECURRING
+  /// Camión al que corresponde el pago (cuota, combustible, mantenimiento…).
+  truckId          String?
 
   branch       Branch          @relation(fields: [branchId], references: [id])
   employee     Employee?       @relation(fields: [employeeId], references: [id])
   cashMovement CashMovement?   @relation(fields: [cashMovementId], references: [id])
   concept      ExpenseConcept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+  truck        Truck?          @relation(fields: [truckId], references: [id], onDelete: SetNull)
 
   @@index([branchId, isActive])
   @@index([category])
   @@index([cashMovementId])
   @@index([kind])
   @@index([conceptId])
+  @@index([truckId])
 }
 
 /// Pricing configuration per branch (margin, proration, estimated units)
