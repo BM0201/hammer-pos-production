@@ -9,6 +9,7 @@ import {
 } from "@/modules/operations/day-summary";
 import { getCashToleranceConfig, resolveCashToleranceForBranch } from "@/modules/operations/cash-tolerance-config";
 import { attachAuditToError, writePendingAuditFromError } from "@/modules/audit/service";
+import { applyEmergencySavingsTx } from "@/modules/treasury/emergency-savings";
 
 const TIMEZONE = OPERATIONAL_TIMEZONE;
 
@@ -176,6 +177,9 @@ export async function confirmOperationalDay(input: {
         criticalBrainDecisionCount: summary.criticalBrainDecisionCount,
       },
     });
+
+    // Aparta el % de ahorro de emergencia de la venta de este día (o la diferencia si se re-confirma).
+    await applyEmergencySavingsTx(tx, { operationalDayId: fresh.id, salesTotal: Number(summary.salesTotal), actorUserId: input.actorUserId });
 
     await tx.auditLog.create({
       data: {

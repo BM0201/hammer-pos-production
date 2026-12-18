@@ -4658,6 +4658,10 @@ model TreasuryCard {
   /// Últimos 4 dígitos, solo para identificarla visualmente.
   last4     String?
   cardType  TreasuryCardType @default(DEBIT)
+  /// Solo crédito: día del mes del corte y día límite de pago (1–31; en meses
+  /// más cortos se toma el último día). Tesorería avisa cuando se acerca.
+  statementDay  Int?
+  paymentDueDay Int?
   isActive  Boolean          @default(true)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
@@ -4847,6 +4851,8 @@ enum TreasuryEntryType {
   EXPENSE
   CUSTOMER_ADVANCE
   RECONCILIATION
+  /// % de la venta del día que se aparta a la cuenta de emergencia al confirmar el día.
+  EMERGENCY_SAVINGS
 }
 
 enum TreasuryCounterpartyType {

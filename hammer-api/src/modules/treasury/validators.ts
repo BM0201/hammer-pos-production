@@ -162,6 +162,8 @@ export const createTreasuryCardSchema = z.object({
   brand: z.string().max(40).optional().nullable(),
   last4: z.string().regex(/^\d{4}$/, "Deben ser 4 dígitos").optional().nullable(),
   cardType: z.enum(["DEBIT", "CREDIT"]).optional(),
+  statementDay: z.number().int().min(1).max(31).optional().nullable(),
+  paymentDueDay: z.number().int().min(1).max(31).optional().nullable(),
 });
 
 export const updateTreasuryCardSchema = z.object({
@@ -169,7 +171,16 @@ export const updateTreasuryCardSchema = z.object({
   brand: z.string().max(40).optional().nullable(),
   last4: z.string().regex(/^\d{4}$/, "Deben ser 4 dígitos").optional().nullable(),
   cardType: z.enum(["DEBIT", "CREDIT"]).optional(),
+  statementDay: z.number().int().min(1).max(31).optional().nullable(),
+  paymentDueDay: z.number().int().min(1).max(31).optional().nullable(),
   isActive: z.boolean().optional(),
+});
+
+/** % de la venta del día que se aparta a la cuenta de emergencia (0 = apagado). */
+export const emergencySavingsConfigSchema = z.object({
+  percent: z.number().min(0).max(50),
+  sourceAccountId: z.string().min(1).nullable(),
+  emergencyAccountId: z.string().min(1).nullable(),
 });
 
 /**

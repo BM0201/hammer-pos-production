@@ -29,6 +29,8 @@ const DirectDepositSheet = dynamic(() => import("@/components/finance/direct-dep
 const CardSettlementSheet = dynamic(() => import("@/components/finance/card-settlement-sheet").then((m) => m.CardSettlementSheet), { ssr: false });
 // prompt-cxp.md Fase 4 — "Por pagar" pide su propia consulta agrupada al
 // montarse; igual que el resto de los paneles de esta página, se difiere.
+const CardsPanel = dynamic(() => import("@/components/treasury/cards-savings-panels").then((m) => m.CardsPanel), { ssr: false });
+const EmergencySavingsPanel = dynamic(() => import("@/components/treasury/cards-savings-panels").then((m) => m.EmergencySavingsPanel), { ssr: false });
 const PayablesPanel = dynamic(() => import("@/components/treasury/payables-panel").then((m) => m.PayablesPanel), { ssr: false });
 
 type Branch = { id: string; code: string; name: string; cashFundAmount: string | null };
@@ -133,6 +135,8 @@ const SECTIONS = [
   { key: "confirmar", group: "La plata de hoy", icon: Users, title: "Por confirmar", desc: "Plata enviada desde caja que falta confirmar en el banco, y tarjeta por liquidar." },
   { key: "cuentas", group: "Cuentas y pagos", icon: Landmark, title: "Cuentas", desc: "Bancos y caja fuerte: saldo, movimientos, anular un depósito y qué sucursales usan cada cuenta." },
   { key: "pagos", group: "Cuentas y pagos", icon: Banknote, title: "Pagos", desc: "Pagar a proveedor, planilla o gasto desde una cuenta, y lo que falta por pagar." },
+  { key: "tarjetas", group: "Cuentas y pagos", icon: CreditCard, title: "Tarjetas", desc: "Qué tarjeta está ligada a qué cuenta, su corte y fecha de pago, y qué cuenta carga más gastos." },
+  { key: "ahorro", group: "Cuentas y pagos", icon: PiggyBank, title: "Ahorro de emergencia", desc: "El % de la venta de cada día que se aparta solo a la cuenta de emergencia." },
   { key: "tasa", group: "Consulta y ajustes", icon: ArrowLeftRight, title: "Tipo de cambio", desc: "La tasa del dólar vigente y su histórico." },
   { key: "historial", group: "Consulta y ajustes", icon: ListFilter, title: "Historial", desc: "Qué entró a cada cuenta en un rango de fechas." },
   { key: "ajustes", group: "Consulta y ajustes", icon: AlarmClock, title: "Ajustes", desc: "Sencillo con el que abre cada caja y política de depósito por sucursal." },
@@ -315,6 +319,8 @@ function TreasuryScreen() {
     confirmar: pendingConfirm > 0 ? `${money(pendingConfirm)} por confirmar` : "Nada por confirmar",
     cuentas: `${bankAccountsOnly.length} cuenta${bankAccountsOnly.length === 1 ? "" : "s"}${position?.accountsPendingOpening.length ? ` · ${position.accountsPendingOpening.length} sin apertura` : ""}`,
     pagos: "",
+    tarjetas: `${bankAccountsOnly.reduce((n, a) => n + (a.cards?.filter((c) => c.isActive !== false).length ?? 0), 0)} tarjeta(s)`,
+    ahorro: "",
     tasa: position?.latestExchangeRate ? `1 USD = ${position.latestExchangeRate.rate} NIO` : "Sin tasa cargada",
     historial: depositSummary ? `Depositado este mes: ${money(depositSummary.deposited.total)}` : "",
     ajustes: `${policies.length} de ${branches.length} sucursales con política de depósito`,
@@ -541,6 +547,9 @@ function TreasuryScreen() {
               <PayablesPanel />
             </>
           )}
+
+          {current.key === "tarjetas" && <CardsPanel accounts={accounts} />}
+          {current.key === "ahorro" && <EmergencySavingsPanel accounts={accounts} />}
 
           {/* H-7 (prompt-tesoreria-cerrar-circuito.md) — tasa vigente + histórico. Nunca convierte saldos acá: solo se muestra, con fecha y fuente. */}
           {current.key === "tasa" && <ExchangeRatePanel onSaved={() => void load()} />}
@@ -1090,6 +1099,7 @@ const ENTRY_TYPE_LABEL: Record<string, string> = {
   EXPENSE: "Gasto",
   CUSTOMER_ADVANCE: "Anticipo de cliente",
   RECONCILIATION: "Ajuste de conciliación",
+  EMERGENCY_SAVINGS: "Ahorro de emergencia",
 };
 
 // Fase 4 (prompt-flujo-velocidad.md): antes esta pantalla traía TODA la

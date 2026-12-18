@@ -2379,6 +2379,8 @@ export async function createTreasuryCard(input: {
   brand?: string | null;
   last4?: string | null;
   cardType?: "DEBIT" | "CREDIT";
+  statementDay?: number | null;
+  paymentDueDay?: number | null;
   actorUserId: string;
 }) {
   const account = await prisma.treasuryAccount.findUniqueOrThrow({
@@ -2395,6 +2397,8 @@ export async function createTreasuryCard(input: {
       brand: input.brand ?? null,
       last4: input.last4 ?? null,
       cardType: input.cardType ?? "DEBIT",
+      statementDay: input.statementDay ?? null,
+      paymentDueDay: input.paymentDueDay ?? null,
     },
   });
   await logAuditEvent({
@@ -2414,6 +2418,8 @@ export async function updateTreasuryCard(id: string, input: {
   brand?: string | null;
   last4?: string | null;
   cardType?: "DEBIT" | "CREDIT";
+  statementDay?: number | null;
+  paymentDueDay?: number | null;
   isActive?: boolean;
   actorUserId: string;
 }) {
@@ -2424,6 +2430,8 @@ export async function updateTreasuryCard(id: string, input: {
       brand: input.brand,
       last4: input.last4,
       cardType: input.cardType,
+      statementDay: input.statementDay,
+      paymentDueDay: input.paymentDueDay,
       isActive: input.isActive,
     },
   });
@@ -2433,7 +2441,7 @@ export async function updateTreasuryCard(id: string, input: {
     action: "TREASURY_CARD_UPDATED",
     entityType: "TreasuryCard",
     entityId: card.id,
-    metadataJson: { isActive: card.isActive },
+    metadataJson: { isActive: card.isActive, statementDay: card.statementDay, paymentDueDay: card.paymentDueDay },
   });
   return card;
 }
