@@ -761,7 +761,6 @@ export async function reviewAutoClosedCashSession(input: {
   cashSessionId: string;
   countedCashAmount?: number;
   countedUsdAmount?: number | null;
-  confirmOk?: boolean;
   note?: string | null;
   actorUserId: string;
 }) {
@@ -791,7 +790,6 @@ export async function reviewAutoClosedCashSession(input: {
     const review = resolveAutoCloseReview({
       expectedCash,
       countedCashAmount: input.countedCashAmount,
-      confirmOk: input.confirmOk,
       note: input.note,
       expectedUsd,
       countedUsdAmount: input.countedUsdAmount,
@@ -846,7 +844,6 @@ export async function reviewAutoClosedCashSession(input: {
           difference,
           note,
           autoClosedAt: session.autoClosedAt,
-          confirmOk: Boolean(input.confirmOk),
         },
       },
     });
@@ -884,7 +881,6 @@ export async function reviewAutoClosedCashSession(input: {
             expectedCash,
             countedCash,
             difference,
-            confirmOk: Boolean(input.confirmOk),
           },
         },
       });

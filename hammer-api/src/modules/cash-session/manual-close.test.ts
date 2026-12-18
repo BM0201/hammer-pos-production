@@ -64,11 +64,8 @@ test("auto-close still creates pending review status (unchanged)", () => {
   assert.equal(isCommandCenterCompletedStatus(CashSessionStatus.AUTO_CLOSED_PENDING_REVIEW), false);
 });
 
-test("auto-close review with confirmOk closes session as AUTO_CLOSED (unchanged)", () => {
-  const review = resolveAutoCloseReview({ expectedCash: 500, confirmOk: true });
-  assert.equal(review.status, CashSessionStatus.AUTO_CLOSED);
-  assert.equal(review.countedCash, 500);
-  assert.equal(review.difference, 0);
+test("auto-close review without a count is rejected", () => {
+  assert.throws(() => resolveAutoCloseReview({ expectedCash: 500 }), /COUNTED_AMOUNT_REQUIRED/);
 });
 
 test("auto-close review with counted amount records difference (unchanged)", () => {

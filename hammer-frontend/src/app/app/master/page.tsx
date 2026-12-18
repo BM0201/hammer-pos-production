@@ -672,13 +672,11 @@ function PaymentMethodsStrip({ totals }: { totals: CommandCenter["totals"] }) {
 function ClosuresTable({
   rows,
   showDifference,
-  onConfirmOk,
   onRegisterDifference,
   reviewingId,
 }: {
   rows: CashClosure[];
   showDifference: boolean;
-  onConfirmOk?: (row: CashClosure) => void;
   onRegisterDifference?: (row: CashClosure) => void;
   reviewingId?: string | null;
 }) {
@@ -700,7 +698,7 @@ function ClosuresTable({
           <TH className="text-right">Contado</TH>
           {showDifference && <TH className="text-right">Diferencia</TH>}
           <TH className="text-right">Hora</TH>
-          {(onConfirmOk || onRegisterDifference) && <TH className="text-right">Acciones</TH>}
+          {onRegisterDifference && <TH className="text-right">Acciones</TH>}
         </TR>
       </THead>
       <TBody>
@@ -733,17 +731,13 @@ function ClosuresTable({
               </TD>
             )}
             <TD className="text-right text-xs text-[var(--color-text-muted)]">{timeAgo(r.closedAt ?? r.openedAt)}</TD>
-            {(onConfirmOk || onRegisterDifference) && (
+            {onRegisterDifference && (
               <TD className="text-right">
                 {r.status === "AUTO_CLOSED_PENDING_REVIEW" ? (
                   <div className="flex justify-end gap-1.5">
                     <Button size="sm" variant="secondary" loading={reviewingId === r.id} disabled={Boolean(reviewingId)}
-                      icon={<CheckCircle2 className="h-3.5 w-3.5" />} onClick={() => onConfirmOk?.(r)}>
-                      OK
-                    </Button>
-                    <Button size="sm" variant="secondary" disabled={Boolean(reviewingId)}
                       icon={<Receipt className="h-3.5 w-3.5" />} onClick={() => onRegisterDifference?.(r)}>
-                      Diferencia
+                      Contar
                     </Button>
                   </div>
                 ) : (
@@ -1569,25 +1563,22 @@ export default function MasterCommandCenterPage() {
     }
   }, [load]);
 
-  const confirmOk = useCallback((row: CashClosure) => {
-    void reviewAutoClose(row.id, { confirmOk: true });
-  }, [reviewAutoClose]);
-
+  // Sin "OK" ni monto ya puesto: lo esperado copiado como contado hacía salir cuadrada una caja que nadie contó.
   const openDifferenceModal = useCallback((row: CashClosure) => {
     setDifferenceTarget(row);
-    setDifferenceAmount(row.expectedCashAmount == null ? "" : String(row.expectedCashAmount));
-    setDifferenceUsd(row.expectedUsdAmount == null ? "" : String(row.expectedUsdAmount));
+    setDifferenceAmount("");
+    setDifferenceUsd("");
     setDifferenceNote("");
   }, []);
 
   const submitDifference = useCallback(async () => {
     if (!differenceTarget) return;
     const countedCashAmount = Number(differenceAmount);
-    if (!Number.isFinite(countedCashAmount) || countedCashAmount < 0) { toast.error("Monto contado invalido"); return; }
-    if (differenceNote.trim().length < 5) { toast.error("Agrega una nota para la diferencia"); return; }
+    if (differenceAmount.trim() === "" || !Number.isFinite(countedCashAmount) || countedCashAmount < 0) { toast.error("Escribe cuánto dinero se contó"); return; }
+    if (differenceNote.trim().length < 5) { toast.error("Escribe una nota de quién contó y cuándo"); return; }
     const hasUsd = (differenceTarget.expectedUsdAmount ?? 0) > 0;
     const countedUsdAmount = hasUsd ? Number(differenceUsd) : null;
-    if (hasUsd && (!Number.isFinite(countedUsdAmount) || (countedUsdAmount as number) < 0)) { toast.error("Dólares contados invalidos"); return; }
+    if (hasUsd && (differenceUsd.trim() === "" || !Number.isFinite(countedUsdAmount) || (countedUsdAmount as number) < 0)) { toast.error("Escribe cuántos dólares se contaron"); return; }
     await reviewAutoClose(differenceTarget.id, { countedCashAmount, note: differenceNote.trim(), ...(hasUsd ? { countedUsdAmount } : {}) });
     setDifferenceTarget(null); setDifferenceAmount(""); setDifferenceUsd(""); setDifferenceNote("");
   }, [differenceAmount, differenceUsd, differenceNote, differenceTarget, reviewAutoClose]);
@@ -1726,7 +1717,6 @@ export default function MasterCommandCenterPage() {
           <ClosuresTable
             rows={closureRows}
             showDifference={tab !== "pending"}
-            onConfirmOk={tab === "pending" && !readOnly ? confirmOk : undefined}
             onRegisterDifference={tab === "pending" && !readOnly ? openDifferenceModal : undefined}
             reviewingId={reviewingId}
           />
@@ -1826,7 +1816,7 @@ export default function MasterCommandCenterPage() {
           >
             <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
               <div>
-                <h3 className="text-sm font-semibold text-[var(--color-text)]">Registrar diferencia</h3>
+                <h3 className="text-sm font-semibold text-[var(--color-text)]">Contar caja cerrada sola</h3>
                 <p className="text-xs text-[var(--color-text-muted)]">
                   {differenceTarget.branchCode} · {differenceTarget.boxName}
                 </p>
@@ -1851,7 +1841,7 @@ export default function MasterCommandCenterPage() {
                 <div>
                   <p className="text-[var(--color-text-muted)]">Diferencia</p>
                   <p className="font-mono font-semibold text-[var(--color-text)]">
-                    {Number.isFinite(Number(differenceAmount)) && differenceTarget.expectedCashAmount != null
+                    {differenceAmount.trim() !== "" && Number.isFinite(Number(differenceAmount)) && differenceTarget.expectedCashAmount != null
                       ? money(Number(differenceAmount) - differenceTarget.expectedCashAmount)
                       : "-"}
                   </p>
@@ -1883,7 +1873,7 @@ export default function MasterCommandCenterPage() {
                   className="hm-input mt-1 min-h-20 w-full rounded-lg px-3 py-2"
                   value={differenceNote}
                   onChange={(event) => setDifferenceNote(event.target.value)}
-                  placeholder="Justificacion o detalle del conteo"
+                  placeholder="Quién contó y cuándo, y por qué no cuadra si hay diferencia"
                   disabled={reviewingId === differenceTarget.id}
                 />
               </label>

@@ -954,7 +954,7 @@ const server = http.createServer(async (req, res) => {
     return ok(res, { created: true });
   }
   if (path === "/api/branch/cash/sessions/auto-closed-pending") return ok(res, mockAutoClosed);
-  if (/^\/api\/branch\/cash\/sessions\/[^/]+\/review-auto-close$/.test(path) && method === "POST") {
+  if (/^\/api\/(branch\/cash|master\/cash-sessions)\/(sessions\/)?[^/]+\/review-auto-close$/.test(path) && method === "POST") {
     const body = await readJson(req);
     const counted = Number(body.countedCashAmount ?? 0);
     const usd = Number(body.countedUsdAmount ?? 0);
@@ -1627,7 +1627,15 @@ const server = http.createServer(async (req, res) => {
         cashNetWithoutOpening: 0, cardTenderTotal: 0, transferTenderTotal: 0, otherTenderTotal: 0,
         estimatedCostOfGoodsSold: null, estimatedGrossProfit: null, activeCashSessionIds: [], lastSale: null, operationalDay: null,
       })),
-      cashClosures: { pending: [], completedToday: [], history: [] },
+      // La caja de /api/dev/mock-auto-closed sale pendiente en el Centro (botón Contar).
+      cashClosures: {
+        pending: mockAutoClosed.map((c) => ({
+          id: c.id, status: "AUTO_CLOSED_PENDING_REVIEW", branchCode: "RIV", branchName: "Rivas", boxCode: "CASH-RIV-01", boxName: "Caja 1",
+          openedBy: "Cajero", closedBy: null, openedAt: "2026-12-14T13:00:00.000Z", closedAt: c.autoClosedAt, autoClosedBySystem: true,
+          requiresReview: true, openingAmount: 116, expectedCashAmount: 21395, expectedUsdAmount: 20, countedCashAmount: null, differenceAmount: null,
+        })),
+        completedToday: [], history: [],
+      },
     });
   }
 
