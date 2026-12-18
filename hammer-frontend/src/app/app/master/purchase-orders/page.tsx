@@ -547,6 +547,9 @@ export default function PurchaseOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   // "Por pagar": lo que se le debe a cada proveedor (mismo panel que Tesorería).
   const [showPayables, setShowPayables] = useState(false);
+  // Deuda por pedido (mismo cálculo que Por pagar), para la columna Pago y los filtros Debo/Pagados.
+  const [payByOrder, setPayByOrder] = useState<Record<string, PurchaseOrderPayable>>({});
+  const [payFilter, setPayFilter] = useState<"" | "OWE" | "PAID">("");
   const [searchQuery, setSearchQuery] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const [dateRange, setDateRange] = useState<DateRange>("");
@@ -613,11 +616,18 @@ export default function PurchaseOrdersPage() {
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await apiFetch("/api/master/purchase-orders");
+      const [res, payRes] = await Promise.all([
+        apiFetch("/api/master/purchase-orders"),
+        apiFetch("/api/master/treasury/payables?onlyOpen=false"),
+      ]);
       const raw = await res.json();
       if (!res.ok) throw new Error(raw.error?.message ?? raw.message ?? "Error al cargar pedidos");
       const data = unwrapApiData(raw);
       setOrders(Array.isArray(data) ? data : []);
+      if (payRes.ok) {
+        const suppliers = unwrapApiData(await payRes.json()) as { orders: PurchaseOrderPayable[] }[] | null;
+        setPayByOrder(Object.fromEntries((suppliers ?? []).flatMap((s) => s.orders).map((o) => [o.purchaseOrderId, o])));
+      }
     } catch (error) {
       setError(getErrorMessage(error, "Error al cargar pedidos"));
     } finally {
@@ -1043,9 +1053,20 @@ export default function PurchaseOrdersPage() {
     return counts;
   }, [scopedOrders]);
 
+  const owes = (id: string) => (payByOrder[id]?.balance ?? 0) > 0.001;
+  const isPaid = (id: string) => (payByOrder[id]?.debt ?? 0) > 0 && !owes(id);
+  const payCounts = useMemo(
+    () => ({ OWE: scopedOrders.filter((o) => owes(o.id)).length, PAID: scopedOrders.filter((o) => isPaid(o.id)).length }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scopedOrders, payByOrder],
+  );
+
   const filteredOrders = useMemo(
-    () => (statusFilter ? scopedOrders.filter((o) => o.status === statusFilter) : scopedOrders),
-    [scopedOrders, statusFilter],
+    () => scopedOrders.filter((o) =>
+      (!statusFilter || o.status === statusFilter)
+      && (payFilter === "" || (payFilter === "OWE" ? owes(o.id) : isPaid(o.id)))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scopedOrders, statusFilter, payFilter, payByOrder],
   );
 
   return (
@@ -1075,7 +1096,7 @@ export default function PurchaseOrdersPage() {
 
       {/* Filtros: estado (KPI-filter), búsqueda, sucursal, rango de fecha */}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === ""} onClick={() => { setStatusFilter(""); setShowPayables(false); }}>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "" && payFilter === ""} onClick={() => { setStatusFilter(""); setPayFilter(""); setShowPayables(false); }}>
           <b>{statusCounts[""] ?? 0}</b> Todos
         </button>
         <button type="button" className="hm-kpi-filter" data-active={!showPayables && statusFilter === "DRAFT"} onClick={() => { setStatusFilter("DRAFT"); setShowPayables(false); }}>
@@ -1092,6 +1113,12 @@ export default function PurchaseOrdersPage() {
         </button>
         <button type="button" className="hm-kpi-filter" data-active={showPayables} onClick={() => setShowPayables((v) => !v)}>
           <Landmark className="h-3.5 w-3.5" /> Por pagar
+        </button>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && payFilter === "OWE"} onClick={() => { setPayFilter((v) => (v === "OWE" ? "" : "OWE")); setShowPayables(false); }}>
+          <b>{payCounts.OWE}</b> Debo
+        </button>
+        <button type="button" className="hm-kpi-filter" data-active={!showPayables && payFilter === "PAID"} onClick={() => { setPayFilter((v) => (v === "PAID" ? "" : "PAID")); setShowPayables(false); }}>
+          <b>{payCounts.PAID}</b> Pagados
         </button>
 
         <div className="relative min-w-[200px] flex-1">
@@ -1159,6 +1186,7 @@ export default function PurchaseOrdersPage() {
                 <th>Estado</th>
                 <th>Recepción</th>
                 <th className="hm-num">Total</th>
+                <th>Pago</th>
                 <th className="text-center">Acciones</th>
               </tr>
             </thead>
@@ -1187,6 +1215,20 @@ export default function PurchaseOrdersPage() {
                   </td>
                   <td className="hm-num font-semibold text-[var(--color-text)]">
                     {money(order.total)}
+                  </td>
+                  <td className="text-xs">
+                    {owes(order.id) ? (
+                      <span className={payByOrder[order.id].daysOverdue ? "font-semibold text-[var(--color-danger-700)]" : "font-semibold text-[var(--color-warning-700)]"}>
+                        Debo {money(payByOrder[order.id].balance)}
+                        <span className="block font-normal text-[var(--color-text-muted)]">
+                          {payByOrder[order.id].daysOverdue ? `vencido hace ${payByOrder[order.id].daysOverdue} d` : payByOrder[order.id].dueDate ? `vence ${fmtDate(payByOrder[order.id].dueDate!)}` : "sin fecha"}
+                        </span>
+                      </span>
+                    ) : isPaid(order.id) ? (
+                      <span className="font-semibold text-[var(--color-success-700)]">Pagado</span>
+                    ) : (
+                      <span className="text-[var(--color-text-muted)]">—</span>
+                    )}
                   </td>
                   <td className="text-center" onClick={(e) => e.stopPropagation()}>
                     {confirmApproveId === order.id ? (
