@@ -1097,6 +1097,7 @@ export async function submitDirectSale(input: {
         price: Number(transportAmt),
         reference: order.orderNumber,
         notes: "Transporte creado automaticamente en venta directa",
+        delivered: !waitsDispatch,
       });
     }
 

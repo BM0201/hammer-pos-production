@@ -132,6 +132,8 @@ export async function ensureTransportServiceForOrderTx(
     price: number;
     reference?: string | null;
     notes?: string | null;
+    /** La mercadería sale al cobrar (sin módulo de despacho): el transporte queda entregado en ese momento (dueño 2026-12-18). */
+    delivered?: boolean;
   },
 ): Promise<{ created: boolean; transport: { id: string; saleOrderId: string; status: TransportServiceStatus } | null }> {
   // Check if already exists (idempotent)
@@ -155,7 +157,8 @@ export async function ensureTransportServiceForOrderTx(
       customerName: input.customerName,
       reference: input.reference ?? null,
       price: new Prisma.Decimal(input.price),
-      status: TransportServiceStatus.PENDING,
+      status: input.delivered ? TransportServiceStatus.DELIVERED : TransportServiceStatus.PENDING,
+      deliveredAt: input.delivered ? new Date() : null,
       notes: input.notes ?? null,
       createdByUserId: input.createdByUserId,
     },

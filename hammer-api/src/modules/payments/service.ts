@@ -578,6 +578,7 @@ export async function postSaleOrderPayment(input: {
           price: Number(order.transportAmount),
           reference: order.orderNumber,
           notes: "Transporte creado automaticamente al registrar pago",
+          delivered: !waitsDispatch,
         });
       }
 
