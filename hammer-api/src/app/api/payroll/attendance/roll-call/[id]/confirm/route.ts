@@ -5,7 +5,7 @@ import { assertAuthenticated, assertMaster } from "@/modules/auth/access";
 import { requireCsrf } from "@/modules/security/csrf";
 import { toHttpErrorResponse } from "@/lib/http";
 import { ok, validationFail } from "@/lib/api/response";
-import { confirmRollCall } from "@/modules/payroll/employee-absences-service";
+import { confirmRollCall, ROLL_CALL_STATUSES } from "@/modules/payroll/employee-absences-service";
 import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 
 type Params = { params: Promise<{ id: string }> };
@@ -15,7 +15,7 @@ const confirmSchema = z.object({
     .array(
       z.object({
         employeeId: z.string().min(1),
-        status: z.enum(["PRESENT", "PRESENT_LATE", "UNJUSTIFIED", "JUSTIFIED"]),
+        status: z.enum(ROLL_CALL_STATUSES),
         notes: z.string().max(300).optional(),
       }),
     )

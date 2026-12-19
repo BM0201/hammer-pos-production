@@ -6,6 +6,7 @@ import { requireCsrf } from "@/modules/security/csrf";
 import { toHttpErrorResponse } from "@/lib/http";
 import { ok, created, validationFail } from "@/lib/api/response";
 import { listAbsences, registerAbsence } from "@/modules/payroll/employee-absences-service";
+import { ABSENCE_KINDS } from "@/modules/payroll/absence-pay";
 import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 
 /**
@@ -16,7 +17,7 @@ import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 const registerSchema = z.object({
   employeeId: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date debe ser YYYY-MM-DD"),
-  kind: z.enum(["UNJUSTIFIED", "JUSTIFIED"]),
+  kind: z.enum(ABSENCE_KINDS),
   notes: z.string().max(300).optional(),
 });
 

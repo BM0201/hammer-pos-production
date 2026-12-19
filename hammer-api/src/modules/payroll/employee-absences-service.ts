@@ -1,17 +1,18 @@
 /**
  * Asistencia correlacionada con la nómina.
  *
- * Cada FALTA INJUSTIFICADA descuenta un día de pago (salario diario = mensual
- * ÷ 30) al calcular la nómina del mes; las JUSTIFICADAS (permiso, enfermedad
- * con constancia…) quedan registradas pero no descuentan. Una falta por
+ * Cuánto descuenta cada clase de falta (salario diario = mensual ÷ 30) lo
+ * decide absence-pay.ts según la Ley 185: injustificada el día entero,
+ * permiso pagado nada, familiar enfermo la mitad, reposo INSS desde el 4.º
+ * día. Una falta por
  * empleado por día (única por fecha); registrar dos veces el mismo día
  * actualiza el tipo/nota en lugar de duplicar.
  */
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/modules/audit/service";
+import { ABSENCE_KINDS, absenceDeductionDays, type AbsenceKind } from "./absence-pay";
 
-const ABSENCE_KINDS = ["UNJUSTIFIED", "JUSTIFIED"] as const;
-export type AbsenceKind = (typeof ABSENCE_KINDS)[number];
+export type { AbsenceKind };
 
 /** "YYYY-MM-DD" → fecha pura a medianoche UTC (criterio de fechas puras del repo). */
 function absenceDate(iso: string): Date {
@@ -27,7 +28,7 @@ export async function registerAbsence(
   actorUserId?: string,
 ) {
   if (!ABSENCE_KINDS.includes(input.kind)) {
-    throw new Error("INVALID_INPUT: kind debe ser UNJUSTIFIED o JUSTIFIED");
+    throw new Error(`INVALID_INPUT: kind debe ser ${ABSENCE_KINDS.join(", ")}`);
   }
   const employee = await prisma.employee.findUnique({ where: { id: input.employeeId }, select: { id: true, branchId: true, fullName: true } });
   if (!employee) throw new Error("EMPLOYEE_NOT_FOUND");
@@ -78,7 +79,7 @@ export async function deleteAbsence(id: string, actorUserId?: string) {
 export async function listAbsences(filters: { year: number; month: number; employeeId?: string; branchId?: string }) {
   const start = new Date(Date.UTC(filters.year, filters.month - 1, 1));
   const end = new Date(Date.UTC(filters.year, filters.month, 1));
-  return prisma.employeeAbsence.findMany({
+  const absences = await prisma.employeeAbsence.findMany({
     where: {
       date: { gte: start, lt: end },
       ...(filters.employeeId ? { employeeId: filters.employeeId } : {}),
@@ -87,6 +88,29 @@ export async function listAbsences(filters: { year: number; month: number; emplo
     include: { employee: { select: { id: true, fullName: true, position: true, branchId: true, monthlySalary: true } } },
     orderBy: [{ date: "desc" }],
   });
+  // Cuántos días de pago descuenta cada una (la misma regla que la nómina).
+  const deduct = await deductionByAbsenceId([...new Set(absences.map((a) => a.employeeId))], start, end);
+  return absences.map((a) => ({ ...a, deductDays: deduct.get(a.id)?.days ?? 0 }));
+}
+
+/** Días de reposo previos que se miran para saber en qué día del reposo va alguien. */
+const SICK_LEAVE_LOOKBACK_DAYS = 31;
+
+/** id de falta → días de pago que descuenta (0, 0.5 o 1), para faltas en [start, end). */
+async function deductionByAbsenceId(employeeIds: string[], start: Date, end: Date): Promise<Map<string, { employeeId: string; days: number }>> {
+  if (employeeIds.length === 0) return new Map();
+  const records = await prisma.employeeAbsence.findMany({
+    where: { employeeId: { in: employeeIds }, date: { gte: new Date(start.getTime() - SICK_LEAVE_LOOKBACK_DAYS * 86_400_000), lt: end } },
+    select: { id: true, employeeId: true, date: true, kind: true },
+  });
+  const byEmployee = new Map<string, typeof records>();
+  for (const r of records) byEmployee.set(r.employeeId, [...(byEmployee.get(r.employeeId) ?? []), r]);
+  const out = new Map<string, { employeeId: string; days: number }>();
+  for (const list of byEmployee.values()) {
+    const days = absenceDeductionDays(list);
+    list.forEach((r, i) => { if (r.date >= start) out.set(r.id, { employeeId: r.employeeId, days: days[i] }); });
+  }
+  return out;
 }
 
 /* ── Pase de asistencia diario (desde el POS, antes del primer cobro) ──────── */
@@ -96,8 +120,8 @@ export async function listAbsences(filters: { year: number; month: number; emplo
  * agrega matiz al confirmar: PRESENT_LATE (llegó tarde — informativo, no
  * descuenta) y JUSTIFIED (falta con justificación) solo se usan ahí.
  */
-export type RollCallStatus = "PRESENT" | "PRESENT_LATE" | "UNJUSTIFIED" | "JUSTIFIED";
-const ROLL_CALL_STATUSES: readonly RollCallStatus[] = ["PRESENT", "PRESENT_LATE", "UNJUSTIFIED", "JUSTIFIED"];
+export type RollCallStatus = "PRESENT" | "PRESENT_LATE" | AbsenceKind;
+export const ROLL_CALL_STATUSES = ["PRESENT", "PRESENT_LATE", ...ABSENCE_KINDS] as const satisfies readonly RollCallStatus[];
 
 /** true si el estado cuenta como "vino" (no genera EmployeeAbsence). */
 function attendedStatus(status: RollCallStatus): boolean {
@@ -252,7 +276,7 @@ export async function takeRollCall(
   if (date > new Date()) throw new Error("INVALID_INPUT: no se pasa asistencia de fechas futuras");
   for (const entry of input.entries) {
     if (!ROLL_CALL_STATUSES.includes(entry.status)) {
-      throw new Error("INVALID_INPUT: status debe ser PRESENT, PRESENT_LATE, UNJUSTIFIED o JUSTIFIED");
+      throw new Error(`INVALID_INPUT: status debe ser ${ROLL_CALL_STATUSES.join(", ")}`);
     }
   }
   // Solo personal ACTIVO de ESTA sucursal (nadie marca faltas de otra).
@@ -363,7 +387,7 @@ export async function confirmRollCall(
   const markByEmployee = new Map(rollCall.marks.map((m) => [m.employeeId, m]));
   for (const c of corrections) {
     if (!ROLL_CALL_STATUSES.includes(c.status)) {
-      throw new Error("INVALID_INPUT: status debe ser PRESENT, PRESENT_LATE, UNJUSTIFIED o JUSTIFIED");
+      throw new Error(`INVALID_INPUT: status debe ser ${ROLL_CALL_STATUSES.join(", ")}`);
     }
     if (!markByEmployee.has(c.employeeId)) {
       throw new Error("INVALID_INPUT: el empleado no pertenece a este pase");
@@ -373,7 +397,8 @@ export async function confirmRollCall(
   for (const c of corrections) {
     await prisma.attendanceMark.update({
       where: { rollCallId_employeeId: { rollCallId, employeeId: c.employeeId } },
-      data: { status: c.status, notes: c.notes ?? null, arrivalAt: attendedStatus(c.status) ? new Date() : null },
+      // Editar un pase ya confirmado no debe pisar la hora real de llegada con "ahora".
+      data: { status: c.status, notes: c.notes ?? null, arrivalAt: attendedStatus(c.status) ? (markByEmployee.get(c.employeeId)!.arrivalAt ?? new Date()) : null },
     });
     if (attendedStatus(c.status)) {
       await prisma.employeeAbsence.deleteMany({ where: { employeeId: c.employeeId, date: rollCall.date } });
@@ -415,8 +440,12 @@ export async function confirmRollCall(
   return updated;
 }
 
-/** Días de falta INJUSTIFICADA por empleado en el mes — alimenta la corrida. */
-export async function unjustifiedAbsenceDaysByEmployee(
+/**
+ * Días de pago que se descuentan por empleado en el mes — alimenta la corrida.
+ * Injustificada = 1, familiar enfermo = ½, reposo INSS = 1 desde el 4.º día
+ * (absence-pay.ts); los permisos pagados no descuentan.
+ */
+export async function deductibleAbsenceDaysByEmployee(
   employeeIds: string[],
   year: number,
   month: number,
@@ -426,12 +455,11 @@ export async function unjustifiedAbsenceDaysByEmployee(
   if (employeeIds.length === 0) return new Map();
   const start = new Date(Date.UTC(year, month - 1, 1));
   const end = lastDay ? new Date(Date.UTC(year, month - 1, lastDay + 1)) : new Date(Date.UTC(year, month, 1));
-  const grouped = await prisma.employeeAbsence.groupBy({
-    by: ["employeeId"],
-    where: { employeeId: { in: employeeIds }, kind: "UNJUSTIFIED", date: { gte: start, lt: end } },
-    _count: { _all: true },
-  });
-  return new Map(grouped.map((g) => [g.employeeId, g._count._all]));
+  const out = new Map<string, number>();
+  for (const { employeeId, days } of (await deductionByAbsenceId(employeeIds, start, end)).values()) {
+    if (days > 0) out.set(employeeId, (out.get(employeeId) ?? 0) + days);
+  }
+  return out;
 }
 
 /**
@@ -452,6 +480,7 @@ export async function listAttendanceCalendar(branchId: string, year: number, mon
     orderBy: [{ rollCall: { date: "asc" } }, { employee: { fullName: "asc" } }],
   });
   return marks.map((m) => ({
+    rollCallId: m.rollCallId,
     date: m.rollCall.date.toISOString().slice(0, 10),
     employeeId: m.employeeId,
     employeeName: m.employee.fullName,

@@ -6,6 +6,7 @@ import { CheckCircle2, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { fmtTimeNumeric, localToday } from "@/lib/format";
+import { ATTENDANCE_STATUS, type AttendanceStatus } from "@/components/payroll/absence-kinds";
 
 /**
  * Asistencia de hoy en el Centro de operaciones: el Master confirma aquí los
@@ -15,7 +16,7 @@ import { fmtTimeNumeric, localToday } from "@/lib/format";
  * Llegó tarde o falta justificada (con nota) se corrigen en RRHH.
  */
 
-type Status = "PRESENT" | "PRESENT_LATE" | "UNJUSTIFIED" | "JUSTIFIED";
+type Status = AttendanceStatus;
 type Branch = { id: string; code: string; name: string };
 type Person = { id: string; fullName: string; position: string; status: Status; arrivalAt: string | null };
 type Row = {
@@ -47,7 +48,8 @@ type TodayRollCall = {
 };
 
 const attended = (s: Status) => s === "PRESENT" || s === "PRESENT_LATE";
-const STATUS_NOTE: Partial<Record<Status, string>> = { PRESENT_LATE: "llegó tarde", JUSTIFIED: "falta justificada" };
+// Presente y falta injustificada ya se ven por el color; el resto lleva su nombre.
+const STATUS_NOTE = (s: Status) => (s === "PRESENT" || s === "UNJUSTIFIED" ? "" : ATTENDANCE_STATUS[s].label.toLowerCase());
 
 
 function dayLabel(ymd: string, today: string): string {
@@ -260,7 +262,7 @@ export function AttendanceTodayCard({ branches, readOnly = false }: { branches: 
                     <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
                       {p.position}
                       {p.arrivalAt && here ? ` · llegó ${fmtTimeNumeric(p.arrivalAt)}` : ""}
-                      {STATUS_NOTE[s] ? ` · ${STATUS_NOTE[s]}` : ""}
+                      {STATUS_NOTE(s) ? ` · ${STATUS_NOTE(s)}` : ""}
                     </p>
                   </div>
                   <div className="flex gap-1" role="radiogroup" aria-label={`Asistencia de ${p.fullName}`}>

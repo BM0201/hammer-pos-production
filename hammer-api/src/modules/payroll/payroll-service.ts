@@ -23,7 +23,7 @@ import {
   vacationDaysAccrued,
   vacationPayout,
 } from "./prestaciones-sociales";
-import { unjustifiedAbsenceDaysByEmployee } from "./employee-absences-service";
+import { deductibleAbsenceDaysByEmployee } from "./employee-absences-service";
 import { vacationDaysTakenByEmployee } from "./employee-vacation-service";
 
 // ── Employee CRUD ──
@@ -667,14 +667,14 @@ async function computePayrollLines(
   const periodEnd = lastMomentOfMonth(year, month);
   const includeIds = options?.includeEmployeeIds?.length ? new Set(options.includeEmployeeIds) : null;
   const skipLoanIds = new Set(options?.skipLoanEmployeeIds ?? []);
-  // Asistencia: cada falta INJUSTIFICADA del mes es un día de pago menos.
-  const absenceDaysById = await unjustifiedAbsenceDaysByEmployee(
+  // Asistencia: días de pago que descuentan las faltas del mes (absence-pay.ts).
+  const absenceDaysById = await deductibleAbsenceDaysByEmployee(
     result.employees.map((emp) => emp.employeeId),
     year,
     month,
   );
   // Las faltas del 1 al 15 salen del pago del 15; las demás, del de fin de mes.
-  const firstHalfAbsenceDaysById = await unjustifiedAbsenceDaysByEmployee(
+  const firstHalfAbsenceDaysById = await deductibleAbsenceDaysByEmployee(
     result.employees.map((emp) => emp.employeeId),
     year,
     month,

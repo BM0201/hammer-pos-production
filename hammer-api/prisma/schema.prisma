@@ -2847,7 +2847,7 @@ model EmployeeAbsence {
   employeeId      String
   /// Día de la falta (fecha pura, medianoche UTC).
   date            DateTime
-  kind            String /// "UNJUSTIFIED" (descuenta) | "JUSTIFIED" (no descuenta)
+  kind            String /// UNJUSTIFIED | JUSTIFIED | JUSTIFIED_HALF | SICK_LEAVE — cuánto descuenta cada uno: src/modules/payroll/absence-pay.ts
   notes           String?
   createdByUserId String?
   createdAt       DateTime @default(now())

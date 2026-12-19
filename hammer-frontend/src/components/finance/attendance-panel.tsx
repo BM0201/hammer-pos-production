@@ -8,6 +8,7 @@ import { useSession } from "@/lib/client/session";
 import { isMasterOrAbove } from "@/modules/rbac/role-routing";
 import { money, fmtTimeNumeric, localToday } from "@/lib/format";
 import { fmtDateShort, round2 } from "./payroll-calc";
+import { ABSENCE_STATUS_ORDER, ATTENDANCE_STATUS, ATTENDANCE_STATUS_ORDER, PAID_LEAVE_REASONS, absenceNotePlaceholder, type AttendanceStatus } from "@/components/payroll/absence-kinds";
 
 /**
  * Asistencia correlacionada con la nómina (Finanzas › Planilla › Asistencia).
@@ -30,14 +31,16 @@ type Absence = {
   id: string;
   employeeId: string;
   date: string;
-  kind: "UNJUSTIFIED" | "JUSTIFIED" | string;
+  kind: AttendanceStatus | string;
+  /** Días de pago que descuenta (0, ½ o 1) — misma regla que la nómina. */
+  deductDays?: number;
   notes: string | null;
   employee: { id: string; fullName: string; position: string; monthlySalary: string };
 };
 
-const KIND_LABEL: Record<string, string> = { UNJUSTIFIED: "Injustificada", JUSTIFIED: "Justificada" };
+const kindLabel = (kind: string) => ATTENDANCE_STATUS[kind as AttendanceStatus]?.label ?? kind;
 
-type RollCallMarkStatus = "PRESENT" | "PRESENT_LATE" | "UNJUSTIFIED" | "JUSTIFIED";
+type RollCallMarkStatus = AttendanceStatus;
 type RollCallMark = {
   employeeId: string;
   status: RollCallMarkStatus;
@@ -56,12 +59,7 @@ type PendingRollCall = {
 };
 
 /** El cajero solo marca Presente/Ausente — este detalle lo agrega Master al confirmar. */
-const MARK_STATUS_OPTIONS: Array<{ value: RollCallMarkStatus; label: string; activeCls: string }> = [
-  { value: "PRESENT", label: "Presente", activeCls: "bg-[var(--btn-success-bg)] text-white border-transparent" },
-  { value: "PRESENT_LATE", label: "Llegó tarde", activeCls: "bg-[var(--btn-primary-bg)] text-white border-transparent" },
-  { value: "JUSTIFIED", label: "Falta just.", activeCls: "bg-[var(--btn-warning-bg)] text-white border-transparent" },
-  { value: "UNJUSTIFIED", label: "Falta injust.", activeCls: "bg-[var(--btn-danger-bg)] text-white border-transparent" },
-];
+const MARK_STATUS_OPTIONS = ATTENDANCE_STATUS_ORDER.map((value) => ({ value, label: ATTENDANCE_STATUS[value].short, color: ATTENDANCE_STATUS[value].color }));
 
 /** "hh:mm am/pm" en hora LOCAL del dispositivo, para la hora de llegada. */
 function fmtTime(iso: string | null): string {
@@ -207,25 +205,37 @@ function PendingAttendanceReview() {
                             onClick={() => setOverride(rc.id, mark.employeeId, opt.value)}
                             className={`rounded-lg border px-2 py-1 text-[0.7rem] font-semibold transition-colors ${
                               status === opt.value
-                                ? opt.activeCls
+                                ? "border-transparent text-white"
                                 : "border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                             }`}
+                            style={status === opt.value ? { background: opt.color } : undefined}
                           >
                             {opt.label}
                           </button>
                         ))}
                       </div>
                     </div>
+                    {ATTENDANCE_STATUS[status].pay && (
+                      <p className="mt-1 text-xs text-[var(--color-text-muted)]">{ATTENDANCE_STATUS[status].pay}.</p>
+                    )}
+                    {status === "JUSTIFIED" && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {PAID_LEAVE_REASONS.map((reason) => (
+                          <button
+                            key={reason}
+                            type="button"
+                            onClick={() => setNotesOverride(rc.id, mark.employeeId, reason)}
+                            className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2.5 py-1 text-[0.7rem] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                          >
+                            {reason}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {status !== "PRESENT" && (
                       <input
                         className="hm-input mt-1.5 w-full rounded-lg text-xs font-normal normal-case"
-                        placeholder={
-                          status === "JUSTIFIED"
-                            ? "Motivo de la justificación (ej: constancia médica)"
-                            : status === "PRESENT_LATE"
-                              ? "Nota (opcional, ej: llegó 20 min tarde)"
-                              : "Nota (opcional)"
-                        }
+                        placeholder={status === "PRESENT_LATE" ? "Nota (opcional, ej: llegó 20 min tarde)" : absenceNotePlaceholder(status)}
                         maxLength={300}
                         value={notes}
                         onChange={(e) => setNotesOverride(rc.id, mark.employeeId, e.target.value)}
@@ -258,7 +268,7 @@ export function AttendancePanel() {
   const [form, setForm] = useState({
     employeeId: "",
     date: localToday(),
-    kind: "UNJUSTIFIED" as "UNJUSTIFIED" | "JUSTIFIED",
+    kind: "UNJUSTIFIED" as AttendanceStatus,
     notes: "",
   });
 
@@ -289,15 +299,16 @@ export function AttendancePanel() {
 
   const selectedEmployee = employees.find((e) => e.id === form.employeeId) ?? null;
 
-  // Resumen del mes: injustificadas por empleado → cuánto le baja la nómina.
+  // Resumen del mes: días que descuenta cada quien (regla de la ley, del API) → cuánto le baja la nómina.
   const summary = useMemo(() => {
     const byEmp = new Map<string, { name: string; days: number; deduction: number }>();
     for (const a of absences) {
-      if (a.kind !== "UNJUSTIFIED") continue;
+      const days = a.deductDays ?? 0;
+      if (days <= 0) continue;
       const daily = round2(Number(a.employee.monthlySalary) / 30);
       const prev = byEmp.get(a.employeeId) ?? { name: a.employee.fullName, days: 0, deduction: 0 };
-      prev.days += 1;
-      prev.deduction = round2(prev.deduction + daily);
+      prev.days += days;
+      prev.deduction = round2(prev.deduction + daily * days);
       byEmp.set(a.employeeId, prev);
     }
     return [...byEmp.values()].sort((a, b) => b.deduction - a.deduction);
@@ -320,7 +331,7 @@ export function AttendancePanel() {
         toast.error(raw?.error?.message ?? "No se pudo registrar la falta");
         return;
       }
-      toast.success(form.kind === "UNJUSTIFIED" ? "Falta injustificada registrada — se descuenta al calcular la nómina" : "Falta justificada registrada (no descuenta)");
+      toast.success(`${kindLabel(form.kind)} registrado. ${ATTENDANCE_STATUS[form.kind].pay}.`);
       setForm((f) => ({ ...f, notes: "" }));
       await load();
     } catch {
@@ -377,23 +388,39 @@ export function AttendancePanel() {
           </label>
           <label className="grid gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
             Tipo *
-            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as "UNJUSTIFIED" | "JUSTIFIED" })} className="hm-input rounded-lg text-sm font-normal normal-case">
-              <option value="UNJUSTIFIED">Injustificada — descuenta un día</option>
-              <option value="JUSTIFIED">Justificada — no descuenta</option>
+            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as AttendanceStatus })} className="hm-input rounded-lg text-sm font-normal normal-case">
+              {ABSENCE_STATUS_ORDER.map((k) => (
+                <option key={k} value={k}>{ATTENDANCE_STATUS[k].label} — {ATTENDANCE_STATUS[k].pay}</option>
+              ))}
             </select>
           </label>
           <label className="grid gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
             Nota (opcional)
-            <input value={form.notes} maxLength={300} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" placeholder="Ej: no avisó / constancia médica" />
+            <input value={form.notes} maxLength={300} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="hm-input rounded-lg text-sm font-normal normal-case" placeholder={absenceNotePlaceholder(form.kind)} />
           </label>
         </div>
+        {form.kind === "JUSTIFIED" && (
+          <div className="flex flex-wrap gap-1">
+            {PAID_LEAVE_REASONS.map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setForm({ ...form, notes: reason })}
+                className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2.5 py-1 text-[0.7rem] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+        )}
         {/* La cuenta a la vista: cuánto vale el día de ESTE empleado. */}
         {selectedEmployee && (
           <p className="text-xs text-[var(--color-text-muted)]">
-            {selectedEmployee.fullName} gana <strong className="text-[var(--color-text)]">{money(dailyRateOf(selectedEmployee))} por día</strong> (salario ÷ 30).
-            {form.kind === "UNJUSTIFIED"
-              ? <> Esta falta le descuenta <strong className="text-[var(--color-danger-600)]">−{money(dailyRateOf(selectedEmployee))}</strong> de la nómina del mes.</>
-              : " Justificada: queda registrada, no descuenta."}
+            {selectedEmployee.fullName} gana <strong className="text-[var(--color-text)]">{money(dailyRateOf(selectedEmployee))} por día</strong> (salario ÷ 30).{" "}
+            {form.kind === "UNJUSTIFIED" && <>Esta falta le descuenta <strong className="text-[var(--color-danger-600)]">−{money(dailyRateOf(selectedEmployee))}</strong> de la nómina del mes.</>}
+            {form.kind === "JUSTIFIED_HALF" && <>Se le descuenta la mitad: <strong className="text-[var(--color-danger-600)]">−{money(round2(dailyRateOf(selectedEmployee) / 2))}</strong>.</>}
+            {form.kind === "SICK_LEAVE" && <>Los 3 primeros días del reposo no descuentan; desde el 4.º se descuenta <strong className="text-[var(--color-danger-600)]">−{money(dailyRateOf(selectedEmployee))}</strong> por día, porque los paga el INSS. Registra cada día del reposo.</>}
+            {form.kind === "JUSTIFIED" && "Permiso pagado: queda registrado, no descuenta."}
           </p>
         )}
         <button
@@ -413,7 +440,7 @@ export function AttendancePanel() {
           <div className="flex flex-wrap gap-2">
             {summary.map((s) => (
               <span key={s.name} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-3 py-1 text-xs font-semibold text-[var(--color-danger-700)]">
-                {s.name}: {s.days} falta{s.days !== 1 ? "s" : ""} injustificada{s.days !== 1 ? "s" : ""} → −{money(s.deduction)}
+                {s.name}: {s.days} día{s.days !== 1 ? "s" : ""} sin pagar → −{money(s.deduction)}
               </span>
             ))}
           </div>
@@ -443,7 +470,7 @@ export function AttendancePanel() {
                       : "border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text-muted)]"
                   }`}
                 >
-                  {KIND_LABEL[a.kind] ?? a.kind}
+                  {kindLabel(a.kind)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-[var(--color-text)]">
@@ -451,9 +478,9 @@ export function AttendancePanel() {
                   </p>
                   {a.notes && <p className="truncate text-xs text-[var(--color-text-muted)]">{a.notes}</p>}
                 </div>
-                {a.kind === "UNJUSTIFIED" && (
+                {(a.deductDays ?? 0) > 0 && (
                   <span className="shrink-0 font-mono text-sm font-semibold text-[var(--color-danger-600)]">
-                    −{money(round2(Number(a.employee.monthlySalary) / 30))}
+                    −{money(round2((Number(a.employee.monthlySalary) / 30) * (a.deductDays ?? 0)))}
                   </span>
                 )}
                 <button

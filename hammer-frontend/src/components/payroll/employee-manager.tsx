@@ -1182,7 +1182,7 @@ export function EmployeeManager({ forcedTab, hideTabBar = false, hideKpis = fals
                               descuentan completos UNA vez, en la 2ª quincena. */}
                           <td className="text-right font-mono text-[var(--color-danger-600)]">{dim ? "—" : `− ${money(v.inssLaboral ?? 0)}`}</td>
                           <td className="text-right font-mono text-[var(--color-danger-600)]">{dim || !(v.ir > 0) ? "—" : `− ${money(v.ir)}`}</td>
-                          <td className="text-right font-mono text-[var(--color-danger-600)]" title={!dim && v.absenceDays > 0 ? `${v.absenceDays} día(s) de falta injustificada` : undefined}>
+                          <td className="text-right font-mono text-[var(--color-danger-600)]" title={!dim && v.absenceDays > 0 ? `${v.absenceDays} día(s) sin pagar por faltas (injustificada, familiar enfermo ½, reposo INSS desde el 4.º día)` : undefined}>
                             {dim || !(v.absenceDeduction > 0) ? "—" : `${v.absenceDays}d · − ${money(v.absenceDeduction)}`}
                           </td>
                           <td className="text-right font-mono text-[var(--color-warning-700)]">

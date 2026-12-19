@@ -6,6 +6,9 @@ import toast from "react-hot-toast";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { fmtDateShort, initials } from "@/components/finance/payroll-calc";
 import { fmtTimeNumeric } from "@/lib/format";
+import { useSession } from "@/lib/client/session";
+import { isMasterOrAbove } from "@/modules/rbac/role-routing";
+import { ATTENDANCE_STATUS, ATTENDANCE_STATUS_ORDER, PAID_LEAVE_REASONS, absenceNotePlaceholder, type AttendanceStatus } from "./absence-kinds";
 
 /**
  * Calendario de asistencia (RRHH, tab propio): un mes con quién vino cada
@@ -14,8 +17,9 @@ import { fmtTimeNumeric } from "@/lib/format";
  * pases) para no aglomerar todo en una sola pantalla.
  */
 
-type CalendarMarkStatus = "PRESENT" | "PRESENT_LATE" | "JUSTIFIED" | "UNJUSTIFIED";
+type CalendarMarkStatus = AttendanceStatus;
 type CalendarMark = {
+  rollCallId: string;
   date: string;
   employeeId: string;
   employeeName: string;
@@ -27,12 +31,9 @@ type CalendarMark = {
 type CalendarBranch = { id: string; code: string; name: string };
 
 /** Mismos colores que "Pendientes de confirmar" (Asistencia): un color por estado, consistente en todo RRHH. */
-const CALENDAR_STATUS_STYLE: Record<CalendarMarkStatus, { bg: string; label: string }> = {
-  PRESENT: { bg: "var(--color-success-600)", label: "Presente" },
-  PRESENT_LATE: { bg: "var(--color-info-600)", label: "Llegó tarde" },
-  JUSTIFIED: { bg: "var(--color-warning-600)", label: "Falta justificada" },
-  UNJUSTIFIED: { bg: "var(--color-danger-600)", label: "Falta injustificada" },
-};
+const CALENDAR_STATUS_STYLE = Object.fromEntries(
+  ATTENDANCE_STATUS_ORDER.map((k) => [k, { bg: ATTENDANCE_STATUS[k].color, label: ATTENDANCE_STATUS[k].label }]),
+) as Record<CalendarMarkStatus, { bg: string; label: string }>;
 
 const WEEKDAY_LABELS = ["D", "L", "M", "M", "J", "V", "S"];
 
@@ -53,6 +54,12 @@ function buildMonthGrid(year: number, month: number): Array<Date | null> {
 }
 
 export function AttendanceCalendar() {
+  const sessionState = useSession();
+  const isMaster = sessionState.status === "authenticated" &&
+    isMasterOrAbove(sessionState.session.roleCode as string, sessionState.session.globalRoles as unknown as string[]);
+  // Cambios de Master en el día abierto: employeeId → estado/nota nuevos.
+  const [edits, setEdits] = useState<Record<string, { status: CalendarMarkStatus; notes: string }>>({});
+  const [saving, setSaving] = useState(false);
   const [branches, setBranches] = useState<CalendarBranch[]>([]);
   const [branchId, setBranchId] = useState("");
   const now = new Date();
@@ -90,6 +97,7 @@ export function AttendanceCalendar() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setSelectedDate(null); }, [branchId, period]);
+  useEffect(() => { setEdits({}); }, [selectedDate]);
 
   const [year, month] = period.split("-").map(Number);
   const grid = useMemo(() => buildMonthGrid(year, month), [year, month]);
@@ -101,6 +109,40 @@ export function AttendanceCalendar() {
 
   const branchName = branches.find((b) => b.id === branchId);
   const selectedMarks = selectedDate ? (marksByDate.get(selectedDate) ?? []) : [];
+
+  const corrections = selectedMarks
+    .filter((m) => edits[m.employeeId] && (edits[m.employeeId].status !== m.status || edits[m.employeeId].notes !== (m.notes ?? "")))
+    .map((m) => ({ employeeId: m.employeeId, status: edits[m.employeeId].status, notes: edits[m.employeeId].notes.trim() || undefined }));
+
+  function setEdit(m: CalendarMark, patch: Partial<{ status: CalendarMarkStatus; notes: string }>) {
+    setEdits((prev) => ({ ...prev, [m.employeeId]: { ...(prev[m.employeeId] ?? { status: m.status, notes: m.notes ?? "" }), ...patch } }));
+  }
+
+  async function saveEdits() {
+    const rollCallId = selectedMarks[0]?.rollCallId;
+    if (!rollCallId || corrections.length === 0) return;
+    setSaving(true);
+    try {
+      // El mismo POST de "Confirmar asistencia": corrige marcas y faltas, y reajusta la planilla.
+      const r = await apiFetch(`/api/payroll/attendance/roll-call/${rollCallId}/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ corrections }),
+      });
+      if (!r.ok) {
+        const raw = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+        toast.error(raw?.error?.message ?? "No se pudo guardar la asistencia");
+        return;
+      }
+      toast.success("Asistencia corregida");
+      setSelectedDate(null);
+      await load();
+    } catch {
+      toast.error("Error de conexión");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -190,34 +232,105 @@ export function AttendanceCalendar() {
                 <p className="px-5 py-6 text-center text-sm text-[var(--color-text-muted)]">Sin pase de asistencia registrado ese día.</p>
               ) : (
                 selectedMarks.map((m) => {
-                  const style = CALENDAR_STATUS_STYLE[m.status];
+                  const status = edits[m.employeeId]?.status ?? m.status;
+                  const notes = edits[m.employeeId]?.notes ?? m.notes ?? "";
+                  const style = CALENDAR_STATUS_STYLE[status];
                   return (
-                    <div key={m.employeeId} className="flex items-center gap-3 px-5 py-3">
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                        style={{ background: style?.bg ?? "var(--color-text-soft)" }}
-                      >
-                        {initials(m.employeeName)}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[var(--color-text)]">{m.employeeName}</p>
-                        <p className="text-xs text-[var(--color-text-muted)]">
-                          {m.position}
-                          {m.arrivalAt ? ` · llegó ${fmtTime(m.arrivalAt)}` : ""}
-                        </p>
-                        {m.notes && <p className="mt-0.5 text-xs text-[var(--color-text-soft)]">{m.notes}</p>}
+                    <div key={m.employeeId} className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                          style={{ background: style?.bg ?? "var(--color-text-soft)" }}
+                        >
+                          {initials(m.employeeName)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-[var(--color-text)]">{m.employeeName}</p>
+                          <p className="text-xs text-[var(--color-text-muted)]">
+                            {m.position}
+                            {m.arrivalAt ? ` · llegó ${fmtTime(m.arrivalAt)}` : ""}
+                          </p>
+                          {!isMaster && m.notes && <p className="mt-0.5 text-xs text-[var(--color-text-soft)]">{m.notes}</p>}
+                        </div>
+                        {!isMaster && (
+                          <span
+                            className="shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold text-white"
+                            style={{ background: style?.bg ?? "var(--color-text-soft)" }}
+                          >
+                            {style?.label ?? m.status}
+                          </span>
+                        )}
                       </div>
-                      <span
-                        className="shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold text-white"
-                        style={{ background: style?.bg ?? "var(--color-text-soft)" }}
-                      >
-                        {style?.label ?? m.status}
-                      </span>
+                      {isMaster && (
+                        <>
+                          <div className="mt-2 flex flex-wrap gap-1" role="radiogroup" aria-label={`Asistencia de ${m.employeeName}`}>
+                            {(Object.entries(CALENDAR_STATUS_STYLE) as Array<[CalendarMarkStatus, { bg: string; label: string }]>).map(([key, s]) => (
+                              <button
+                                key={key}
+                                type="button"
+                                role="radio"
+                                aria-checked={status === key}
+                                onClick={() => setEdit(m, { status: key })}
+                                className={`min-h-[2.25rem] rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                                  status === key
+                                    ? "border-transparent text-white"
+                                    : "border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                                }`}
+                                style={status === key ? { background: s.bg } : undefined}
+                              >
+                                {s.label}
+                              </button>
+                            ))}
+                          </div>
+                          {ATTENDANCE_STATUS[status].pay && (
+                            <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">{ATTENDANCE_STATUS[status].pay}.</p>
+                          )}
+                          {status === "JUSTIFIED" && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {PAID_LEAVE_REASONS.map((reason) => (
+                                <button
+                                  key={reason}
+                                  type="button"
+                                  onClick={() => setEdit(m, { notes: reason })}
+                                  className="min-h-[2rem] rounded-full border border-[var(--color-border)] bg-[var(--color-surface-alt)] px-2.5 py-1 text-[0.7rem] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                                >
+                                  {reason}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {status !== "PRESENT" && (
+                            <input
+                              className="hm-input mt-1.5 w-full rounded-lg text-xs"
+                              placeholder={absenceNotePlaceholder(status)}
+                              aria-label={`Nota de ${m.employeeName}`}
+                              maxLength={300}
+                              value={notes}
+                              onChange={(e) => setEdit(m, { notes: e.target.value })}
+                            />
+                          )}
+                        </>
+                      )}
                     </div>
                   );
                 })
               )}
             </div>
+            {isMaster && selectedMarks.length > 0 && (
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border)] px-5 py-3">
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  {corrections.length > 0 ? `${corrections.length} cambio${corrections.length !== 1 ? "s" : ""} sin guardar` : "Toca un estado para corregirlo"}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void saveEdits()}
+                  disabled={saving || corrections.length === 0}
+                  className="rounded-lg bg-[var(--btn-primary-bg)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
+                >
+                  {saving ? "Guardando…" : "Guardar cambios"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

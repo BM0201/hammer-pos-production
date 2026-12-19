@@ -28,6 +28,7 @@ import { applyCardPrice, CARD_PRICE_PERCENT, isWholeSaleByCard } from "../src/mo
 import { raisedUnitPrice, retentionAmountFor } from "../src/modules/sales/line-surcharge";
 import { Prisma } from "@prisma/client";
 import { cashDifferenceMessage } from "../src/modules/operations/day-summary";
+import { absenceDeductionDays } from "../src/modules/payroll/absence-pay";
 import { randomUUID } from "node:crypto";
 import { handleReplenishmentMock, MockError, mockWarehouse } from "./dev-mock-replenishment";
 import {
@@ -1850,6 +1851,7 @@ const server = http.createServer(async (req, res) => {
         const rc = rollCalls.find((r) => r.id === m.rollCallId)!;
         const emp = employees.find((e) => e.id === m.employeeId);
         return {
+          rollCallId: m.rollCallId,
           date: rc.date.slice(0, 10),
           employeeId: m.employeeId,
           employeeName: emp?.fullName ?? "—",
@@ -1965,8 +1967,10 @@ const server = http.createServer(async (req, res) => {
       .filter((a) => a.date.startsWith(prefix))
       .map((a) => {
         const emp = employees.find((e) => e.id === a.employeeId);
+        const mine = absences.filter((x) => x.employeeId === a.employeeId).map((x) => ({ id: x.id, date: new Date(`${x.date.slice(0, 10)}T00:00:00Z`), kind: x.kind }));
         return {
           ...a,
+          deductDays: absenceDeductionDays(mine)[mine.findIndex((x) => x.id === a.id)],
           employee: { id: a.employeeId, fullName: emp?.fullName ?? "—", position: emp?.position ?? "—", branchId: emp?.branchId ?? "", monthlySalary: emp?.monthlySalary ?? "0" },
         };
       })

@@ -306,7 +306,7 @@ export function EmployeeProfileDrawer({ employee, rates, includeProvisions = tru
               Recibo del empleado
             </h4>
             <div className={dline}><span className="text-[var(--color-text-secondary)]">Salario base</span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(salary)}</span></div>
-            <div className={dline}><span className="text-[var(--color-text-secondary)]">Salario por día <small className="text-[0.6875rem] text-[var(--color-text-soft)]">÷30 · cada falta injustificada = −1 día</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(b.dailyRate ?? round2(salary / 30))}</span></div>
+            <div className={dline}><span className="text-[var(--color-text-secondary)]">Salario por día <small className="text-[0.6875rem] text-[var(--color-text-soft)]">÷30 · falta injustificada = −1 día, familiar enfermo = −½</small></span><span className="font-mono tabular-nums text-[var(--color-text)]">{money(b.dailyRate ?? round2(salary / 30))}</span></div>
             <div className={dline}>
               <span className="text-[var(--color-text-secondary)]">
                 INSS laboral{" "}

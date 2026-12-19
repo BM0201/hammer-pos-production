@@ -55,7 +55,7 @@ export function AttendanceRollCallModal({
       const initial: Record<string, SimpleStatus> = {};
       for (const emp of data.roster ?? []) initial[emp.id] = "PRESENT";
       for (const mark of data.marks ?? []) {
-        if (mark.kind === "UNJUSTIFIED" || mark.kind === "JUSTIFIED") initial[mark.employeeId] = "ABSENT";
+        initial[mark.employeeId] = "ABSENT"; // toda marca guardada es una falta (de cualquier clase)
       }
       setStatuses(initial);
     } catch {
