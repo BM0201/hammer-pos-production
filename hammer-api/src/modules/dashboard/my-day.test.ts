@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPendingList, rankSoldStock, stockLevel, type SoldStockInput } from "@/modules/dashboard/my-day";
+import { buildPendingList, rankSoldStock, stockLevel, typicalPerDay, type SoldStockInput } from "@/modules/dashboard/my-day";
 
 const item = (over: Partial<SoldStockInput>): SoldStockInput => ({
-  productId: "p", name: "P", unit: "UN", onHand: 100, soldToday: 1, soldInWindow: 14, reorderPoint: null, ...over,
+  productId: "p", name: "P", unit: "UN", onHand: 100, soldToday: 1, orderQuantities: [7, 7], reorderPoint: null, ...over,
 });
 
 test("alcance: días al ritmo de 14 días y nivel por umbral", () => {
   // 13 bolsas al día durante 14 días, quedan 20: alcanza 1.5 días (antes no salía por tener más de 5).
-  const [cemento] = rankSoldStock([item({ onHand: 20, soldToday: 13, soldInWindow: 182 })]);
+  const [cemento] = rankSoldStock([item({ onHand: 20, soldToday: 13, orderQuantities: Array(14).fill(13) })]);
   assert.equal(cemento.daysOfCover, 1.5);
   assert.equal(cemento.level, "short");
   assert.equal(stockLevel(0, null, null), "out");
@@ -20,13 +20,24 @@ test("alcance: días al ritmo de 14 días y nivel por umbral", () => {
 
 test("alcance: siempre lista lo vendido hoy, lo más urgente primero", () => {
   const out = rankSoldStock([
-    item({ productId: "sobra", onHand: 500, soldInWindow: 14 }),
-    item({ productId: "vigilar", onHand: 5, soldInWindow: 14 }),
+    item({ productId: "sobra", onHand: 500 }),
+    item({ productId: "vigilar", onHand: 5 }),
     item({ productId: "agotado", onHand: 0 }),
-    item({ productId: "pedir", onHand: 2, soldInWindow: 14 }),
+    item({ productId: "pedir", onHand: 2 }),
   ]);
   assert.deepEqual(out.map((c) => c.productId), ["agotado", "pedir", "vigilar", "sobra"]);
   assert.equal(out[0].daysOfCover, 0);
+});
+
+test("ritmo: un pedido grande de una vez no lo infla; con una venta no hay ritmo", () => {
+  // Huellas: 100 a un contratista + 8 + 5 → cuenta 8 + 8 + 5 = 21 en 14 días.
+  assert.equal(typicalPerDay([100, 8, 5]), 1.5);
+  assert.equal(typicalPerDay([5, 4, 3]), 12 / 14);
+  assert.equal(typicalPerDay([8]), null);
+  assert.equal(typicalPerDay([]), null);
+  const [rollo] = rankSoldStock([item({ onHand: 1, orderQuantities: [8] })]);
+  assert.equal(rollo.daysOfCover, null);
+  assert.equal(rollo.level, "ok");
 });
 
 test("alcance: respeta el límite", () => {

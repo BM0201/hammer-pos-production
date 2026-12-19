@@ -153,8 +153,7 @@ async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd
   const stockIds = [...todayByStock.keys()];
 
   const [recent, balances, settings] = await Promise.all([
-    prisma.saleOrderLine.groupBy({
-      by: ["productId"],
+    prisma.saleOrderLine.findMany({
       where: {
         productId: { in: [...new Set([...soldIds, ...toStock.keys()])] },
         saleOrder: {
@@ -163,7 +162,7 @@ async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd
           createdAt: { gte: new Date(dayEnd.getTime() - PACE_WINDOW_DAYS * 86_400_000), lt: dayEnd },
         },
       },
-      _sum: { quantity: true },
+      select: { productId: true, saleOrderId: true, quantity: true },
     }),
     // Sin derivados: uno cuyo grupo no tiene canónico activo quedaría siempre en 0.
     prisma.inventoryBalance.findMany({
@@ -175,7 +174,14 @@ async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd
       select: { productId: true, reorderPoint: true, minStock: true },
     }),
   ]);
-  const recentByStock = byStock(recent);
+  // Cada venta por separado (en la unidad del stock): el ritmo descarta el pedido grande de una vez.
+  const ordersByStock = new Map<string, Map<string, number>>();
+  for (const line of recent) {
+    const { stockId, factor } = toStock.get(line.productId) ?? { stockId: line.productId, factor: 1 };
+    const orders = ordersByStock.get(stockId) ?? new Map<string, number>();
+    orders.set(line.saleOrderId, (orders.get(line.saleOrderId) ?? 0) + Number(line.quantity) * factor);
+    ordersByStock.set(stockId, orders);
+  }
   const reorderById = new Map(settings.map((s) => [s.productId, s.reorderPoint ?? s.minStock]));
 
   return rankSoldStock(
@@ -187,7 +193,7 @@ async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd
         unit: b.product.unit,
         onHand: Number(b.quantityOnHand),
         soldToday: todayByStock.get(b.productId) ?? 0,
-        soldInWindow: recentByStock.get(b.productId) ?? 0,
+        orderQuantities: [...(ordersByStock.get(b.productId)?.values() ?? [])],
         reorderPoint: reorder == null ? null : Number(reorder),
       };
     }),
@@ -199,7 +205,7 @@ async function listSoldTodayStock(branchId: string, soldToday: SoldRow[], dayEnd
  * Centro de Comando: lo vendido en las últimas 2 semanas que alcanza 7 días o
  * menos (o ya se acabó). Reemplaza los avisos de tendencia de Brain (dueño 2026-12-18).
  */
-export async function listRunningOutStock(branchId: string, now: Date, show = 8) {
+export async function listRunningOutStock(branchId: string, now: Date) {
   const sold = await prisma.saleOrderLine.groupBy({
     by: ["productId"],
     where: { saleOrder: { branchId, status: { not: SaleOrderStatus.CANCELLED }, createdAt: { gte: new Date(now.getTime() - PACE_WINDOW_DAYS * 86_400_000), lt: now } } },
@@ -211,6 +217,7 @@ export async function listRunningOutStock(branchId: string, now: Date, show = 8)
   return {
     total: soon.length,
     outCount: rows.filter((r) => r.level === "out").length,
-    items: soon.slice(0, show).map(({ productId, name, unit, onHand, daysOfCover, level }) => ({ productId, name, unit, onHand, daysOfCover, level })),
+    items: soon.map(({ productId, name, unit, onHand, perDay, salesCount, daysOfCover, level }) => ({ productId, name, unit, onHand, perDay, salesCount, daysOfCover, level })),
+    out: rows.filter((r) => r.level === "out").map(({ productId, name, unit, perDay, salesCount }) => ({ productId, name, unit, perDay, salesCount })),
   };
 }

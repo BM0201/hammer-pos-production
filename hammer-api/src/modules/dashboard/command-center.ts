@@ -386,7 +386,7 @@ export async function getCommandCenterSnapshot() {
       estimatedGrossProfit: null,
       activeCashSessionIds: cash.activeCashSessionIds,
       lastSale: sales?.lastSale ?? null,
-      runningOut: runningOutByBranch.get(branch.id) ?? { total: 0, outCount: 0, items: [] },
+      runningOut: runningOutByBranch.get(branch.id) ?? { total: 0, outCount: 0, items: [], out: [] },
       /** Cobros en dólares (ya dentro de Efectivo): su propio apartado. */
       usdSales: sales?.usdSales ?? null,
       operationalDay: day

@@ -1645,10 +1645,19 @@ const server = http.createServer(async (req, res) => {
         cashTenderNetTotal: 0, cashMovementsNet: 0, cashExpensesTotal: 0, cashOutflowsTotal: 0, expectedCashOnHand: 0,
         cashNetWithoutOpening: 0, cardTenderTotal: 0, transferTenderTotal: 0, otherTenderTotal: 0,
         estimatedCostOfGoodsSold: null, estimatedGrossProfit: null, activeCashSessionIds: [], lastSale: null, operationalDay: null,
-        runningOut: { total: 3, outCount: 2, items: [
-          { productId: "mock-ro-1", name: "CEMENTO CANAL 42.5KG", unit: "BOLSA", onHand: 12, daysOfCover: 1.8, level: "short" },
-          { productId: "mock-ro-2", name: "UNION LISA PVC 1/2\" NIC.", unit: "UNIDAD", onHand: 1, daysOfCover: 0.6, level: "short" },
-          { productId: "mock-ro-3", name: "REGLA 1X3X5", unit: "UNIDAD", onHand: 40, daysOfCover: 5.4, level: "watch" },
+        runningOut: { total: 9, outCount: 2, items: [
+          { productId: "mock-ro-0", name: "CEMENTO CANAL 42.5KG", unit: "BOLSA", onHand: 12, perDay: 6.6, salesCount: 18, daysOfCover: 1.8, level: "short" },
+          { productId: "mock-ro-1", name: "UNION LISA PVC 1/2\" NIC.", unit: "UNIDAD", onHand: 1, perDay: 1.6, salesCount: 9, daysOfCover: 0.6, level: "short" },
+          { productId: "mock-ro-2", name: "REGLA 1X3X5", unit: "UNIDAD", onHand: 40, perDay: 7.4, salesCount: 12, daysOfCover: 5.4, level: "watch" },
+          { productId: "mock-ro-3", name: "CUARTON 2X2X6", unit: "UNIDAD", onHand: 28, perDay: 4.1, salesCount: 12, daysOfCover: 6.9, level: "watch" },
+          { productId: "mock-ro-4", name: "TABLA 1X12X6", unit: "UNIDAD", onHand: 3, perDay: 1.36, salesCount: 3, daysOfCover: 2.2, level: "short" },
+          { productId: "mock-ro-5", name: "PLYWOOD DE 1/4\"", unit: "UNIDAD", onHand: 1, perDay: 0.29, salesCount: 2, daysOfCover: 3.5, level: "watch" },
+          { productId: "mock-ro-6", name: "CODO MIXTO PVC 1/2\"", unit: "UNIDAD", onHand: 1, perDay: 0.36, salesCount: 4, daysOfCover: 2.8, level: "short" },
+          { productId: "mock-ro-7", name: "LATA DE ARENA", unit: "LATA", onHand: 170, perDay: 58.6, salesCount: 8, daysOfCover: 2.9, level: "short" },
+          { productId: "mock-ro-8", name: "APAGADOR TORTUGA", unit: "UNIDAD", onHand: 1, perDay: 0.21, salesCount: 3, daysOfCover: 4.7, level: "watch" },
+        ], out: [
+          { productId: "mock-out-1", name: "PALA REDONDA MANGO CORTO", unit: "UNIDAD", perDay: 0.21, salesCount: 3 },
+          { productId: "mock-out-2", name: "LIBRA DE CEMENTO", unit: "LIBRA", perDay: null, salesCount: 1 },
         ] },
       })),
       // La caja de /api/dev/mock-auto-closed sale pendiente en el Centro (botón Contar).

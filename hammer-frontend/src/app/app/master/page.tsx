@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { UsdSalesLine, type UsdSales } from "@/components/operations/usd-sales-line";
 import { Badge } from "@/components/ui/badge";
+import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -62,7 +63,8 @@ type ConnectedUser = {
   activeCashSessions: { id: string }[];
 };
 
-type RunningOutItem = { productId: string; name: string; unit: string; onHand: number; daysOfCover: number | null; level: "out" | "short" | "watch" | "ok" };
+type RunningOutItem = { productId: string; name: string; unit: string; onHand: number; perDay: number | null; salesCount: number; daysOfCover: number | null; level: "out" | "short" | "watch" | "ok" };
+type RunningOut = { total: number; outCount: number; items: RunningOutItem[]; out?: Array<Pick<RunningOutItem, "productId" | "name" | "unit" | "perDay" | "salesCount">> };
 
 function runningOutLabel(p: RunningOutItem): string {
   if (p.daysOfCover === null) return "Bajo mínimo";
@@ -71,7 +73,14 @@ function runningOutLabel(p: RunningOutItem): string {
   return `${days} ${days === 1 ? "día" : "días"}`;
 }
 
-function RunningOutList({ data }: { data: NonNullable<BranchBlock["runningOut"]> }) {
+const RUNNING_OUT_TONE = (p: RunningOutItem) =>
+  p.level === "watch" ? "bg-[var(--color-warning-50)] text-[var(--color-warning-700)]" : "bg-[var(--color-danger-50)] text-[var(--color-danger-700)]";
+
+const RUNNING_OUT_SHOWN = 8;
+
+function RunningOutList({ data, branchName }: { data: RunningOut; branchName: string }) {
+  const [open, setOpen] = useState(false);
+  const hasMore = data.items.length > RUNNING_OUT_SHOWN || data.outCount > 0;
   return (
     <div className="border-t border-[var(--color-border)] pt-2 mt-1.5">
       <p className="text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
@@ -81,20 +90,54 @@ function RunningOutList({ data }: { data: NonNullable<BranchBlock["runningOut"]>
         <p className="text-[11px] text-[var(--color-text-soft)]">Lo que se vende alcanza para más de una semana.</p>
       ) : (
         <ul className="space-y-1">
-          {data.items.map((p) => (
+          {data.items.slice(0, RUNNING_OUT_SHOWN).map((p) => (
             <li key={p.productId} className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--color-text-secondary)]" title={p.name}>{p.name}</span>
               <span className="shrink-0 text-[10.5px] text-[var(--color-text-muted)] font-mono">{qty2(Math.max(p.onHand, 0))} {p.unit}</span>
-              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${p.level === "watch" ? "bg-[var(--color-warning-50)] text-[var(--color-warning-700)]" : "bg-[var(--color-danger-50)] text-[var(--color-danger-700)]"}`}>{runningOutLabel(p)}</span>
+              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${RUNNING_OUT_TONE(p)}`}>{runningOutLabel(p)}</span>
             </li>
           ))}
-          {data.total > data.items.length && (
-            <li className="text-[10.5px] text-[var(--color-text-soft)]">y {data.total - data.items.length} más</li>
-          )}
         </ul>
       )}
       {data.outCount > 0 && (
         <p className="mt-1 text-[11px] font-semibold text-[var(--color-danger-700)]">Ya agotados: {data.outCount}</p>
+      )}
+      {hasMore && (
+        <button type="button" onClick={() => setOpen(true)} className="mt-1.5 min-h-8 text-[11.5px] font-semibold text-[var(--color-master-700)] hover:underline">
+          Ver todo →
+        </button>
+      )}
+      {open && (
+        <Dialog title={`Por acabarse en ${branchName}`} subtitle="Lo vendido en las últimas 2 semanas. Un pedido grande de una sola vez no cuenta como ritmo." onClose={() => setOpen(false)} size="lg">
+          {data.items.length > 0 && (
+            <Table>
+              <THead><TR><TH>Producto</TH><TH className="text-right">Queda</TH><TH className="text-right">Se vende al día</TH><TH className="text-right">Alcanza</TH></TR></THead>
+              <TBody>
+                {data.items.map((p) => (
+                  <TR key={p.productId}>
+                    <TD>{p.name}</TD>
+                    <TD className="text-right tabular-nums">{qty2(Math.max(p.onHand, 0))} {p.unit}</TD>
+                    <TD className="text-right tabular-nums">{p.perDay === null ? "—" : qty2(p.perDay)} <span className="text-[var(--color-text-muted)]">({p.salesCount} {p.salesCount === 1 ? "venta" : "ventas"})</span></TD>
+                    <TD className="text-right"><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${RUNNING_OUT_TONE(p)}`}>{runningOutLabel(p)}</span></TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          )}
+          {(data.out?.length ?? 0) > 0 && (
+            <>
+              <p className="mt-4 mb-1 text-[13px] font-bold text-[var(--color-danger-700)]">Ya agotados ({data.out!.length})</p>
+              <ul className="divide-y divide-[var(--color-border)] text-[13px]">
+                {data.out!.map((p) => (
+                  <li key={p.productId} className="flex justify-between gap-3 py-1.5">
+                    <span className="min-w-0">{p.name}</span>
+                    <span className="shrink-0 text-[var(--color-text-muted)] tabular-nums">{p.salesCount} {p.salesCount === 1 ? "venta" : "ventas"} en 2 semanas</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Dialog>
       )}
     </div>
   );
@@ -130,7 +173,7 @@ type BranchBlock = {
   activeCashSessionIds: string[];
   lastSale: { orderNumber: string; amount: number; paidAt: string; method: string } | null;
   /** Vendido en 2 semanas que alcanza 7 días o menos; lo agotado, solo contado. */
-  runningOut?: { total: number; outCount: number; items: RunningOutItem[] };
+  runningOut?: RunningOut;
   operationalDay: {
     lifecycle: string;
     reviewStatus: string;
@@ -1512,7 +1555,7 @@ function BranchCard({ branch: b, pct }: { branch: BranchBlock; pct: number }) {
         )}
       </div>
 
-      {b.runningOut && <RunningOutList data={b.runningOut} />}
+      {b.runningOut && <RunningOutList data={b.runningOut} branchName={b.branchName} />}
 
       {/* Caja del día — detalle plegable, sin borde propio (de-anidado) */}
       <button
