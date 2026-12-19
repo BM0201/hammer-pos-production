@@ -22,10 +22,11 @@ import { BelowCostOverrideDialog } from "./components/below-cost-override-dialog
 import { OfflineBanner } from "./offline-banner";
 import { Button } from "@/components/ui/button";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { enqueueOfflineSale } from "@/lib/offline-db";
+import { enqueueOfflineSale, getCatalog } from "@/lib/offline-db";
 import { money } from "@/lib/format";
-import { toCachedProduct } from "./product-cache";
-import { resolvePosEnter } from "@/lib/pos-enter-resolution";
+import { toCachedProduct, fromCachedProduct } from "./product-cache";
+import { findExactProductMatch, resolvePosEnter } from "@/lib/pos-enter-resolution";
+import { normalizeScannedCode, shouldIgnoreRepeatedCode } from "@/lib/scanner";
 import type { ProductRow } from "./types";
 import "@/styles/responsive.css";
 
@@ -275,6 +276,37 @@ export function BranchPos({ branchId }: { branchId: string }) {
   // visible, si hace falta preguntarle al servidor por un código que no está
   // en los primeros resultados, si hay que esperar (lista desactualizada por
   // el debounce), o si de verdad es una búsqueda de texto normal.
+  // Busca un código EXACTO (barcode, código secundario o SKU) y lo agrega:
+  // primero en lo visible, si no, al servidor; offline, en el catálogo
+  // cacheado completo (lo visible puede ser otra búsqueda, p. ej. la cámara).
+  const addByCode = useCallback(async (code: string) => {
+    const visible = findExactProductMatch(code, products);
+    if (visible) {
+      handleAddProductRow(visible);
+      return;
+    }
+    if (isOffline) {
+      const cached = await getCatalog(branchId).catch(() => []);
+      const hit = findExactProductMatch(code, cached.map(fromCachedProduct));
+      if (hit) handleAddProductRow(hit);
+      else setNoticeTimed(`Código "${code}" no encontrado en el catálogo.`, 8000);
+      return;
+    }
+    try {
+      const params = new URLSearchParams({ q: code, isActive: "true", branchId, limit: "5", inStockOnly: "true" });
+      const res = await apiFetch(`/api/catalog/products?${params.toString()}`);
+      const json = (await res.json()) as { data?: ProductRow[] };
+      const exact = findExactProductMatch(code, json.data ?? []);
+      if (exact) {
+        handleAddProductRow(exact);
+      } else {
+        setNoticeTimed(`Código "${code}" no encontrado en el catálogo.`, 8000);
+      }
+    } catch {
+      setNoticeTimed("No se pudo consultar el código escaneado.", 8000);
+    }
+  }, [products, isOffline, branchId, handleAddProductRow, setNoticeTimed]);
+
   const handleSearchEnter = useCallback(async () => {
     const isListStale = search.trim().toLowerCase() !== appliedQuery.trim().toLowerCase();
     const action = resolvePosEnter({ typedText: search, visibleProducts: products, activeIndex: activeProductIndex, isListStale });
@@ -284,31 +316,45 @@ export function BranchPos({ branchId }: { branchId: string }) {
       handleAddProductRow(action.product);
       return;
     }
-
     // QUERY_BY_CODE — no está entre los primeros resultados de texto (o la
-    // lista todavía no se actualizó). Offline no hay con quién consultar:
-    // la búsqueda local YA recorrió todo el catálogo cacheado (sin el tope
-    // de 20 que tiene la búsqueda online), así que si no apareció ahí,
-    // de verdad no está.
-    if (isOffline) {
-      setNoticeTimed(`Código "${action.code}" no encontrado en el catálogo.`, 8000);
-      return;
+    // lista todavía no se actualizó).
+    await addByCode(action.code);
+  }, [search, appliedQuery, products, activeProductIndex, handleAddProductRow, addByCode]);
+
+  // Cámara: CameraScanner guarda onDecode una sola vez al abrir, así que se
+  // le pasa una función estable que llama al addByCode del render actual.
+  // Mientras el mismo código siga frente a la cámara no se vuelve a agregar.
+  const addByCodeRef = useRef(addByCode);
+  useEffect(() => { addByCodeRef.current = addByCode; }, [addByCode]);
+  const lastCameraCodeRef = useRef<{ code: string; at: number } | null>(null);
+  const handleCameraCode = useCallback((raw: string) => {
+    const code = normalizeScannedCode(raw);
+    const now = Date.now();
+    const last = lastCameraCodeRef.current;
+    lastCameraCodeRef.current = { code, at: now };
+    if (!code || shouldIgnoreRepeatedCode(code, now, last)) return;
+    void addByCodeRef.current(code);
+  }, []);
+
+  // Lector USB/Bluetooth = teclado. Si el foco quedó fuera de un campo de
+  // texto (fondo, botón del ticket, tarjeta), la primera tecla lo devuelve
+  // al buscador con el código anterior seleccionado: el código nuevo lo
+  // reemplaza y su Enter entra por handleSearchEnter, en vez de perderse o
+  // de "presionar" el botón que tenía el foco.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const input = searchInputRef.current;
+      if (!input || event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      if (target instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit"].includes(target.type)) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      input.focus();
+      input.select();
     }
-    try {
-      const params = new URLSearchParams({ q: action.code, isActive: "true", branchId, limit: "5", inStockOnly: "true" });
-      const res = await apiFetch(`/api/catalog/products?${params.toString()}`);
-      const json = (await res.json()) as { data?: ProductRow[] };
-      const candidates = json.data ?? [];
-      const exact = candidates.find((p) => p.barcode === action.code || p.sku.toUpperCase() === action.code.toUpperCase() || (p.barcodes ?? []).includes(action.code));
-      if (exact) {
-        handleAddProductRow(exact);
-      } else {
-        setNoticeTimed(`Código "${action.code}" no encontrado en el catálogo.`, 8000);
-      }
-    } catch {
-      setNoticeTimed("No se pudo consultar el código escaneado.", 8000);
-    }
-  }, [search, appliedQuery, products, activeProductIndex, isOffline, branchId, handleAddProductRow, setNoticeTimed]);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const hasTicketLines = ticketLines.length > 0;
   const displayedTotalAmount = Number(order?.grandTotal ?? 0) + transportAmountValue + cuttingAmountValue;
@@ -436,6 +482,7 @@ export function BranchPos({ branchId }: { branchId: string }) {
             isBusy={isBusy}
             onAddProduct={handleAddProductRow}
             onSearchEnter={() => void handleSearchEnter()}
+            onCameraCode={handleCameraCode}
             onTabToTicket={() => ticketPanelRef.current?.focus()}
             onClearSearch={() => { setSearch(""); setNoticeTimed(""); }}
           />

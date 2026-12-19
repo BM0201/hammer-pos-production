@@ -1,8 +1,9 @@
 "use client";
 
-import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
+import { useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { Search, ScanLine } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { CameraScanner } from "@/components/scanner/camera-scanner";
 import type { FamilyGroup } from "@/lib/product-search";
 import type { ProductRow } from "../types";
 
@@ -30,6 +31,8 @@ type PosCatalogPanelProps = {
    * primeros resultados) para decidir con resolvePosEnter.
    */
   onSearchEnter: () => void;
+  /** Código leído por la cámara — función estable (CameraScanner la guarda al abrir). */
+  onCameraCode: (rawText: string) => void;
   onTabToTicket: () => void;
   onClearSearch: () => void;
 };
@@ -67,9 +70,12 @@ export function PosCatalogPanel({
   isBusy,
   onAddProduct,
   onSearchEnter,
+  onCameraCode,
   onTabToTicket,
   onClearSearch,
 }: PosCatalogPanelProps) {
+  const [showCamera, setShowCamera] = useState(false);
+
   function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -257,13 +263,22 @@ export function PosCatalogPanel({
           />
         </div>
         <button
+          type="button"
           className="flex w-12 flex-shrink-0 items-center justify-center rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-muted)]"
           tabIndex={-1}
-          aria-label="Escanear código"
+          aria-label="Escanear código con la cámara"
+          aria-pressed={showCamera}
+          onClick={() => setShowCamera((open) => !open)}
+          data-testid="pos-camera-toggle"
         >
           <ScanLine className="h-5 w-5" />
         </button>
       </div>
+      {showCamera ? (
+        <div className="flex-shrink-0 border-b border-[var(--color-border)] px-4 py-2.5">
+          <CameraScanner className="mx-auto max-w-sm" onDecode={onCameraCode} onClose={() => setShowCamera(false)} />
+        </div>
+      ) : null}
 
       {/* Product grid */}
       <div
