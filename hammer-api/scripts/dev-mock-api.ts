@@ -29,6 +29,7 @@ import { raisedUnitPrice, retentionAmountFor } from "../src/modules/sales/line-s
 import { Prisma } from "@prisma/client";
 import { cashDifferenceMessage } from "../src/modules/operations/day-summary";
 import { absenceDeductionDays } from "../src/modules/payroll/absence-pay";
+import { buildProductProfit, expenseRateByBranch } from "../src/modules/finance/product-profit";
 import { randomUUID } from "node:crypto";
 import { handleReplenishmentMock, MockError, mockWarehouse } from "./dev-mock-replenishment";
 import {
@@ -869,6 +870,18 @@ const server = http.createServer(async (req, res) => {
     return ok(res, { paymentTenderId: correctMethod[1], method: body.method, amount: 7600 });
   }
   if (path === "/api/master/finance/summary") return ok(res, mockFinanceSummary());
+  if (path === "/api/master/finance/product-profit") {
+    const rates = expenseRateByBranch([{ branchId: "b1", sales: 500000, expenses: 49000 }], 0);
+    const rows = buildProductProfit([
+      { branchId: "b1", productId: "p1", sku: "MAD-001", name: "TABLA 1X12X6", quantity: 120, sales: 90000, cost: 50000, uncostedQuantity: 0 },
+      { branchId: "b1", productId: "p2", sku: "CEM-001", name: "CEMENTO CANAL 42.5KG", quantity: 450, sales: 187975, cost: 174902, uncostedQuantity: 0 },
+      { branchId: "b1", productId: "p3", sku: "FER-002", name: "ALAMBRE DE AMARRE #18", quantity: 80, sales: 7075, cost: 6920, uncostedQuantity: 0 },
+      { branchId: "b1", productId: "p4", sku: "HIE-003", name: "HIERRO DE 3/8 STD", quantity: 150, sales: 22417, cost: 0, uncostedQuantity: 150 },
+    ], rates, 3);
+    const sum = (k: "sales" | "cost" | "grossProfit" | "expenseShare" | "netProfit" | "emergency" | "free") => rows.reduce((s, r) => s + r[k], 0);
+    const totals = { sales: sum("sales"), cost: sum("cost"), grossProfit: sum("grossProfit"), expenseShare: sum("expenseShare"), netProfit: sum("netProfit"), emergency: sum("emergency"), free: sum("free"), freePercent: 10 };
+    return ok(res, { emergencyPercent: 3, expenseRates: [{ branchId: "b1", branchCode: "CEN", sales: 500000, expenses: 49000, percent: 9.8 }], centralExpenses: 0, totals, missingCostCount: 1, uncostedSales: 22417, rows });
+  }
   // Día operativo: Masaya del 21-nov tal como quedó en la base (sobrante C$2,165, sencillo 40 → 10).
   if (path === "/api/master/operations/pending-review") return ok(res, [
     { id: "day-msy-21", branchId: "br-central", branchCode: "MSY", branchName: "Masaya", businessDate: "2026-11-21", daysWaiting: 2, salesTotal: 19505, paidSalesCount: 41, expectedCashTotal: 19545, countedCashTotal: 21710, cashDifferenceTotal: 2165, attention: { autoClosedPendingReviewCount: 0, openOrReconcilingCashSessionsCount: 0 } },

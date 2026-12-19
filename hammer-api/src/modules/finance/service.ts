@@ -71,7 +71,7 @@ export function paymentValidAsOfPeriodEnd(end: Date, branchId: string | null): P
  * medianoche Managua del día 1 = 06:00 UTC. Antes se cortaba en medianoche UTC,
  * lo que empujaba las ventas de 6pm-12am Managua del último día al mes siguiente.
  */
-function managuaMonthRangeUtc(year: number, month: number) {
+export function managuaMonthRangeUtc(year: number, month: number) {
   return {
     start: new Date(Date.UTC(year, month - 1, 1, 6)),
     end: new Date(Date.UTC(year, month, 1, 6)),
@@ -79,7 +79,7 @@ function managuaMonthRangeUtc(year: number, month: number) {
 }
 
 /** Año/mes "actuales" según el calendario de Managua (no el del servidor). */
-function managuaNowParts(now: Date = new Date()) {
+export function managuaNowParts(now: Date = new Date()) {
   const ymd = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Managua", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(now);

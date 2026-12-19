@@ -24,7 +24,7 @@ export function emergencySavingsDelta(salesTotal: number, percent: number, alrea
   return round2(target - alreadySaved);
 }
 
-async function readConfig(db: Prisma.TransactionClient | typeof prisma): Promise<EmergencySavingsConfig> {
+export async function readConfig(db: Prisma.TransactionClient | typeof prisma): Promise<EmergencySavingsConfig> {
   const row = await db.systemSetting.findUnique({ where: { key: SETTING_KEY } });
   if (!row) return OFF;
   try {

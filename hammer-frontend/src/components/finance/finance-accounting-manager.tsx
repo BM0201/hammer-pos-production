@@ -5,13 +5,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import {
-  LayoutDashboard, Receipt, Users, Truck, BarChart3, ArrowRight, Info, Landmark,
+  LayoutDashboard, Receipt, Users, Truck, BarChart3, ArrowRight, Info, Landmark, PackageSearch,
 } from "lucide-react";
 import { useSession } from "@/lib/client/session";
 import { canInAnyAssignedBranch, CAPABILITIES } from "@/modules/rbac/policies";
 import { FreightManager } from "@/components/expenses/freight-manager";
 import { ExpensesPeriodPanel } from "@/components/finance/expenses-period-panel";
 import { FinanceSummaryPanel } from "@/components/finance/finance-summary-panel";
+import { ProductProfitPanel } from "@/components/finance/product-profit-panel";
 import { PayrollFinancePanel } from "@/components/finance/payroll-finance-panel";
 import { BanksTreasuryPanel } from "@/components/finance/banks-treasury-panel";
 
@@ -27,7 +28,7 @@ import { BanksTreasuryPanel } from "@/components/finance/banks-treasury-panel";
  * comercial sobre el producto.
  */
 
-type FinanceTabKey = "summary" | "expenses" | "payroll" | "freight" | "banks" | "reports";
+type FinanceTabKey = "summary" | "products" | "expenses" | "payroll" | "freight" | "banks" | "reports";
 
 /**
  * Fase 3.3 (prompt-mudanza-zona-precios.md) — enlaces viejos a las pestañas
@@ -66,6 +67,7 @@ export function FinanceAccountingManager() {
   const tabs = useMemo(() => {
     const base: Array<{ key: FinanceTabKey; label: string; icon: React.ElementType }> = [
       { key: "summary", label: "Resumen", icon: LayoutDashboard },
+      { key: "products", label: "Ganancia por producto", icon: PackageSearch },
       { key: "expenses", label: "Gastos operativos", icon: Receipt },
     ];
     if (canViewPayroll) {
@@ -129,6 +131,7 @@ export function FinanceAccountingManager() {
 
       {/* Contenido por tab */}
       {activeTab === "summary" && <FinanceSummaryPanel />}
+      {activeTab === "products" && <ProductProfitPanel />}
 
       {/* "Gastos operativos" es solo el libro por período (día/semana/
           quincena/mes); el presupuesto (gastos fijos mensuales) se edita en
