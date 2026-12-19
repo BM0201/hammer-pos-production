@@ -39,8 +39,11 @@ const STEPS = ["Preparado", "En camino", "Recibido"];
 const FINISHED_PAGE = 10;
 
 const pendingOf = (line: TransferLine) => Number(line.quantityDispatched) - Number(line.quantityReceived);
+/** Llegó una parte y lo que faltó se cerró (volvió al origen): se cuenta como recibido, no como cancelado. */
+const closedShort = (t: Transfer) => t.status === "CANCELLED" && t.lines.some((l) => Number(l.quantityReceived) > 0);
 
-function Steps({ status }: { status: Transfer["status"] }) {
+function Steps({ status, short }: { status: Transfer["status"]; short?: boolean }) {
+  if (short) status = "RECEIVED";
   if (status === "CANCELLED" || status === "REJECTED") return <span className="hm-badge hm-badge-neutral">Cancelado</span>;
   const current = PENDING.includes(status) ? 0 : ON_THE_WAY.includes(status) ? 1 : 2;
   return (
@@ -53,6 +56,7 @@ function Steps({ status }: { status: Transfer["status"] }) {
           {label}
         </li>
       ))}
+      {short && <li className="hm-badge hm-badge-warning">Incompleto</li>}
     </ol>
   );
 }
@@ -152,15 +156,17 @@ export function ShipmentsTab({ branches, branchId, onChanged }: { branches: Bran
 
   function renderTransfer(t: Transfer) {
     const units = t.lines.length;
+    const short = closedShort(t);
     return (
       <li key={t.id} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
         <div className="flex flex-wrap items-center gap-3 p-4">
           <div className="min-w-0 flex-1 basis-60 space-y-1.5">
             <p className="flex items-center gap-2 text-sm font-bold text-[var(--color-text)]">{t.fromBranch.name} <ArrowRight className="h-4 w-4" aria-label="a" /> {t.toBranch.name}</p>
-            <Steps status={t.status} />
+            <Steps status={t.status} short={short} />
             <p className="text-[13px] text-[var(--color-text-muted)]">
               {units} producto{units === 1 ? "" : "s"} · {t.receivedAt ? `recibido ${fmtDateTimeMedium(t.receivedAt)}` : t.dispatchedAt ? `salió ${fmtDateTimeMedium(t.dispatchedAt)}` : `preparado ${fmtDateTimeMedium(t.createdAt)}`}
               {t.status === "PARTIALLY_RECEIVED" && <b className="text-[var(--color-warning-700)]"> · falta que llegue una parte</b>}
+              {short && <b className="text-[var(--color-warning-700)]"> · no llegó todo</b>}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -182,6 +188,7 @@ export function ShipmentsTab({ branches, branchId, onChanged }: { branches: Bran
                 <span className="tabular-nums">
                   <b>{qty(l.quantityRequested)}</b>
                   {Number(l.quantityReceived) > 0 && <span className="text-[var(--color-text-muted)]"> · recibido {qty(l.quantityReceived)}</span>}
+                  {short && pendingOf(l) > 0 && <span className="text-[var(--color-warning-700)]"> · no llegó, volvió a {t.fromBranch.name}</span>}
                 </span>
               </li>
             ))}
