@@ -1354,7 +1354,7 @@ const server = http.createServer(async (req, res) => {
     }
     const base = mockTicketJson();
     // Corte de madera: igual que el servidor, va dentro del total.
-    const cutting = new Prisma.Decimal(Number(body.cuttingAmount ?? 0));
+    const cutting = raisedUnitPrice(new Prisma.Decimal(Number(body.cuttingAmount ?? 0)), wholeCard ? CARD_PRICE_PERCENT : 0);
     if (cutting.gt(0)) console.log("[mock] corte de madera", cutting.toFixed(2));
     const paid = { ...base, status: "PAID", cardPriceAmount: cardPrice.extra.toFixed(2), cuttingAmount: cutting.toFixed(2), grandTotal: cardPrice.extra.add(base.grandTotal).add(cutting).toFixed(2) };
     mockTicketSeq += 1;

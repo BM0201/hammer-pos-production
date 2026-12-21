@@ -136,12 +136,14 @@ export function retentionCharge(lines: readonly RetentionLine[], transportAmount
 }
 
 /**
- * Toda la venta con tarjeta (una sola forma, sin retención): cada producto sube
- * el 6% y el total es la suma; transporte y corte (`extras`) no suben. Misma
- * cuenta que el servidor (card-price.ts applyCardPriceTx).
+ * Toda la venta con tarjeta (una sola forma, sin retención): cada producto y
+ * los extras (transporte y corte) suben el 6% — se paga la factura entera de un
+ * solo (750 → 795) — y el total es la suma. Misma cuenta que el servidor
+ * (card-price.ts applyCardPriceTx).
  */
 export function cardInvoice(lines: readonly RetentionLine[], extras: number) {
-  return withRaisedPrices(lines, CARD_PRICE_RATE * 100).reduce((sum, l) => sum + toCents(l.lineSubtotal ?? 0), toCents(extras)) / 100;
+  const raisedExtras = Math.round((toCents(extras) * Math.round((100 + CARD_PRICE_RATE * 100) * 100)) / 10000);
+  return withRaisedPrices(lines, CARD_PRICE_RATE * 100).reduce((sum, l) => sum + toCents(l.lineSubtotal ?? 0), raisedExtras) / 100;
 }
 
 const RETENTION_CHOICES = [2, 3] as const;
@@ -365,7 +367,7 @@ export function PaymentComposer({
   const headerNote = retentionInfo
     ? `Factura ${money(retentionInfo.invoice)} − retención ${retention}% ${money(retentionInfo.retention)}${cardExtra > 0 ? ` + ${money(cardExtra)} con tarjeta` : ""}`
     : singleCard && cardExtra > 0
-      ? "Con tarjeta cada producto va +6% (sin descuento de contado)"
+      ? "Con tarjeta toda la factura va +6%, transporte incluido (sin descuento de contado)"
     : cardExtra > 0
       ? `Contado ${money(total)} + ${money(cardExtra)} con tarjeta`
       : null;

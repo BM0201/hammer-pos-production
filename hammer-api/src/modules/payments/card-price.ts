@@ -33,8 +33,9 @@ export function isWholeSaleByCard(tenders: ReadonlyArray<{ method: PaymentMethod
 }
 
 /**
- * Dentro del cobro. Toda la venta con tarjeta: cada producto sube el 6% y el
- * total es la suma (cardPriceAmount queda en 0; transporte y corte no suben).
+ * Dentro del cobro. Toda la venta con tarjeta: cada producto, el transporte y
+ * el corte suben el 6% (se paga la factura entera de un solo: 750 → 795) y el
+ * total es la suma (cardPriceAmount queda en 0).
  * Mezclado o con retención: el extra de tarjeta se guarda aparte (applyCardPrice).
  */
 export async function applyCardPriceTx<T extends { method: PaymentMethod; amount: number }>(
@@ -42,6 +43,6 @@ export async function applyCardPriceTx<T extends { method: PaymentMethod; amount
   input: { saleOrderId: string; tenders: readonly T[]; retentionPercent?: number | null; grandTotal: Prisma.Decimal; transportAmount?: Prisma.Decimal; cuttingAmount?: Prisma.Decimal },
 ) {
   if (!isWholeSaleByCard(input.tenders, input.retentionPercent)) return { ...applyCardPrice(input.tenders), grandTotal: input.grandTotal };
-  const { grandTotal } = await raiseOrderLinePricesTx(tx, input.saleOrderId, CARD_PRICE_PERCENT, input.transportAmount, input.cuttingAmount);
+  const { grandTotal } = await raiseOrderLinePricesTx(tx, input.saleOrderId, CARD_PRICE_PERCENT, input.transportAmount, input.cuttingAmount, true);
   return { tenders: [{ ...input.tenders[0], amount: grandTotal.toNumber() }], extra: new Prisma.Decimal(0), grandTotal };
 }

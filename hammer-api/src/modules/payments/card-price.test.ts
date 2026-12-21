@@ -27,24 +27,27 @@ test("sin tarjeta no cambia nada", () => {
   assert.equal(extra.toNumber(), 0);
 });
 
-test("toda la venta con tarjeta: cada producto sube 6% y el total es la suma, nada aparte", async () => {
+test("toda la venta con tarjeta: productos, transporte y corte suben 6% y el total es la suma, nada aparte", async () => {
   const lines = [
     { id: "l1", quantity: new Prisma.Decimal(1), unitPrice: new Prisma.Decimal(440), discountAmount: new Prisma.Decimal(0), lineSubtotal: new Prisma.Decimal(440) },
     { id: "l2", quantity: new Prisma.Decimal(3), unitPrice: new Prisma.Decimal("12.75"), discountAmount: new Prisma.Decimal(0), lineSubtotal: new Prisma.Decimal("38.25") },
   ];
   const updates: Array<{ id: string; unitPrice: string }> = [];
+  let orderData: Record<string, Prisma.Decimal> = {};
   const tx = {
     saleOrder: {
       findUniqueOrThrow: async () => ({ transportAmount: new Prisma.Decimal(50), cuttingAmount: new Prisma.Decimal(15), lines }),
-      update: async () => ({}),
+      update: async ({ data }: { data: Record<string, Prisma.Decimal> }) => { orderData = data; return {}; },
     },
     saleOrderLine: { update: async ({ where, data }: { where: { id: string }; data: { unitPrice: Prisma.Decimal } }) => { updates.push({ id: where.id, unitPrice: data.unitPrice.toFixed(2) }); return {}; } },
   } as unknown as Prisma.TransactionClient;
   const result = await applyCardPriceTx(tx, { saleOrderId: "so", tenders: [{ method: PaymentMethod.CARD, amount: 543.25 }], grandTotal: new Prisma.Decimal("543.25") });
   assert.deepEqual(updates, [{ id: "l1", unitPrice: "466.40" }, { id: "l2", unitPrice: "13.52" }]);
-  // 466.40 + 3 × 13.52 + transporte 50 + corte 15 (estos dos no suben)
-  assert.equal(result.grandTotal.toFixed(2), "571.96");
-  assert.equal(result.tenders[0].amount, 571.96);
+  // 466.40 + 3 × 13.52 + transporte 50 → 53 + corte 15 → 15.90 (la factura entera, como en papel: 750 → 795)
+  assert.equal(orderData.transportAmount.toFixed(2), "53.00");
+  assert.equal(orderData.cuttingAmount.toFixed(2), "15.90");
+  assert.equal(result.grandTotal.toFixed(2), "575.86");
+  assert.equal(result.tenders[0].amount, 575.86);
   assert.equal(result.extra.toNumber(), 0);
 });
 
