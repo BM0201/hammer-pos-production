@@ -81,7 +81,9 @@ export function ConfirmDayDialog({ summary, checklist, cashDifferenceTolerance =
   const diff = Number(summary?.cashDifferenceTotal ?? 0);
   const diffOverTolerance = Math.abs(diff) > cashDifferenceTolerance;
   const split = splitCashDifference(summary?.cashSessions);
-  const diffLabel = diff > 0 ? "Sobrante" : diff < 0 ? "Faltante" : "Cuadró";
+  // Caja sin contar: la diferencia queda en 0 y no es "Cuadró".
+  const uncounted = (summary?.cashSessions ?? []).some((s) => ["OPEN", "RECONCILING", "AUTO_CLOSED_PENDING_REVIEW"].includes(s.status));
+  const diffLabel = uncounted ? "Sin contar" : diff > 0 ? "Sobrante" : diff < 0 ? "Faltante" : "Cuadró";
   const offDrawer = diff < 0 && summary?.expensesOffDrawer && summary.expensesOffDrawer.total > 0 ? summary.expensesOffDrawer : null;
 
   async function previewNow() {

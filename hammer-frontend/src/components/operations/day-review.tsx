@@ -73,6 +73,8 @@ export function cashDiffTone(diff: number, tolerance: number) {
   };
 }
 
+const UNCOUNTED = ["OPEN", "RECONCILING", "AUTO_CLOSED_PENDING_REVIEW"];
+
 const SESSION_STATE: Record<string, { label: string; tone: "ok" | "warn" }> = {
   OPEN: { label: "sigue abierta", tone: "warn" },
   RECONCILING: { label: "contando", tone: "warn" },
@@ -128,7 +130,9 @@ export function DayReview({ summary, checklist, tolerance, onConfirm }: Props) {
   }
 
   const diff = num(summary.cashDifferenceTotal);
-  const tone = cashDiffTone(diff, tolerance);
+  // Una caja sin contar deja la diferencia en 0: no es "Cuadró".
+  const uncounted = (summary.cashSessions ?? []).some((s) => UNCOUNTED.includes(s.status));
+  const tone = uncounted ? { label: "Sin contar", color: "var(--color-warning-700)" } : cashDiffTone(diff, tolerance);
   const split = splitCashDifference(summary.cashSessions);
   const offDrawer = diff < 0 && summary.expensesOffDrawer && summary.expensesOffDrawer.total > 0 ? summary.expensesOffDrawer : null;
   const pendingReviewCash = num(summary.expectedCashPendingReviewTotal);
@@ -182,8 +186,8 @@ export function DayReview({ summary, checklist, tolerance, onConfirm }: Props) {
         >
           <p className="flex items-baseline gap-2">
             <span className="text-sm font-bold" style={{ color: tone.color }}>{tone.label}</span>
-            {Math.abs(diff) >= 0.005 && <span className="hm-num text-2xl font-bold tabular-nums" style={{ color: tone.color }}>{money(Math.abs(diff))}</span>}
-            {Math.abs(diff) > tolerance && <span className="text-xs font-semibold" style={{ color: tone.color }}>· fuera de tolerancia</span>}
+            {!uncounted && Math.abs(diff) >= 0.005 && <span className="hm-num text-2xl font-bold tabular-nums" style={{ color: tone.color }}>{money(Math.abs(diff))}</span>}
+            {!uncounted && Math.abs(diff) > tolerance && <span className="text-xs font-semibold" style={{ color: tone.color }}>· fuera de tolerancia</span>}
           </p>
           <div className="mt-2 divide-y divide-[var(--color-border)]">
             {split ? (
@@ -231,7 +235,7 @@ export function DayReview({ summary, checklist, tolerance, onConfirm }: Props) {
           <ul className="divide-y divide-[var(--color-border)]">
             {summary.cashSessions!.map((s, i) => {
               const state = SESSION_STATE[s.status] ?? { label: s.status, tone: "ok" as const };
-              const counted = !["OPEN", "RECONCILING", "AUTO_CLOSED_PENDING_REVIEW"].includes(s.status);
+              const counted = !UNCOUNTED.includes(s.status);
               const d = num(s.differenceAmount ?? s.countedCashAmount - s.expectedCashAmount);
               const t = cashDiffTone(d, tolerance);
               const opened = who(s.openedBy);

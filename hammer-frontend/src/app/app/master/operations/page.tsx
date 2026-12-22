@@ -784,7 +784,9 @@ function PendingRow({
       ? `⚠ ${row.attention.autoClosedPendingReviewCount} caja(s) se cerraron solas sin contar`
       : null;
   const diff = row.cashDifferenceTotal;
-  const t = diff == null ? null : cashDiffTone(diff, tolerance);
+  // Caja sin contar: la diferencia queda en 0 y no es "Cuadró".
+  const uncounted = row.attention.openOrReconcilingCashSessionsCount > 0 || row.attention.autoClosedPendingReviewCount > 0;
+  const t = diff == null || uncounted ? null : cashDiffTone(diff, tolerance);
 
   return (
     <div
@@ -821,7 +823,10 @@ function PendingRow({
               </div>
             </>
           ) : (
-            <div className="hm-num text-xs text-[var(--color-text-muted)]">esperado {money(row.expectedCashTotal)}</div>
+            <>
+              {uncounted && <div className="text-sm font-bold text-[var(--color-warning-700)]">Sin contar</div>}
+              <div className="hm-num text-xs text-[var(--color-text-muted)]">esperado {money(row.expectedCashTotal)}</div>
+            </>
           )}
         </div>
 
