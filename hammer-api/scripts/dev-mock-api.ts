@@ -1086,6 +1086,7 @@ const server = http.createServer(async (req, res) => {
     const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const invoices = [
       { saleOrderId: "so-c1", orderNumber: "MGA-000812", branchId: "br-central", branchCode: "MGA", branchName: "Managua", pendingPickup: false, customerId: "cus-1", customerName: "Constructora El Pino", customerPhone: "8888-1234", credit: 12500, collected: 0, balance: 12500, soldAt: days(8), dueAt: days(-22), termsDays: 30, daysSinceSale: 8, overdue: false, collections: [], lines: [{ name: "CEMENTO CANAL 42.5KG", unit: "BOLSA", brand: "CANAL", quantity: 30, amount: 9000 }, { name: "VARILLA DE HIERRO 3/8 STD", unit: "UNIDAD", brand: null, quantity: 20, amount: 3500 }] },
+      { saleOrderId: "so-c3", orderNumber: "MGA-000821", branchId: "br-central", branchCode: "MGA", branchName: "Managua", pendingPickup: false, cashHanded: 400, customerId: "cus-1", customerName: "Constructora El Pino", customerPhone: "8888-1234", credit: 2290, collected: 0, balance: 2290, soldAt: days(1), dueAt: days(-29), termsDays: 30, daysSinceSale: 1, overdue: false, collections: [], lines: [{ name: "CEMENTO CANAL 42.5KG", unit: "BOLSA", brand: "CANAL", quantity: 3, cashQuantity: 1, amount: 1290 }, { name: "SOLDADURA 6013 3/32", unit: "LB", brand: null, quantity: 10, cashQuantity: 0, amount: 900 }, { name: "REGLA 2X2X4", unit: "UNIDAD", brand: null, quantity: 1, cashQuantity: 0, amount: 100 }] },
       { saleOrderId: "so-c2", orderNumber: "MGA-000790", branchId: "br-central", branchCode: "MGA", branchName: "Managua", pendingPickup: true, customerId: "cus-2", customerName: "Juan Pérez", customerPhone: "8765-4321", credit: 4200, collected: 1000, balance: 3200, soldAt: days(19), dueAt: days(4), termsDays: 15, daysSinceSale: 19, overdue: true, collections: [], lines: [{ name: "CEMENTO CANAL 42.5KG", unit: "BOLSA", brand: null, quantity: 20, amount: 4200 }] },
     ];
     const pickups = [
@@ -1319,7 +1320,7 @@ const server = http.createServer(async (req, res) => {
   const directSale = path.match(/^\/api\/sales\/orders\/([^/]+)\/direct-sale$/);
   if (directSale && method === "POST") {
     const body = await readJson(req);
-    if (body.credit || body.pickupLater) console.log("[mock] venta directa crédito/retira", JSON.stringify({ credit: body.credit, pickupLater: body.pickupLater }));
+    if (body.credit || body.pickupLater) console.log("[mock] venta directa crédito/retira", JSON.stringify({ credit: body.credit, pickupLater: body.pickupLater, cashHandedAmount: body.cashHandedAmount, cashHandedLines: body.cashHandedLines }));
     type T = { method: "CASH" | "CARD" | "TRANSFER" | "RETENTION" | "CREDIT"; amount: number; receivedAmount?: number | null; changeAmount?: number | null; receivedUsdAmount?: number | null };
     let tenders: ReturnType<typeof resolveUsdTenders<T>>;
     try {

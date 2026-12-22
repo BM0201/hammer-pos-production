@@ -1737,6 +1737,8 @@ model SaleOrder {
   cardPriceAmount   Decimal         @default(0)
   /// Recargo del cliente por pagar al crédito (su % del perfil). Ya va dentro de grandTotal.
   creditSurchargeAmount Decimal   @default(0)
+  /// Venta al crédito donde el cliente se llevó EFECTIVO en vez de parte (o todo) del producto: cuánto se le dio. Es el costo de esa parte; qué líneas, en SaleOrderLine.cashHandedQuantity.
+  cashHandedAmount  Decimal         @default(0)
   /// Factura con retención: % que retiene el cliente (cada producto sube ese %) y cuánto retuvo. Ya va dentro de grandTotal.
   retentionPercent  Decimal         @default(0)
   retentionAmount   Decimal         @default(0)
@@ -1839,6 +1841,8 @@ model SaleOrderLine {
   marginSnapshot        Decimal?  @db.Decimal
   marginPercentSnapshot Decimal?  @db.Decimal
   costSourceSnapshot    String?
+  /// De esta línea, cuánto se llevó el cliente en EFECTIVO en vez del producto (venta al crédito). Esa parte no salió del inventario.
+  cashHandedQuantity    Decimal   @default(0)
   discountAmount        Decimal  @default(0)
   lineSubtotal          Decimal
   /// Marca que se llevó el cliente (ProductBrandOption.brand). Las existencias siguen siendo el total.

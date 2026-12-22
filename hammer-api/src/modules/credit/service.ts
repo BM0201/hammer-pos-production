@@ -274,12 +274,12 @@ export async function listCreditInvoices(params: { branchId?: string | null; inc
     orderBy: { createdAt: "asc" },
     take: 500,
     select: {
-      id: true, orderNumber: true, branchId: true, status: true,
+      id: true, orderNumber: true, branchId: true, status: true, cashHandedAmount: true,
       branch: { select: { code: true, name: true } },
       customer: { select: { id: true, displayName: true, phone: true, taxId: true, creditProfiles: { where: { scope: "UNIVERSAL", isActive: true }, take: 1, select: { paymentTermsDays: true } } } },
       payments: { where: { status: PaymentStatus.POSTED }, select: { paidAt: true, tenders: { where: { method: PaymentMethod.CREDIT }, select: { amount: true } } } },
       creditCollections: { orderBy: { createdAt: "asc" }, select: { id: true, amount: true, method: true, createdAt: true } },
-      lines: { select: { quantity: true, lineSubtotal: true, brand: true, product: { select: { name: true, unit: true } } } },
+      lines: { select: { quantity: true, cashHandedQuantity: true, lineSubtotal: true, brand: true, product: { select: { name: true, unit: true } } } },
     },
   });
   const rows = orders.map((o) => {
@@ -292,12 +292,14 @@ export async function listCreditInvoices(params: { branchId?: string | null; inc
     return {
       saleOrderId: o.id, orderNumber: o.orderNumber, branchId: o.branchId, branchCode: o.branch.code, branchName: o.branch.name,
       pendingPickup: o.status === SaleOrderStatus.DISPATCH_PENDING,
+      /** Se le dio este efectivo en vez de parte del producto (0 = venta normal); qué parte, en lines[].cashQuantity. */
+      cashHanded: Number(o.cashHandedAmount),
       customerId: o.customer!.id, customerName: o.customer!.displayName, customerPhone: o.customer!.phone,
       credit, collected, balance: round2(credit - collected),
       soldAt: soldAt.toISOString(), dueAt: dueAt.toISOString(), termsDays, daysSinceSale,
       overdue: credit - collected > 0.005 && now > dueAt,
       collections: o.creditCollections.map((c) => ({ id: c.id, amount: Number(c.amount), method: c.method, createdAt: c.createdAt.toISOString() })),
-      lines: o.lines.map((l) => ({ name: l.product.name, unit: l.product.unit, brand: l.brand, quantity: Number(l.quantity), amount: Number(l.lineSubtotal) })),
+      lines: o.lines.map((l) => ({ name: l.product.name, unit: l.product.unit, brand: l.brand, quantity: Number(l.quantity), cashQuantity: Number(l.cashHandedQuantity), amount: Number(l.lineSubtotal) })),
     };
   });
   return params.includePaid ? rows : rows.filter((r) => r.balance > 0.005);

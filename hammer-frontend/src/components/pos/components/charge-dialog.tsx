@@ -182,7 +182,7 @@ export function ChargeDialog({ open, onClose, total, branchId, onConfirm, isSubm
         <div className="mt-3 grid min-h-0 flex-1 gap-5 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
           <OrderReadOnlyPanel lines={shownLines} total={shownTotal} transportAmount={transportAmount} cuttingAmount={cuttingAmount} onBack={onClose} />
           <div className="min-h-0 flex-1">
-            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onChargeChange={setCharge} creditBranchId={branchId} retentionLines={ticketLines} transportAmount={transportAmount + cuttingAmount} />
+            <PaymentComposer key={String(open)} total={total} isSubmitting={isSubmitting} onSubmit={onConfirm} bankAccounts={bankAccounts} onChargeChange={setCharge} creditBranchId={branchId} cashHandedLines={ticketLines.map((l) => ({ id: l.id, name: l.product?.name ?? "Producto", quantity: Number(l.quantity), lineSubtotal: Number(l.lineSubtotal) }))} retentionLines={ticketLines} transportAmount={transportAmount + cuttingAmount} />
           </div>
         </div>
       </div>

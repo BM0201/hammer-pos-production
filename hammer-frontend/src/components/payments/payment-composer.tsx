@@ -5,7 +5,7 @@ import { Banknote, CreditCard, ArrowLeftRight, DollarSign, Plus, X, Check, Chevr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
-import { money, numFixed, usdMoney } from "@/lib/format";
+import { money, numFixed, qty2, usdMoney } from "@/lib/format";
 import toast from "react-hot-toast";
 import { CreditCustomerPicker, creditTotalWithSurcharge, type CreditCustomer } from "@/components/payments/credit-customer-picker";
 
@@ -255,7 +255,10 @@ function validateLine(line: DraftLine, accountsAvailable: boolean, usdRate: numb
 }
 
 /** Lo que acompaña al pago: el cliente si va al crédito, si retira después y el % de retención. */
-export type PaymentExtras = { credit: { customerId: string } | null; pickupLater: boolean; retentionPercent?: number | null };
+export type PaymentExtras = { credit: { customerId: string } | null; pickupLater: boolean; retentionPercent?: number | null; /** Al crédito: se le dio este efectivo en vez de parte del producto; cashHandedLines dice de qué líneas y cuánto. */ cashHandedAmount?: number | null; cashHandedLines?: { lineId: string; quantity: number }[] | null };
+
+/** Una línea del ticket para "¿cuántas se llevó en efectivo?". */
+export type CashHandedLine = { id: string; name: string; quantity: number; lineSubtotal: number };
 
 /** Lo que se cobra de verdad. linePercent: los productos suben ese % (retención) y la factura queda en invoice. */
 export type PaymentCharge = { total: number; note: string | null; linePercent: number | null; invoice: number | null };
@@ -275,6 +278,8 @@ export type PaymentComposerProps = {
   /** Productos de la factura: con ellos aparece "¿Factura con retención?". */
   retentionLines?: readonly RetentionLine[];
   transportAmount?: number;
+  /** Líneas del ticket: con ellas, al crédito ofrece "se llevó efectivo en vez de producto". Solo donde el cobro lo soporta (Vender). */
+  cashHandedLines?: readonly CashHandedLine[];
 };
 
 export function PaymentComposer({
@@ -287,6 +292,7 @@ export function PaymentComposer({
   creditBranchId,
   retentionLines,
   transportAmount = 0,
+  cashHandedLines,
 }: PaymentComposerProps) {
   // Factura con retención: null = no. El cliente paga la factura (productos +%) menos lo que retiene.
   const [retention, setRetention] = useState<number | null>(null);
@@ -300,7 +306,28 @@ export function PaymentComposer({
   const payTotal = retentionInfo ? retentionInfo.toPay : total;
   const [pickupLater, setPickupLater] = useState(false);
   const creditOwed = retentionInfo ? retentionInfo.toPay : creditTotalWithSurcharge(total, creditCustomer?.surchargePercent ?? 0).total;
-  const creditReady = creditMode && creditCustomer !== null && creditCustomer.available + 0.005 >= creditOwed;
+  // Cliente de crédito que se lleva efectivo en vez del producto: debe lo anotado, sale efectivo de la gaveta, no sale inventario.
+  const allowCashHanded = Boolean(cashHandedLines?.length);
+  const [cashHandedOn, setCashHandedOn] = useState(false);
+  const [cashHandedRaw, setCashHandedRaw] = useState("");
+  // Por línea: cuántas se llevó en efectivo (eso no sale del inventario; lo demás sí).
+  const [cashQtyRaw, setCashQtyRaw] = useState<Record<string, string>>({});
+  const cashActive = allowCashHanded && creditMode && cashHandedOn;
+  const cashPicked = cashActive ? (cashHandedLines ?? []).map((l) => ({ line: l, qty: Number(cashQtyRaw[l.id]) || 0 })).filter((p) => p.qty > 0) : [];
+  const cashQtyOver = cashPicked.some((p) => p.qty > p.line.quantity + 1e-9);
+  // Precio de lo que se llevó en efectivo (con la subida de crédito/retención): tope de lo que se le puede dar.
+  const cashRaise = 1 + (retentionInfo ? raisePercent : creditCustomer?.surchargePercent ?? 0) / 100;
+  const cashValue = Math.round(cashPicked.reduce((sum, p) => sum + (p.line.lineSubtotal * p.qty) / p.line.quantity, 0) * cashRaise * 100) / 100;
+  const cashHanded = cashActive ? Number(cashHandedRaw) || 0 : 0;
+  const cashAll = cashActive && cashPicked.length === cashHandedLines!.length && cashPicked.every((p) => p.qty >= p.line.quantity);
+  const cashProblem = !cashActive ? null
+    : cashPicked.length === 0 ? "Marca cuántas se llevó en efectivo"
+    : cashQtyOver ? "Hay más en efectivo de lo que lleva"
+    : cashHanded <= 0 ? "Escribe el efectivo que se le dio"
+    : cashHanded > cashValue + 0.01 ? "El efectivo es más que el precio de eso"
+    : null;
+  const cashHandedInvalid = cashProblem !== null;
+  const creditReady = creditMode && creditCustomer !== null && creditCustomer.available + 0.005 >= creditOwed && !cashHandedInvalid;
   // Tasa USD→NIO que fijó Master en Tesorería; sin tasa no se cobra en dólares.
   const [usdRate, setUsdRate] = useState<number | null>(null);
   useEffect(() => {
@@ -423,7 +450,7 @@ export function PaymentComposer({
       const creditTenders: ComposedTender[] = retentionInfo
         ? [{ method: "CREDIT", amount: retentionInfo.toPay }, { method: "RETENTION", amount: retentionInfo.retention }]
         : [{ method: "CREDIT", amount: total }];
-      onSubmit(creditTenders, { credit: { customerId: creditCustomer!.id }, pickupLater, retentionPercent: retentionInfo ? retention : null });
+      onSubmit(creditTenders, { credit: { customerId: creditCustomer!.id }, pickupLater: cashAll ? false : pickupLater, retentionPercent: retentionInfo ? retention : null, cashHandedAmount: cashActive ? cashHanded : null, cashHandedLines: cashActive ? cashPicked.map((p) => ({ lineId: p.line.id, quantity: p.qty })) : null });
       return;
     }
     if (!canConfirm) {
@@ -481,7 +508,10 @@ export function PaymentComposer({
   }
 
   const submitText = creditMode
-    ? creditCustomer ? `Vender al crédito ${money(retentionInfo ? retentionInfo.toPay : total)}` : "Elige el cliente"
+    ? !creditCustomer ? "Elige el cliente"
+      : cashProblem ? cashProblem
+      : cashActive ? `Anotar ${money(creditOwed)} y entregar ${money(cashHanded)}`
+      : `Vender al crédito ${money(retentionInfo ? retentionInfo.toPay : total)}`
     : mixed
     ? exactMatch
       ? `Cobrar ${money(chargeTotal)} en ${lines.length} formas`
@@ -612,7 +642,63 @@ export function PaymentComposer({
       </div>
 
         {creditMode && creditBranchId ? (
-          <CreditCustomerPicker branchId={creditBranchId} total={retentionInfo ? retentionInfo.toPay : total} surchargeIncluded={Boolean(retentionInfo)} selected={creditCustomer} onSelect={setCreditCustomer} />
+          <div className="space-y-3">
+            <CreditCustomerPicker branchId={creditBranchId} total={retentionInfo ? retentionInfo.toPay : total} surchargeIncluded={Boolean(retentionInfo)} selected={creditCustomer} onSelect={setCreditCustomer} />
+            {allowCashHanded && creditCustomer ? (
+              <div className="rounded-xl border border-[var(--color-border)] p-3" data-testid="payment-composer-cash-handed">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
+                  <input type="checkbox" className="h-4 w-4" checked={cashHandedOn} onChange={(e) => { const box = e.currentTarget.closest("[data-testid=payment-composer-cash-handed]"); setCashHandedOn(e.target.checked); requestAnimationFrame(() => box?.scrollIntoView({ block: "nearest", behavior: "smooth" })); }} disabled={isSubmitting} data-testid="payment-composer-cash-handed-toggle" />
+                  Se llevó efectivo en vez de producto
+                </label>
+                {cashHandedOn ? (
+                  <div className="mt-1 space-y-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-[var(--color-text-secondary)]">¿Cuántas se llevó en efectivo?</p>
+                        <button type="button" disabled={isSubmitting} className="min-h-9 text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => setCashQtyRaw(Object.fromEntries(cashHandedLines!.map((l) => [l.id, String(l.quantity)])))}>
+                          Todo en efectivo
+                        </button>
+                      </div>
+                      <ul className="divide-y divide-[var(--color-border)]">
+                        {cashHandedLines!.map((l) => {
+                          const q = Number(cashQtyRaw[l.id]) || 0;
+                          const over = q > l.quantity + 1e-9;
+                          return (
+                            <li key={l.id} className="flex items-center justify-between gap-3 py-1.5">
+                              <label htmlFor={`cash-qty-${l.id}`} className="min-w-0 text-sm text-[var(--color-text)]">
+                                <span className="line-clamp-2">{l.name}</span>
+                                <span className={`block text-xs ${over ? "font-semibold text-[var(--color-danger-700)]" : "text-[var(--color-text-muted)]"}`}>
+                                  {over ? `Solo lleva ${qty2(l.quantity)}` : q > 0 ? (q >= l.quantity ? "Todo en efectivo: no sale de bodega" : `Salen ${qty2(l.quantity - q)} de bodega`) : `Lleva ${qty2(l.quantity)}: sale todo de bodega`}
+                                </span>
+                              </label>
+                              <Input id={`cash-qty-${l.id}`} type="number" inputMode="decimal" min="0" max={l.quantity} step="any" placeholder="0" value={cashQtyRaw[l.id] ?? ""} onChange={(e) => setCashQtyRaw((prev) => ({ ...prev, [l.id]: e.target.value }))} disabled={isSubmitting} className="w-20 shrink-0 text-right" data-testid="payment-composer-cash-handed-qty" />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                    <Input
+                      label="Efectivo que se le dio (C$)"
+                      type="number"
+                      inputMode="decimal"
+                      min="0.01"
+                      step="0.01"
+                      value={cashHandedRaw}
+                      onChange={(e) => setCashHandedRaw(e.target.value)}
+                      disabled={isSubmitting}
+                      data-testid="payment-composer-cash-handed-amount"
+                    />
+                    <p className="text-xs text-[var(--color-text-secondary)]" aria-live="polite">
+                      Todo queda anotado en su cuenta. Lo que se llevó en efectivo <strong>no sale del inventario</strong>.
+                      {cashPicked.length > 0 && !cashQtyOver ? <> Eso vale {money(cashValue)}.</> : null}
+                      {!cashProblem ? <> Salen {money(cashHanded)} de la gaveta y queda debiendo {money(creditOwed)}{cashValue - cashHanded > 0.005 ? <> (ganancia en eso {money(cashValue - cashHanded)})</> : null}.</> : null}
+                    </p>
+                    {cashPicked.length > 0 && !cashQtyOver && cashHanded > cashValue + 0.01 ? <p className="text-xs font-semibold text-[var(--color-danger-700)]" role="alert">No puede ser más que el precio de lo que se llevó en efectivo ({money(cashValue)}).</p> : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         ) : mixed ? (
           <div className="space-y-2">
             <div
@@ -712,7 +798,7 @@ export function PaymentComposer({
           </div>
         )}
 
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--color-text-secondary)]">
+        <label className={`flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--color-text-secondary)] ${cashAll ? "hidden" : ""}`}>
           <input type="checkbox" className="h-4 w-4" checked={pickupLater} onChange={(e) => setPickupLater(e.target.checked)} disabled={isSubmitting} data-testid="payment-composer-pickup-later" />
           El cliente retira el material después
         </label>

@@ -72,6 +72,7 @@ function buildFakeDb(extraCash: Array<{ id: string; amount: number; category: st
     payment: { findMany: async () => [] },
     refund: { findMany: async () => [] },
     inventoryMovement: { findMany: async () => [] },
+    saleOrder: { findMany: async () => [] },
     purchaseOrder: { findMany: async () => [] },
     cashSession: {
       findMany: async () => [

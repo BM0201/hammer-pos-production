@@ -69,6 +69,8 @@ async function handlePost(request: Request, { params }: { params: Promise<{ id: 
       tenders: body.tenders,
       credit: body.credit,
       pickupLater: body.pickupLater,
+      cashHandedAmount: body.cashHandedAmount,
+      cashHandedLines: body.cashHandedLines,
       retentionPercent: body.retentionPercent,
     });
 

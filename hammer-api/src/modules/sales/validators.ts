@@ -58,6 +58,9 @@ export const saleOrderDirectSaleSchema = saleOrderTransportBaseSchema.extend({
   tenders: z.array(paymentTenderSchema).min(1).max(4).optional(),
   credit: creditCustomerSchema.optional().nullable(),
   pickupLater: z.boolean().optional(),
+  /** Al crédito: el cliente se llevó este efectivo en vez de parte del producto; cashHandedLines dice de qué líneas y cuánto (eso no sale de inventario). */
+  cashHandedAmount: z.coerce.number().positive().max(10_000_000).optional().nullable(),
+  cashHandedLines: z.array(z.object({ lineId: z.string().min(1).max(64), quantity: z.coerce.number().positive() })).max(200).optional().nullable(),
   /** Factura con retención: % que retiene el cliente (0.5 a 10). */
   retentionPercent: z.coerce.number().min(0).max(10).optional().nullable(),
 }).superRefine(requireTransportAmount);

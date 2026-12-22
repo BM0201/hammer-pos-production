@@ -101,6 +101,29 @@ function saleLineCostSnapshot(input: {
 }
 
 /**
+ * Venta al crédito donde el cliente se llevó efectivo en vez de parte del producto.
+ * cashValue: precio de lo que se llevó en efectivo (tope de lo que se le puede dar).
+ * unitCosts: costo por unidad de cada línea con efectivo = (costo del producto que sí
+ * salió + su parte del efectivo) ÷ cantidad. null = salió producto sin costo cargado
+ * (la línea se queda sin costo). Pura.
+ */
+export function cashHandedLineCosts(
+  lines: ReadonlyArray<{ id: string; quantity: Prisma.Decimal; lineSubtotal: Prisma.Decimal; costSnapshot: Prisma.Decimal | null; cashQuantity: Prisma.Decimal }>,
+  cashHanded: Prisma.Decimal,
+) {
+  const cashLines = lines.filter((l) => l.cashQuantity.gt(0) && l.quantity.gt(0));
+  const valueOf = (l: (typeof lines)[number]) => l.lineSubtotal.mul(l.cashQuantity).div(l.quantity);
+  const cashValue = cashLines.reduce((sum, l) => sum.add(valueOf(l)), new Prisma.Decimal(0));
+  const unitCosts = new Map<string, Prisma.Decimal | null>();
+  for (const l of cashLines) {
+    const share = cashValue.gt(0) ? cashHanded.mul(valueOf(l)).div(cashValue) : new Prisma.Decimal(0);
+    const delivered = l.quantity.sub(l.cashQuantity);
+    unitCosts.set(l.id, delivered.gt(0) && l.costSnapshot === null ? null : (l.costSnapshot ?? new Prisma.Decimal(0)).mul(delivered).add(share).div(l.quantity));
+  }
+  return { cashValue, unitCosts };
+}
+
+/**
  * Elimina (best-effort) los borradores VACÍOS y antiguos de un usuario en una
  * sucursal. Nunca borra borradores con líneas (ventas en progreso). Es
  * tolerante a fallos: si algo sale mal, no interrumpe la apertura del POS.
@@ -858,7 +881,12 @@ export async function submitDirectSale(input: {
   pickupLater?: boolean;
   /** Factura con retención: % que retiene el cliente (sube cada producto). */
   retentionPercent?: number | null;
+  /** Al crédito: el cliente se llevó este efectivo en vez de parte del producto. Sale de la gaveta. */
+  cashHandedAmount?: number | null;
+  /** De qué líneas y qué cantidad fue en efectivo: esa parte no sale del inventario. */
+  cashHandedLines?: Array<{ lineId: string; quantity: number }> | null;
 }) {
+  const cashHanded = input.cashHandedAmount && input.cashHandedAmount > 0 ? new Prisma.Decimal(input.cashHandedAmount) : null;
   const branchConfig = await getBranchModuleConfig(
     (await prisma.saleOrder.findUniqueOrThrow({ where: { id: input.saleOrderId }, select: { branchId: true } })).branchId,
   );
@@ -876,6 +904,19 @@ export async function submitDirectSale(input: {
 
     if (order.status !== SaleOrderStatus.DRAFT) throw new Error("ORDER_NOT_DRAFT");
     if (order.lines.length === 0) throw new Error("ORDER_EMPTY");
+
+    // Cuánto de cada línea se llevó en efectivo: eso no sale del inventario, lo demás sí.
+    const cashQtyByLine = new Map<string, Prisma.Decimal>();
+    for (const c of input.cashHandedLines ?? []) {
+      const line = order.lines.find((l) => l.id === c.lineId);
+      const qty = new Prisma.Decimal(c.quantity);
+      if (!line || qty.lte(0) || qty.gt(line.quantity)) throw new Error("VALIDATION_ERROR: La cantidad en efectivo no puede ser más de lo que lleva esa línea.");
+      cashQtyByLine.set(line.id, qty);
+    }
+    if (Boolean(cashHanded) !== cashQtyByLine.size > 0) throw new Error("VALIDATION_ERROR: Marca qué productos se llevó en efectivo y cuánto efectivo se le dio.");
+    const stockLines = order.lines
+      .map((line) => ({ productId: line.productId, quantity: line.quantity.sub(cashQtyByLine.get(line.id) ?? 0) }))
+      .filter((line) => line.quantity.gt(0));
 
     // Bloqueo por lote en una sola consulta (antes: un SELECT...FOR UPDATE
     // por producto — una venta de 10 líneas pagaba 10 round-trips solo para
@@ -901,9 +942,10 @@ export async function submitDirectSale(input: {
     // la orden en vez de una por línea (getSaleStockAvailabilityBatchTx).
     const availabilityByProductId = await getSaleStockAvailabilityBatchTx(tx, {
       branchId: order.branchId,
-      lines: order.lines.map((line) => ({ productId: line.productId, quantity: line.quantity })),
+      lines: stockLines,
     });
-    for (const line of order.lines) {
+    // Lo que se llevó en efectivo no sale de la sucursal: de eso no hace falta que haya existencia.
+    for (const line of stockLines) {
       const availability = availabilityByProductId.get(line.productId);
       if (!availability || !availability.ok) throw new Error(availability?.reason ?? "INSUFFICIENT_STOCK");
     }
@@ -976,8 +1018,8 @@ export async function submitDirectSale(input: {
       throw new Error("CASH_SESSION_OPERATOR_REQUIRED");
     }
 
-    // Deduct inventory (same locked balances)
-    for (const line of order.lines) {
+    // Deduct inventory (same locked balances) — solo lo que de verdad salió, no lo que se llevó en efectivo.
+    for (const line of stockLines) {
       await consumeSharedStockForSaleTx(tx, {
         branchId: order.branchId,
         productId: line.productId,
@@ -991,7 +1033,8 @@ export async function submitDirectSale(input: {
     }
 
     const now = new Date();
-    const waitsDispatch = branchConfig.enableDispatch || Boolean(input.pickupLater);
+    // Si todo fue en efectivo no hay nada que despachar.
+    const waitsDispatch = stockLines.length > 0 && (branchConfig.enableDispatch || Boolean(input.pickupLater));
     const finalStatus = waitsDispatch ? SaleOrderStatus.DISPATCH_PENDING : SaleOrderStatus.DISPATCHED;
 
     // Update order
@@ -1021,13 +1064,55 @@ export async function submitDirectSale(input: {
     let chargedTenders = cardPrice.tenders;
     // Al crédito: el cliente paga además su recargo % (perfil de crédito).
     let creditSurcharge = new Prisma.Decimal(0);
+    let creditCustomerName: string | null = null;
     if (assertCreditTenders(tenderSummary.tenders)) {
-      creditSurcharge = (await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount.sub(retention?.retentionAmount ?? 0)), credit: input.credit, surchargeApplied: retention?.creditSurcharge })).surcharge;
+      const prepared = await prepareCreditSaleTx(tx, { saleOrderId: order.id, amount: Number(chargedAmount.sub(retention?.retentionAmount ?? 0)), credit: input.credit, surchargeApplied: retention?.creditSurcharge });
+      creditSurcharge = prepared.surcharge;
+      creditCustomerName = prepared.customer.displayName;
       chargedAmount = chargedAmount.add(creditSurcharge);
       chargedTenders = addCreditSurcharge(chargedTenders, creditSurcharge);
     }
     if (!chargedAmount.eq(grandTotal)) {
       updatedOrder = await tx.saleOrder.update({ where: { id: order.id }, data: { cardPriceAmount: cardPrice.extra, creditSurchargeAmount: creditSurcharge, grandTotal: chargedAmount } });
+    }
+
+    // El cliente de crédito se llevó efectivo en vez del producto: queda debiendo el precio
+    // anotado, el efectivo sale de la gaveta y ese efectivo es el costo de la venta.
+    if (cashHanded) {
+      if (creditCustomerName === null) throw new Error("VALIDATION_ERROR: Entregar efectivo en vez del producto solo va en ventas al crédito.");
+      updatedOrder = await tx.saleOrder.update({ where: { id: order.id }, data: { cashHandedAmount: cashHanded } });
+      // Se leen de nuevo: el recargo de crédito o la retención ya subieron el precio de las líneas.
+      const soldLines = (await tx.saleOrderLine.findMany({ where: { id: { in: [...cashQtyByLine.keys()] } }, select: { id: true, quantity: true, lineSubtotal: true, costSnapshot: true, costSourceSnapshot: true } }))
+        .map((line) => ({ ...line, cashQuantity: cashQtyByLine.get(line.id)! }));
+      const { cashValue, unitCosts } = cashHandedLineCosts(soldLines, cashHanded);
+      if (cashHanded.gt(cashValue.add("0.005"))) {
+        throw new Error(`VALIDATION_ERROR: El efectivo entregado no puede ser más que el precio de lo que se llevó en efectivo (C$${cashValue.toFixed(2)}).`);
+      }
+      for (const line of soldLines) {
+        const unitCost = unitCosts.get(line.id) ?? null;
+        const allCash = line.cashQuantity.gte(line.quantity);
+        await tx.saleOrderLine.update({
+          where: { id: line.id },
+          data: {
+            cashHandedQuantity: line.cashQuantity,
+            ...(unitCost ? saleLineCostSnapshot({ quantity: line.quantity, lineSubtotal: line.lineSubtotal, effectiveCost: unitCost, costSource: allCash ? "CASH_HANDED" : line.costSourceSnapshot ?? "CASH_HANDED" }) : {}),
+          },
+        });
+      }
+      // CASH_OUT ya revisado: es una salida de la gaveta pero no un gasto, no debe salir en "retiros sin clasificar".
+      await tx.cashMovement.create({
+        data: {
+          cashSessionId: session.id,
+          type: CashMovementType.CASH_OUT,
+          amount: cashHanded,
+          reason: `Efectivo entregado a ${creditCustomerName} en vez de producto · ${order.orderNumber} (al crédito)`.slice(0, 200),
+          createdByUserId: input.actorUserId,
+          reviewedAt: new Date(),
+          reviewedByUserId: input.actorUserId,
+          reviewNote: "Efectivo entregado a cliente de crédito: no es gasto, es el costo de esa venta.",
+        },
+      });
+      await syncCashSessionSnapshotTx(tx, session.id);
     }
 
     // El cobro es del día de la caja que recibe el dinero (ver postSaleOrderPayment).
@@ -1114,6 +1199,7 @@ export async function submitDirectSale(input: {
           tenders: tenderSummary.tenders,
           amount: grandTotal.toString(),
           autoDispatched: !waitsDispatch,
+          ...(cashHanded ? { cashHandedAmount: cashHanded.toString(), cashHandedLines: input.cashHandedLines } : {}),
         },
       },
     });
@@ -1568,6 +1654,28 @@ export async function cancelSaleOrderTx(
     }
   }
 
+  // Venta con efectivo entregado en vez del producto: al anular, ese efectivo vuelve a la
+  // gaveta si la caja de la venta sigue abierta. Con la caja ya cerrada no se toca el cierre.
+  let cashHandedReturned: "RETURNED_TO_DRAWER" | "SESSION_CLOSED_NOT_RETURNED" | null = null;
+  if (order.cashHandedAmount.gt(0) && postedPayments[0]) {
+    const handedSession = await tx.cashSession.findUnique({ where: { id: postedPayments[0].cashSessionId }, select: { id: true, status: true } });
+    if (handedSession?.status === CashSessionStatus.OPEN) {
+      await tx.cashMovement.create({
+        data: {
+          cashSessionId: handedSession.id,
+          type: CashMovementType.CASH_IN,
+          amount: order.cashHandedAmount,
+          reason: `Anulación orden ${order.orderNumber} — regresa el efectivo que se le había entregado al cliente`,
+          createdByUserId: input.actorUserId,
+        },
+      });
+      cashSessionIds.add(handedSession.id);
+      cashHandedReturned = "RETURNED_TO_DRAWER";
+    } else {
+      cashHandedReturned = "SESSION_CLOSED_NOT_RETURNED";
+    }
+  }
+
   for (const cashSessionId of cashSessionIds) {
     await syncCashSessionSnapshotTx(tx, cashSessionId);
   }
@@ -1625,6 +1733,7 @@ export async function cancelSaleOrderTx(
         // cancellation-cash-policy.ts.
         cashRefundHandling: input.cashRefundHandling ?? null,
         cashHandling: cashHandlingResults,
+        ...(cashHandedReturned ? { cashHandedAmount: order.cashHandedAmount.toString(), cashHandedReturned } : {}),
         inventoryReversalsCount: inventoryReversals.length,
         inventoryReversals,
         cancelledByUserId: input.actorUserId,

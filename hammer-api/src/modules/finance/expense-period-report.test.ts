@@ -97,6 +97,7 @@ function buildFakeDb(opts: {
     payment: { findMany: async () => [] },
     refund: { findMany: async () => [] },
     inventoryMovement: { findMany: async () => [] },
+    saleOrder: { findMany: async () => [] },
     purchaseOrder: { findMany: async () => [] },
     cashSession: { findMany: async () => [] },
   } as never;

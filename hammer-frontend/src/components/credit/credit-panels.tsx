@@ -27,8 +27,10 @@ export type CreditInvoice = {
   termsDays: number;
   daysSinceSale: number;
   overdue: boolean;
+  /** Se le dio este efectivo en vez de parte del producto (esa parte no salió del inventario). */
+  cashHanded?: number;
   /** Lo que se llevó en esa factura. */
-  lines?: { name: string; unit: string; brand: string | null; quantity: number; amount: number }[];
+  lines?: { name: string; unit: string; brand: string | null; quantity: number; /** De esa cantidad, cuánto fue en efectivo. */ cashQuantity?: number; amount: number }[];
 };
 
 export type PendingPickup = {
@@ -153,8 +155,11 @@ function InvoiceRow({ inv, branchId, showBranch, onChanged }: { inv: CreditInvoi
             {showBranch ? `${inv.branchCode} · ` : ""}{inv.orderNumber}{inv.customerPhone ? ` · ${inv.customerPhone}` : ""}{inv.pendingPickup ? " · retira después" : ""}
           </p>
           <p className="text-xs"><DueLabel inv={inv} /></p>
+          {inv.cashHanded ? (
+            <p className="text-xs font-semibold text-[var(--color-warning-700)]" data-testid="credit-invoice-cash-handed">Se le dieron {money(inv.cashHanded)} en efectivo en vez de producto</p>
+          ) : null}
           {lines.length > 0 && !showLines ? (
-            <p className="line-clamp-2 text-xs text-[var(--color-text-secondary)]">{lines.map((l) => `${qty2(l.quantity)} ${l.name}`).join(", ")}</p>
+            <p className="line-clamp-2 text-xs text-[var(--color-text-secondary)]">{lines.map((l) => `${qty2(l.quantity)} ${l.name}${l.cashQuantity ? ` (${qty2(l.cashQuantity)} en efectivo)` : ""}`).join(", ")}</p>
           ) : null}
           {lines.length > 0 ? (
             <button type="button" aria-expanded={showLines} className="min-h-9 text-xs font-semibold text-[var(--color-info-700)] hover:underline" onClick={() => setShowLines((v) => !v)}>
@@ -176,6 +181,7 @@ function InvoiceRow({ inv, branchId, showBranch, onChanged }: { inv: CreditInvoi
             <li key={i} className="flex items-baseline justify-between gap-3 py-1.5">
               <span className="min-w-0 text-[var(--color-text)]">
                 <span className="font-semibold tabular-nums">{qty2(l.quantity)} {l.unit.toLowerCase()}</span> · {l.name}{l.brand ? <span className="text-[var(--color-text-muted)]"> · {l.brand}</span> : null}
+                {l.cashQuantity ? <span className="block font-semibold text-[var(--color-warning-700)]">{l.cashQuantity >= l.quantity ? "Se lo llevó en efectivo" : `${qty2(l.cashQuantity)} en efectivo, ${qty2(l.quantity - l.cashQuantity)} entregado`}</span> : null}
               </span>
               <span className="shrink-0 tabular-nums text-[var(--color-text-secondary)]">{money(l.amount)}</span>
             </li>

@@ -139,6 +139,8 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
           credit: extras?.credit ?? null,
           pickupLater: extras?.pickupLater ?? false,
           retentionPercent: extras?.retentionPercent ?? null,
+          cashHandedAmount: extras?.cashHandedAmount ?? null,
+          cashHandedLines: extras?.cashHandedLines ?? null,
         };
         if (includeTransport) body.transportAmount = transportAmountValue;
         if (includeCutting) body.cuttingAmount = cuttingAmountValue;
@@ -165,7 +167,9 @@ export function usePosCheckout(opts: PosCheckoutOpts) {
           return;
         }
 
-        const completionMsg = extras?.credit
+        const completionMsg = extras?.cashHandedAmount
+          ? "Anotado al crédito. Entrega el efectivo: lo que se llevó en efectivo no salió del inventario. ✓"
+          : extras?.credit
           ? `Venta al crédito registrada${extras.pickupLater ? "; el cliente retira después" : ""}. ✓`
           : extras?.pickupLater || branchConfig?.enableDispatch !== false
             ? "Venta completada. Queda pendiente de entrega. ✓"

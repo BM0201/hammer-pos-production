@@ -56,6 +56,18 @@ function round2(value: number): number {
  * (SALE_OUT en el mes de la venta, RETURN_IN en el mes de la anulación),
  * sin ningún filtro de status — por eso nunca cambia retroactivamente.
  */
+/**
+ * Ventas al crédito donde el cliente se llevó efectivo en vez del producto: no hay
+ * salida de inventario, así que su costo es el efectivo entregado.
+ * shortcut: una anulada deja de contar también en su mes original; afinar con cancelledAt si llega a importar.
+ */
+function fetchCashHandedSales(branchId: string | null, start: Date, end: Date, db: DbClient) {
+  return db.saleOrder.findMany({
+    where: { ...(branchId ? { branchId } : {}), cashHandedAmount: { gt: 0 }, status: { not: "CANCELLED" }, createdAt: { gte: start, lt: end } },
+    select: { branchId: true, cashHandedAmount: true, createdAt: true },
+  });
+}
+
 export function paymentValidAsOfPeriodEnd(end: Date, branchId: string | null): Prisma.PaymentWhereInput {
   return {
     saleOrder: branchId ? { branchId } : {},
@@ -500,7 +512,7 @@ export async function computeRealPerformance(
   db: DbClient = prisma,
 ) {
   const branchFilter = branchId ? { branchId } : {};
-  const [payments, refunds, movements, branches, expenseLedger, purchasesPaidAgg, supplierPayables, cashDifferences] = await Promise.all([
+  const [payments, refunds, movements, branches, expenseLedger, purchasesPaidAgg, supplierPayables, cashDifferences, cashHandedSales] = await Promise.all([
     db.payment.findMany({
       where: {
         paidAt: { gte: start, lt: end },
@@ -545,6 +557,7 @@ export async function computeRealPerformance(
     // posteriores (ver asOf en payables.ts).
     listSupplierPayables({ branchId, onlyOpen: true, asOf: end }, db),
     fetchCashDifferences(branchId, start, end, db),
+    fetchCashHandedSales(branchId, start, end, db),
   ]);
   const overages = cashDifferences.filter((o) => num(o.differenceAmount) > 0);
   const shortages = cashDifferences.filter((o) => num(o.differenceAmount) < 0);
@@ -575,6 +588,7 @@ export async function computeRealPerformance(
     if ((SALE_OUT_TYPES as readonly string[]).includes(m.movementType)) acc(m.branchId).cogsOut += cost;
     else acc(m.branchId).cogsReturned += cost;
   }
+  for (const s of cashHandedSales) acc(s.branchId).cogsOut += num(s.cashHandedAmount);
   // prompt-gastos-semana-quincena.md Fase 2.2 — cada fila del libro ya trae
   // su `source`; se mapea a la MISMA forma de acumulador que antes (BANCO y
   // COMISION_TARJETA siguen cayendo juntas en bankExpenses — la comisión de
@@ -768,7 +782,7 @@ export async function getFinanceTrend(input: { branchId?: string | null; months?
   const { end } = managuaMonthRangeUtc(nowParts.year, nowParts.month);
 
   const branchFilter = branchId ? { branchId } : {};
-  const [payments, refunds, movements, cashExpenseMovs, payrollDisbursed, treasuryExpenseEntries, cashDifferences] = await Promise.all([
+  const [payments, refunds, movements, cashExpenseMovs, payrollDisbursed, treasuryExpenseEntries, cashDifferences, cashHandedSales] = await Promise.all([
     prisma.payment.findMany({
       where: {
         paidAt: { gte: start, lt: end },
@@ -806,6 +820,7 @@ export async function getFinanceTrend(input: { branchId?: string | null; months?
     }),
     fetchTreasuryExpenseEntries(branchId, start, end),
     fetchCashDifferences(branchId, start, end, prisma),
+    fetchCashHandedSales(branchId, start, end, prisma),
   ]);
 
   type Acc = { grossSales: number; refunds: number; cogsOut: number; cogsReturned: number; cashExpenses: number; bankExpenses: number; cardFees: number; retainedCashExpenses: number; payrollPaid: number; cashOverages: number; cashShortages: number };
@@ -832,6 +847,7 @@ export async function getFinanceTrend(input: { branchId?: string | null; months?
     if ((SALE_OUT_TYPES as readonly string[]).includes(m.movementType)) b.cogsOut += cost;
     else b.cogsReturned += cost;
   }
+  for (const s of cashHandedSales) { const b = at(s.createdAt); if (b) b.cogsOut += num(s.cashHandedAmount); }
   for (const e of cashExpenseMovs) { const b = at(e.createdAt); if (b) b.cashExpenses += num(e.amount); }
   for (const d of payrollDisbursed) { const b = at(d.paidAt); if (b) b.payrollPaid += payrollEmployerCostPaid(d); }
   // unattributed (cuenta central sin sucursal) queda fuera de la serie por

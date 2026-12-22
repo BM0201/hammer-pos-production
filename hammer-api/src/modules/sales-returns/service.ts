@@ -320,7 +320,8 @@ export async function requestSaleReturn(input: RequestSaleReturnInput, actor: Ac
       if (!line) throw new Error("SALE_RETURN_LINE_NOT_IN_ORDER");
       const requestedQty = new Prisma.Decimal(item.quantity);
       const previousQty = alreadyReturned.get(line.id) ?? new Prisma.Decimal(0);
-      if (previousQty.add(requestedQty).gt(line.quantity)) throw new Error("SALE_RETURN_QUANTITY_EXCEEDS_SOLD");
+      // Lo que se llevó en efectivo nunca salió: solo se puede devolver lo que sí se entregó.
+      if (previousQty.add(requestedQty).gt(line.quantity.sub(line.cashHandedQuantity))) throw new Error("SALE_RETURN_QUANTITY_EXCEEDS_SOLD");
       const refundableAmount = calculateRefundableAmount({
         quantity: requestedQty,
         originalQuantity: line.quantity,
