@@ -182,7 +182,7 @@ export default function CashDestinationPage() {
             <Clock className="mx-auto mb-2 h-6 w-6 text-[var(--color-warning-700)]" aria-hidden="true" />
             <p className="text-sm font-semibold text-[var(--color-text)]">Primero cuenta la gaveta</p>
             <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--color-text-muted)]">
-              Es hora del conteo de cierre. Cuenta billete por billete y cierra la caja; después decides el destino del dinero.
+              Es hora del conteo de cierre. Cuenta billete por billete y cierra la caja. El sencillo se queda y el resto queda guardado en la sucursal.
             </p>
             <Link href="/app/branch/cash?cerrar=1" className={`${components.button.base} ${components.button.primary} ${components.button.sizes.sm} mt-4`}>
               Contar la gaveta

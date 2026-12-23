@@ -591,6 +591,8 @@ export async function closeCashSession(input: {
   closingAmount: number;
   countedUsdAmount?: number | null;
   notes?: string | null;
+  cashFundAmount?: number | null;
+  cashFundNote?: string | null;
   actorUserId: string;
   allowedThreshold?: number;
 }) {
@@ -719,6 +721,17 @@ export async function closeCashSession(input: {
       },
     });
     await refreshOperationalDaySummaryTx(tx, session.operationalDayId);
+
+    // Cierre en un paso: el sencillo se queda en la gaveta y el resto queda guardado en la
+    // sucursal, sin preguntar. Si alguien se llevó dinero, se corrige después (declareCashDestinationTx).
+    await createAutoDefaultedDeclarationTx(tx, {
+      cashSessionId: session.id,
+      branchId: session.physicalCashBox.branchId,
+      countedCashAmount: countedCash,
+      actorUserId: input.actorUserId,
+      cashFundAmount: input.cashFundAmount,
+      notes: input.cashFundNote,
+    });
 
     await tx.auditLog.create({
       data: {

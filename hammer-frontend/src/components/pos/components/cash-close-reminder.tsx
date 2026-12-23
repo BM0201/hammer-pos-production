@@ -97,7 +97,7 @@ export function CashCloseReminder({ closeAt, countFrom, cashSessionId, branchId 
             "Anota primero lo que se pagó con la gaveta hoy: Caja › Salida de dinero de la caja.",
             "Cuenta la gaveta billete por billete: cuántos de C$500, de C$100…",
             "Cierra la caja con ese total. Lo que debía haber se ve después.",
-            "Decide el destino: entregarlo, depositarlo o dejarlo en caja.",
+            "El sencillo se queda y el resto queda guardado. Si alguien se llevó dinero, lo anotas al cerrar.",
           ].map((step, i) => (
             <li key={step} className="flex items-start gap-2.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-alt)] text-xs font-bold text-[var(--color-text)]">{i + 1}</span>

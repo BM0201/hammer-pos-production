@@ -2057,20 +2057,32 @@ export async function declareCashDestination(input: DeclareCashDestinationInput)
  * cashSessionId (upsert/ON CONFLICT no siempre lanza P2002), así que el
  * lock es la defensa real; el catch de P2002 más abajo queda como respaldo.
  */
+/** "Todo se queda" (sin entrega ni depósito) y hecha hace menos de un día: todavía se puede corregir. */
+export function isRetainOnlyAndRecent(
+  declaration: { handOverAmount: { toString(): string } | number; depositAmount: { toString(): string } | number; createdAt: Date },
+  now: Date = new Date(),
+): boolean {
+  return Number(declaration.handOverAmount) === 0 && Number(declaration.depositAmount) === 0 && now.getTime() - declaration.createdAt.getTime() < 24 * 60 * 60 * 1000;
+}
+
 export async function declareCashDestinationTx(tx: Prisma.TransactionClient, input: DeclareCashDestinationInput) {
     await tx.$queryRaw`SELECT id FROM "CashSession" WHERE id = ${input.cashSessionId} FOR UPDATE`;
 
     const session = await tx.cashSession.findUniqueOrThrow({ where: { id: input.cashSessionId } });
-    if (session.status !== "CLOSED") {
+    // AUTO_CLOSED = caja cerrada sola ya contada: vale igual que una cerrada a mano.
+    if (session.status !== "CLOSED" && session.status !== "AUTO_CLOSED") {
       throw new Error("CASH_SESSION_NOT_CLOSED: la declaración de destino se hace sobre una sesión ya cerrada");
     }
     const existing = await tx.cashDestinationDeclaration.findUnique({ where: { cashSessionId: input.cashSessionId } });
+    // El cierre guarda solo "todo se queda". Esa declaración se puede corregir el mismo día
+    // ("alguien se llevó dinero"); una con entrega o depósito ya movió dinero y no se toca.
+    const replaceable = existing != null && (existing.isAutoDefaulted || isRetainOnlyAndRecent(existing));
     // Una declaración AUTO-DEFAULTED (creada por el sistema al revisar una
     // caja auto-cerrada, sin que nadie eligiera nada) sí se puede
     // reemplazar por la real — es exactamente lo que el doc pide: "queda
     // pendiente de declaración real en la revisión de esa caja". Una
     // declaración real ya hecha por una persona, no.
-    if (existing && !existing.isAutoDefaulted) {
+    if (existing && !replaceable) {
       throw new Error("DECLARATION_ALREADY_EXISTS: esta sesión ya tiene una declaración de destino");
     }
 
@@ -2135,6 +2147,22 @@ export async function declareCashDestinationTx(tx: Prisma.TransactionClient, inp
       throw error;
     }
 
+    // Al reemplazar, lo que la declaración anterior metió a la caja fuerte sale primero: sin esto quedaba dos veces.
+    const previousRetain = existing ? Number(existing.retainAmount) : 0;
+    if (previousRetain > 0) {
+      const safe = await findSafeAccountForBranch(tx, existing!.branchId);
+      if (safe) {
+        await createTreasuryEntryTx(tx, {
+          accountId: safe.id,
+          direction: "OUT",
+          amount: previousRetain,
+          entryType: "RECONCILIATION",
+          counterpartyType: "INTERNAL",
+          createdByUserId: input.declaredByUserId,
+          notes: `Reemplazo de la declaración de cierre ${declaration.id}`,
+        });
+      }
+    }
     await writeDeclarationLedgerEntriesTx(tx, declaration, input.declaredByUserId);
 
     // Auditoría movida de logAuditEvent (global, no transaccional) a

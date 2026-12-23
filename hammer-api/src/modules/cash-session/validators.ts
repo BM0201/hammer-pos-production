@@ -24,6 +24,9 @@ export const closeCashSessionSchema = z.object({
   /** Dólares contados: aparte, no suman a closingAmount (córdobas). */
   countedUsdAmount: nonNegativeMoneySchema.optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
+  /** Sencillo contado: se queda en la gaveta y con eso se abre mañana; el resto queda guardado en la sucursal. */
+  cashFundAmount: nonNegativeMoneySchema.optional().nullable(),
+  cashFundNote: z.string().trim().max(500).optional().nullable(),
 });
 
 export const reviewAutoClosedCashSessionSchema = z.object({

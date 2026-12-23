@@ -42,7 +42,7 @@ export function initialCashFund(countedAmount: number, cashFundAmount: number | 
  * (GET pending-declaration).
  */
 export function CashDestinationDeclarationModal({
-  cashSessionId, branchId, countedAmount, cashFund, onSaved,
+  cashSessionId, branchId, countedAmount, cashFund, onSaved, onCancel,
 }: {
   cashSessionId: string;
   branchId: string;
@@ -50,6 +50,8 @@ export function CashDestinationDeclarationModal({
   /** Sencillo contado por billetes al cerrar: queda fijo. Sin él (se recargó la página), se anota a mano. */
   cashFund?: { amount: number; note: string } | null;
   onSaved: () => void;
+  /** Corrección después del cierre ("alguien se llevó dinero"): el destino ya está guardado, se puede cancelar. */
+  onCancel?: () => void;
 }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccountOption[]>([]);
@@ -165,8 +167,8 @@ export function CashDestinationDeclarationModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="cash-destination-title">
       <div className="max-h-[100dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-[var(--color-surface)] p-5 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl" data-testid="cash-destination-declaration">
         <div>
-          <h3 id="cash-destination-title" className="text-base font-semibold text-[var(--color-text)]">¿Dónde queda el dinero?</h3>
-          <p className="text-sm text-[var(--color-text-muted)]">Contaste {money(countedAmount)}. El sencillo se queda; asigna el resto antes de seguir.</p>
+          <h3 id="cash-destination-title" className="text-base font-semibold text-[var(--color-text)]">{onCancel ? "¿Quién se llevó dinero?" : "¿Dónde queda el dinero?"}</h3>
+          <p className="text-sm text-[var(--color-text-muted)]">{onCancel ? `Contaste ${money(countedAmount)}. Anota cuánto se llevaron y quién; lo demás queda guardado.` : `Contaste ${money(countedAmount)}. El sencillo se queda; asigna el resto antes de seguir.`}</p>
         </div>
 
         {postponements.length > 0 && (
@@ -300,6 +302,11 @@ export function CashDestinationDeclarationModal({
         <Button variant="success" className="w-full" onClick={() => void submit()} disabled={!canConfirm} loading={saving} icon={<Check className="h-4 w-4" />}>
           Confirmar destino
         </Button>
+        {onCancel ? (
+          <Button variant="secondary" className="w-full" onClick={onCancel} disabled={saving}>
+            Cancelar
+          </Button>
+        ) : null}
       </div>
     </div>
   );

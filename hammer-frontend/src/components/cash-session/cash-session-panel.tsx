@@ -31,7 +31,7 @@ type ActiveSession = {
   usdToNioRate?: number | null;
 };
 
-type CloseResult = { counted: number; expected: number; difference: number; sales: number; cashFund: number; opening: number | null; usd: number; expectedUsd: number; usdRate: number | null };
+type CloseResult = { counted: number; expected: number; difference: number; sales: number; cashFund: number; opening: number | null; usd: number; expectedUsd: number; usdRate: number | null; /** Para corregir el destino si alguien se llevó dinero; null cuando ya se corrigió. */ declaration: Declaration | null };
 type LastCashFund = { amount: number; note: string | null; declaredAt: string; setByMaster?: boolean };
 type Declaration = { cashSessionId: string; countedAmount: number; cashFund?: { amount: number; note: string } | null };
 
@@ -277,7 +277,7 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
     setBusyAction("close");
     setNotice(null);
     const sessionId = session.id;
-    const result = await post("/api/cashier/cash-sessions/close", { cashSessionId: sessionId, closingAmount: counted, countedUsdAmount: count.usd > 0 ? count.usd : null });
+    const result = await post("/api/cashier/cash-sessions/close", { cashSessionId: sessionId, closingAmount: counted, countedUsdAmount: count.usd > 0 ? count.usd : null, cashFundAmount: count.cashFund, cashFundNote: count.cashFundNote || null });
     if (!result.ok) {
       setNotice({ tone: "error", text: result.text });
       setBusyAction(null);
@@ -285,13 +285,12 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
     }
     const data = unwrapApiData(result.json) as { status?: string; expectedCash?: number; expectedUsd?: number; difference?: number; countedUsdRate?: number | string | null; openingAmount?: number | string } | null;
     if (data?.status === "AUTO_CLOSED_PENDING_REVIEW") {
-      setNotice({ tone: "info", text: "La caja quedó pendiente de revisión por Master." });
+      setNotice({ tone: "info", text: "La caja quedó pendiente de revisión." });
     } else {
-      setDeclaration({ cashSessionId: sessionId, countedAmount: counted, cashFund: { amount: count.cashFund, note: count.cashFundNote } });
       const expectedCash = Number(data?.expectedCash ?? counted);
       const opening = data?.openingAmount != null ? Number(data.openingAmount) : null;
       // La diferencia la da el servidor: ya trae los dólares a la tasa.
-      setCloseResult({ counted, expected: expectedCash, difference: data?.difference ?? countDifference(counted, expectedCash), sales: count.sales, cashFund: count.cashFund, opening, usd: count.usd, expectedUsd: Number(data?.expectedUsd ?? 0), usdRate: data?.countedUsdRate != null ? Number(data.countedUsdRate) : null });
+      setCloseResult({ counted, expected: expectedCash, difference: data?.difference ?? countDifference(counted, expectedCash), sales: count.sales, cashFund: count.cashFund, opening, usd: count.usd, expectedUsd: Number(data?.expectedUsd ?? 0), usdRate: data?.countedUsdRate != null ? Number(data.countedUsdRate) : null, declaration: { cashSessionId: sessionId, countedAmount: count.total, cashFund: { amount: count.cashFund, note: count.cashFundNote } } });
       setOpeningAmount(count.cashFund > 0 ? count.cashFund.toFixed(2) : "0");
     }
     await refresh().catch(() => undefined);
@@ -308,7 +307,7 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
       // Mismo resultado que un cierre: lo contado contra lo que debía haber, y se abre con el sencillo contado.
       const data = unwrapApiData(result.json) as { expectedCash?: number; difference?: number; countedUsdRate?: number | string | null; openingAmount?: number | string; expectedUsdAmount?: number | string | null } | null;
       const expected = Number(data?.expectedCash ?? count.total);
-      setCloseResult({ counted: count.total, expected, difference: data?.difference ?? countDifference(count.total, expected), sales: count.sales, cashFund: count.cashFund, opening: data?.openingAmount != null ? Number(data.openingAmount) : null, usd: count.usd, expectedUsd: Number(data?.expectedUsdAmount ?? 0), usdRate: data?.countedUsdRate != null ? Number(data.countedUsdRate) : null });
+      setCloseResult({ counted: count.total, expected, difference: data?.difference ?? countDifference(count.total, expected), sales: count.sales, cashFund: count.cashFund, opening: data?.openingAmount != null ? Number(data.openingAmount) : null, usd: count.usd, expectedUsd: Number(data?.expectedUsdAmount ?? 0), usdRate: data?.countedUsdRate != null ? Number(data.countedUsdRate) : null, declaration: { cashSessionId: sessionId, countedAmount: count.total, cashFund: { amount: count.cashFund, note: count.cashFundNote } } });
       setOpeningAmount(count.cashFund > 0 ? count.cashFund.toFixed(2) : "0");
       await refresh().catch(() => undefined);
     }
@@ -382,8 +381,8 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
               {closePhase !== "none" && closeAt ? (
                 <p className="rounded-xl border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] px-3 py-2 text-sm font-medium text-[var(--color-warning-700)]" data-testid="cash-close-soon">
                   {closePhase === "soon"
-                    ? `Antes de las ${fmtTimeShort(closeAt)}, cuando la caja se cierra sola: cuenta la gaveta billete por billete y luego decide el destino del dinero.`
-                    : `Pasó la hora de cierre (${fmtTimeShort(closeAt)}). Cuenta la gaveta y cierra antes de que el sistema la cierre sin destino.`}
+                    ? `Antes de las ${fmtTimeShort(closeAt)}, cuando la caja se cierra sola: cuenta la gaveta billete por billete y cierra. El sencillo se queda y el resto queda guardado.`
+                    : `Pasó la hora de cierre (${fmtTimeShort(closeAt)}). Cuenta la gaveta y cierra antes de que el sistema la cierre sola.`}
                 </p>
               ) : null}
               <p className="text-xs text-[var(--color-text-muted)]">
@@ -437,7 +436,7 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
           </div>
         ) : (
           <div className="space-y-4">
-          {closeResult ? <CloseResultCard result={closeResult} /> : null}
+          {closeResult ? <CloseResultCard result={closeResult} onTookMoney={() => setDeclaration(closeResult.declaration)} /> : null}
           <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <label className="block">
               <span className="mb-1 block text-sm text-[var(--color-text-muted)]">
@@ -499,7 +498,14 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
           branchId={branchId}
           countedAmount={declaration.countedAmount}
           cashFund={declaration.cashFund}
-          onSaved={() => { setDeclaration(null); void refresh().catch(() => undefined); }}
+          onSaved={() => {
+            setDeclaration(null);
+            // Ya corregido: el botón "Alguien se llevó dinero" no vuelve a salir para este cierre.
+            setCloseResult((r) => (r ? { ...r, declaration: null } : r));
+            void refresh().catch(() => undefined);
+          }}
+          // Abierta desde el resultado del cierre: el destino ya quedó guardado, así que se puede cancelar.
+          onCancel={closeResult?.declaration === declaration ? () => setDeclaration(null) : undefined}
         />
       )}
     </div>
@@ -507,7 +513,7 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
 }
 
 /** Lo contado contra lo que debía haber: se ve recién después de cerrar. */
-function CloseResultCard({ result }: { result: CloseResult }) {
+function CloseResultCard({ result, onTookMoney }: { result: CloseResult; onTookMoney: () => void }) {
   const { counted, expected, difference, sales, cashFund, opening, usd, expectedUsd, usdRate } = result;
   const usdDifference = countDifference(usd, expectedUsd);
   const tone = difference === 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-danger-700)]";
@@ -550,6 +556,23 @@ function CloseResultCard({ result }: { result: CloseResult }) {
       {difference !== 0 || usdDifference !== 0 ? (
         <p className="text-xs text-[var(--color-text-muted)]">La diferencia quedó registrada; Master la revisa en Día Operativo 360.</p>
       ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] px-3 py-2" data-testid="cash-close-destination">
+        <p className="text-xs text-[var(--color-text-secondary)]">
+          {result.declaration
+            ? `El sencillo (${money(cashFund)}) queda en la gaveta y ${money(Math.max(0, countDifference(counted, cashFund)))} quedan guardados en la sucursal.`
+            : "Destino del dinero corregido."}
+        </p>
+        {result.declaration ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm font-semibold text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-alt)]"
+            onClick={onTookMoney}
+            data-testid="cash-close-took-money"
+          >
+            Alguien se llevó dinero
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1040,6 +1040,9 @@ const server = http.createServer(async (req, res) => {
     const difference = Math.round((countedCash - expectedCash) * 100) / 100;
     cash.status = "CLOSED";
     cash.counted = countedCash;
+    // Igual que el servidor real: el cierre guarda el destino solo (sencillo en la gaveta, el resto guardado).
+    cash.declared = true;
+    if (body.cashFundAmount != null) mockLastCashFund = { amount: Number(body.cashFundAmount), note: (body.cashFundNote as string | null) ?? null, declaredAt: new Date().toISOString() };
     return ok(res, { status: "CLOSED", openingAmount: cash.opening, expectedCash, countedCash, difference, expectedUsd: cash.usdPayments ?? 0, countedUsd: Number(body.countedUsdAmount ?? 0), ...(difference !== 0 ? { warning: { code: "CASH_DIFFERENCE_RECORDED", difference, threshold: 0 } } : {}) });
   }
   // Destino del efectivo al cerrar: obligatorio; si se recarga sin declarar, Caja lo vuelve a pedir.
