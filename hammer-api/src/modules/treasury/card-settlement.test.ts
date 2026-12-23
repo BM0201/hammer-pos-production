@@ -82,7 +82,7 @@ test("LA QUE IMPORTA — liquidación con comisión: SETTLEMENT baja el bruto, b
 
   const settlementOut = treasuryEntries.find((e) => e.entryType === "CARD_SETTLEMENT" && e.direction === "OUT")!;
   assert.equal(settlementOut.accountId, SETTLEMENT_ACCOUNT_ID);
-  assert.equal(settlementOut.amount, 5000);
+  assert.equal(settlementOut.amount, 4850);
   assert.equal(settlementOut.counterpartyType, "ACQUIRER");
 
   const bankIn = treasuryEntries.find((e) => e.entryType === "CARD_SETTLEMENT" && e.direction === "IN")!;
@@ -96,6 +96,9 @@ test("LA QUE IMPORTA — liquidación con comisión: SETTLEMENT baja el bruto, b
   assert.equal(feeEntry.amount, 150);
   assert.equal(feeEntry.counterpartyType, "ACQUIRER");
   assert.equal(feeEntry.transferId, null, "la comisión sale del sistema, no se transfiere a ningún lado");
+
+  const leftSettlement = treasuryEntries.filter((e) => e.accountId === SETTLEMENT_ACCOUNT_ID && e.direction === "OUT").reduce((sum, e) => sum + Number(e.amount), 0);
+  assert.equal(leftSettlement, 5000, "de Por liquidar sale el bruto una sola vez: neto + comisión");
 });
 
 test("sin comisión (feeAmount=0 o ausente): solo dos filas, neto = bruto", async () => {

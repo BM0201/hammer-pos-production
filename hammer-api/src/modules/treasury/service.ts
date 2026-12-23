@@ -1539,7 +1539,8 @@ export async function confirmCardSettlementTx(tx: Prisma.TransactionClient, inpu
   const { transferId } = await createInternalTransferTx(tx, {
     fromAccountId: input.settlementAccountId,
     toAccountId: input.bankAccountId,
-    fromAmount: input.grossAmount,
+    // Sale el neto: la comisión sale aparte abajo (CARD_FEE). Con el bruto aquí la comisión se restaba dos veces.
+    fromAmount: netAmount,
     toAmount: netAmount,
     entryType: "CARD_SETTLEMENT",
     counterpartyType: "ACQUIRER",
@@ -2234,15 +2235,17 @@ async function writeDeclarationLedgerEntriesTx(
  */
 export async function createAutoDefaultedDeclarationTx(
   tx: Prisma.TransactionClient,
-  input: { cashSessionId: string; branchId: string; countedCashAmount: number; actorUserId: string },
+  input: { cashSessionId: string; branchId: string; countedCashAmount: number; actorUserId: string; cashFundAmount?: number | null; notes?: string | null },
 ) {
   const existing = await tx.cashDestinationDeclaration.findUnique({ where: { cashSessionId: input.cashSessionId } });
   if (existing) return existing;
 
   const branch = await tx.branch.findUniqueOrThrow({ where: { id: input.branchId }, select: { cashFundAmount: true } });
+  // Con el sencillo contado en la revisión, la declaración vale como la de un cierre a mano: ese sencillo abre mañana.
+  const fundCounted = input.cashFundAmount != null;
   const decomposition = decomposeRetainedAmount(
     Math.max(0, input.countedCashAmount),
-    branch.cashFundAmount ? Number(branch.cashFundAmount) : null,
+    declaredCashFund(input.cashFundAmount, branch.cashFundAmount ? Number(branch.cashFundAmount) : null),
   );
 
   const declaration = await tx.cashDestinationDeclaration.create({
@@ -2256,7 +2259,8 @@ export async function createAutoDefaultedDeclarationTx(
       retainCashFundPortion: decomposition.cashFundPortion,
       retainAwaitingDepositPortion: decomposition.awaitingDepositPortion,
       awaitingDepositLocation: "DRAWER",
-      isAutoDefaulted: true,
+      notes: input.notes ?? null,
+      isAutoDefaulted: !fundCounted,
     },
   });
 

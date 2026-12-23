@@ -48,7 +48,6 @@ import {
   History,
   Merge,
   ScrollText,
-  ReceiptText,
   Camera,
   PiggyBank,
   NotebookPen,
@@ -119,7 +118,6 @@ const MASTER_NAV: NavSection[] = [
     items: [
       { href: "/app/master/operations", label: "Día Operativo 360", icon: ClipboardList, capabilities: [CAPABILITIES.MASTER_DASHBOARD_VIEW, CAPABILITIES.OPERATIONS_VIEW] },
       { href: "/app/master/cash-boxes", label: "Cajas", icon: Wallet, capabilities: [CAPABILITIES.MASTER_ACCESS] },
-      { href: "/app/master/cash-closure-reports", label: "Cierres de Caja", icon: ReceiptText, capabilities: [CAPABILITIES.FINANCE_VIEW] },
     ],
   },
   {

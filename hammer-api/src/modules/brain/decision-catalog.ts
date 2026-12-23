@@ -131,20 +131,20 @@ const RAW_CATALOG: Record<string, DecisionCatalogEntry> = {
   CONVERT_REORDER_ALERT_TO_TRANSFER: { label: "Convertir alerta a traslado", area: "REORDER", resolution: "EXECUTABLE", cta: "Ejecutar", href: () => "/app/master/transfers" },
 
   // ── Caja ──
-  REVIEW_CASH_SESSION: { label: "Caja con diferencia sin justificar", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/cash-closure-reports" },
-  RECALCULATE_CASH_SESSION: { label: "Recalcular snapshot de caja", area: "CASH", resolution: "EXECUTABLE", cta: "Ejecutar", href: () => "/app/master/cash-closure-reports" },
-  REVIEW_CASH_CLOSURE: { label: "Cierre de caja a revisar", area: "CASH", resolution: "IN_MODULE", cta: "Abrir cierres", href: () => "/app/master/cash-closure-reports" },
-  REVIEW_PAYMENT_DUPLICATE: { label: "Posible pago duplicado", area: "CASH", resolution: "IN_MODULE", cta: "Abrir cierres", href: () => "/app/master/cash-closure-reports" },
-  REQUIRE_CASH_REVIEW: { label: "Requiere revisión de caja", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/cash-closure-reports" },
+  REVIEW_CASH_SESSION: { label: "Caja con diferencia sin justificar", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/operations" },
+  RECALCULATE_CASH_SESSION: { label: "Recalcular snapshot de caja", area: "CASH", resolution: "EXECUTABLE", cta: "Ejecutar", href: () => "/app/master/operations" },
+  REVIEW_CASH_CLOSURE: { label: "Cierre de caja a revisar", area: "CASH", resolution: "IN_MODULE", cta: "Abrir día operativo", href: () => "/app/master/operations" },
+  REVIEW_PAYMENT_DUPLICATE: { label: "Posible pago duplicado", area: "CASH", resolution: "IN_MODULE", cta: "Abrir día operativo", href: () => "/app/master/operations" },
+  REQUIRE_CASH_REVIEW: { label: "Requiere revisión de caja", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/operations" },
   REFRESH_OPERATIONAL_DAY: { label: "Refrescar resumen de Día Operativo", area: "CASH", resolution: "EXECUTABLE", cta: "Ejecutar", href: () => "/app/master/operations" },
   // prompt-completo-pendientes-2026-10.md Parte A 1.1 — estos 4 tipos ya se
   // emitían (cash-session/service.ts, treasury/service.ts) sin estar
   // catalogados: caían en el fallback genérico "Revisar" sin enlace.
-  CASH_SESSION_CLOSE_DISCREPANCY: { label: "Descuadre al cerrar caja", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/cash-closure-reports" },
+  CASH_SESSION_CLOSE_DISCREPANCY: { label: "Descuadre al cerrar caja", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/operations" },
   REVIEW_BANK_DEPOSIT_SHORTFALL: { label: "Depósito corto vs. custodia", area: "CASH", resolution: "IN_MODULE", cta: "Abrir Tesorería", href: () => "/app/master/treasury" },
   REVIEW_BANK_DEPOSIT_ACCOUNT_MISMATCH: { label: "Depósito en cuenta distinta a la declarada", area: "CASH", resolution: "IN_MODULE", cta: "Abrir Tesorería", href: () => "/app/master/treasury" },
   REVIEW_CASH_EXPENSES_EXCEED_RETAINED: { label: "Gastos con efectivo retenido superan lo declarado", area: "CASH", resolution: "IN_MODULE", cta: "Abrir Tesorería", href: () => "/app/master/treasury" },
-  REVIEW_CASH_CANCELLATION_FOLLOWUP: { label: "Anulación con efectivo de caja cerrada", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/cash-closure-reports" },
+  REVIEW_CASH_CANCELLATION_FOLLOWUP: { label: "Anulación con efectivo de caja cerrada", area: "CASH", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/operations" },
 
   // ── Seguridad / cámaras ──
   REVIEW_CAMERA_HEALTH: { label: "Cámara con falla", area: "SECURITY", resolution: "ACKNOWLEDGE", cta: "Ya lo revisé", href: () => "/app/master/cameras" },

@@ -59,6 +59,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       countedCashAmount: parsed.data.countedCashAmount,
       countedUsdAmount: parsed.data.countedUsdAmount,
       note: parsed.data.note,
+      cashFundAmount: parsed.data.cashFundAmount,
+      cashFundNote: parsed.data.cashFundNote,
       actorUserId: session.userId,
     });
 

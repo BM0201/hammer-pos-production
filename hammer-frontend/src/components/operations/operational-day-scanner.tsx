@@ -29,7 +29,6 @@ type ForceCleanupResult = {
 
 type ActionKey =
   | "closeStaleOpenCashSessions"
-  | "resolveAutoClosedPendingReview"
   | "refreshOperationalDaySummaries";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
@@ -39,7 +38,7 @@ const money = (v: number | null | undefined) => formatMoney(v);
 const fmtDate = (iso: string | null) => (iso ? fmtDateTime(iso) : "—");
 
 type Finding = {
-  key: ActionKey;
+  key: string;
   count: number;
   title: string;
   explanation: string;
@@ -53,7 +52,7 @@ function buildFindings(d: ForceCleanupDiagnosis): Finding[] {
 
   if (d.autoClosedPendingReviewSessions.length > 0) {
     findings.push({
-      key: "resolveAutoClosedPendingReview",
+      key: "autoClosedPendingReview",
       count: d.autoClosedPendingReviewSessions.length,
       severity: "warning",
       title: "Cierres de caja pendientes de revisión",
@@ -61,7 +60,7 @@ function buildFindings(d: ForceCleanupDiagnosis): Finding[] {
         "Una o más cajas fueron auto-cerradas y siguen marcadas como “Pendiente de revisión”. " +
         "Mientras estén así, el día no se puede aprobar y aparecen como bloqueo.",
       recommendation:
-        "Forzar la resolución acepta el efectivo esperado como contado y finaliza la sesión (estado AUTO_CLOSED).",
+        "Esto no se fuerza: hay que contar la caja, en la Caja de la sucursal o en el Centro de mando.",
       details: d.autoClosedPendingReviewSessions.map(
         (s) => `Caja ${s.physicalCashBoxCode} · auto-cerrada ${fmtDate(s.autoClosedAt)} · esperado ${money(s.expectedCashAmount)}`,
       ),
@@ -111,7 +110,6 @@ export function OperationalDayScanner({
   const [note, setNote] = useState("");
   const [actions, setActions] = useState<Record<ActionKey, boolean>>({
     closeStaleOpenCashSessions: true,
-    resolveAutoClosedPendingReview: true,
     refreshOperationalDaySummaries: true,
   });
 
@@ -186,7 +184,6 @@ export function OperationalDayScanner({
 
   const actionLabels: Record<ActionKey, string> = {
     closeStaleOpenCashSessions: "Cerrar cajas abiertas (días anteriores)",
-    resolveAutoClosedPendingReview: "Resolver cierres pendientes de revisión",
     refreshOperationalDaySummaries: "Refrescar resumen del día actual",
   };
 

@@ -12,7 +12,6 @@ const forceCleanupSchema = z.object({
   note: z.string().trim().max(2000).default(""),
   actions: z.object({
     closeStaleOpenCashSessions: z.boolean().optional(),
-    resolveAutoClosedPendingReview: z.boolean().optional(),
     refreshOperationalDaySummaries: z.boolean().optional(),
   }),
 });

@@ -302,7 +302,7 @@ export function CashSessionPanel({ branchId }: { branchId: string }) {
     if (busyAction) return false;
     setBusyAction("review");
     setNotice(null);
-    const result = await post(`/api/branch/cash/sessions/${sessionId}/review-auto-close`, { countedCashAmount: count.total, note, countedUsdAmount: count.usd });
+    const result = await post(`/api/branch/cash/sessions/${sessionId}/review-auto-close`, { countedCashAmount: count.total, note, countedUsdAmount: count.usd, cashFundAmount: count.cashFund, cashFundNote: count.cashFundNote || null });
     setNotice(result.ok ? { tone: "success", text: "Revisión registrada. Ya puedes abrir la caja." } : { tone: "error", text: result.text });
     if (result.ok) {
       // Mismo resultado que un cierre: lo contado contra lo que debía haber, y se abre con el sencillo contado.

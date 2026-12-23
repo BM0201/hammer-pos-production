@@ -32,6 +32,9 @@ export const reviewAutoClosedCashSessionSchema = z.object({
   /** Dólares contados: obligatorio cuando la caja tenía dólares al cerrarse sola. */
   countedUsdAmount: nonNegativeMoneySchema.optional().nullable(),
   note: z.string().trim().max(1000).optional().nullable(),
+  /** Sencillo contado en la revisión: con esto se abre mañana, igual que en un cierre a mano. */
+  cashFundAmount: nonNegativeMoneySchema.optional().nullable(),
+  cashFundNote: z.string().trim().max(500).optional().nullable(),
 }).superRefine((value, ctx) => {
   if (value.countedCashAmount === undefined) {
     ctx.addIssue({

@@ -42,9 +42,9 @@ import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-car
 import { AttendanceTodayCard } from "@/components/payroll/attendance-today-card";
 import { ApprovalsQueue } from "@/components/approvals/approvals-queue";
 import { MasterCreditSummaryCard } from "@/components/credit/credit-panels";
+import { CashCount, type CashCountResult } from "@/components/cash-session/cash-count";
 
 const MANAGEMENT_LINKS: { href: string; label: string; description: string; icon: LucideIcon }[] = [
-  { href: "/app/master/cash-closure-reports", label: "Cierres de Caja", description: "Revisar y aprobar cierres", icon: Wallet },
   { href: "/app/master/cash-boxes", label: "Cajas Físicas", description: "Administrar cajas por sucursal", icon: Settings },
   { href: "/app/master/settings/operational-day-auto", label: "Automatización Operativa", description: "Apertura de día, cierre de cajas y cierre operativo", icon: Activity },
   { href: "/app/master/users/activity", label: "Detalle de usuarios", description: "Actividad y sesiones en detalle", icon: Activity },
@@ -1603,9 +1603,8 @@ export default function MasterCommandCenterPage() {
   const [tab, setTab] = useState<ClosureTab>("pending");
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [differenceTarget, setDifferenceTarget] = useState<CashClosure | null>(null);
-  const [differenceAmount, setDifferenceAmount] = useState("");
-  const [differenceUsd, setDifferenceUsd] = useState("");
   const [differenceNote, setDifferenceNote] = useState("");
+  const [differenceUsdRate, setDifferenceUsdRate] = useState<number | null>(null);
   const mounted = useRef(true);
 
   const load = useCallback(async (isRefresh: boolean) => {
@@ -1651,22 +1650,23 @@ export default function MasterCommandCenterPage() {
   // Sin "OK" ni monto ya puesto: lo esperado copiado como contado hacía salir cuadrada una caja que nadie contó.
   const openDifferenceModal = useCallback((row: CashClosure) => {
     setDifferenceTarget(row);
-    setDifferenceAmount("");
-    setDifferenceUsd("");
     setDifferenceNote("");
+    // El conteo muestra a cuánto equivalen los dólares, igual que en la sucursal.
+    apiFetch("/api/cashier/exchange-rate")
+      .then((r) => r.json())
+      .then((json) => {
+        const rate = Number((unwrapApiData(json) as { usdToNioRate?: number | string | null } | null)?.usdToNioRate);
+        if (mounted.current) setDifferenceUsdRate(Number.isFinite(rate) && rate > 0 ? rate : null);
+      })
+      .catch(() => undefined);
   }, []);
 
-  const submitDifference = useCallback(async () => {
+  // Mismo conteo que la sucursal (venta / sencillo / dólares): el sencillo contado es con lo que se abre mañana.
+  const submitDifference = useCallback(async (count: CashCountResult) => {
     if (!differenceTarget) return;
-    const countedCashAmount = Number(differenceAmount);
-    if (differenceAmount.trim() === "" || !Number.isFinite(countedCashAmount) || countedCashAmount < 0) { toast.error("Escribe cuánto dinero se contó"); return; }
-    if (differenceNote.trim().length < 5) { toast.error("Escribe una nota de quién contó y cuándo"); return; }
-    const hasUsd = (differenceTarget.expectedUsdAmount ?? 0) > 0;
-    const countedUsdAmount = hasUsd ? Number(differenceUsd) : null;
-    if (hasUsd && (differenceUsd.trim() === "" || !Number.isFinite(countedUsdAmount) || (countedUsdAmount as number) < 0)) { toast.error("Escribe cuántos dólares se contaron"); return; }
-    await reviewAutoClose(differenceTarget.id, { countedCashAmount, note: differenceNote.trim(), ...(hasUsd ? { countedUsdAmount } : {}) });
-    setDifferenceTarget(null); setDifferenceAmount(""); setDifferenceUsd(""); setDifferenceNote("");
-  }, [differenceAmount, differenceUsd, differenceNote, differenceTarget, reviewAutoClose]);
+    await reviewAutoClose(differenceTarget.id, { countedCashAmount: count.total, note: differenceNote.trim(), countedUsdAmount: count.usd, cashFundAmount: count.cashFund, cashFundNote: count.cashFundNote || null });
+    setDifferenceTarget(null); setDifferenceNote("");
+  }, [differenceNote, differenceTarget, reviewAutoClose]);
 
   if (loading) {
     return <p className="font-mono text-xs text-[var(--color-text-muted)] animate-pulse">Cargando Centro de Comando…</p>;
@@ -1894,16 +1894,18 @@ export default function MasterCommandCenterPage() {
 
       {/* ── Difference modal ── */}
       {differenceTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
           <div
-            className="w-full max-w-md rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]"
+            className="w-full max-w-5xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]"
             style={{ boxShadow: "0 4px 24px rgba(46,45,42,0.18)" }}
           >
             <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--color-text)]">Contar caja cerrada sola</h3>
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  {differenceTarget.branchCode} · {differenceTarget.boxName}
+                  {differenceTarget.branchCode} · {differenceTarget.boxName} · debía haber{" "}
+                  {differenceTarget.expectedCashAmount == null ? "-" : money(differenceTarget.expectedCashAmount)}
+                  {(differenceTarget.expectedUsdAmount ?? 0) > 0 ? ` y US$ ${differenceTarget.expectedUsdAmount}` : ""}
                 </p>
               </div>
               <button
@@ -1916,60 +1918,25 @@ export default function MasterCommandCenterPage() {
               </button>
             </div>
             <div className="space-y-3 px-5 py-4">
-              <div className="grid grid-cols-2 gap-3 rounded-lg bg-[var(--color-surface-alt)] p-3 text-xs">
-                <div>
-                  <p className="text-[var(--color-text-muted)]">Esperado</p>
-                  <p className="font-mono font-semibold text-[var(--color-text)]">
-                    {differenceTarget.expectedCashAmount == null ? "-" : money(differenceTarget.expectedCashAmount)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[var(--color-text-muted)]">Diferencia</p>
-                  <p className="font-mono font-semibold text-[var(--color-text)]">
-                    {differenceAmount.trim() !== "" && Number.isFinite(Number(differenceAmount)) && differenceTarget.expectedCashAmount != null
-                      ? money(Number(differenceAmount) - differenceTarget.expectedCashAmount)
-                      : "-"}
-                  </p>
-                </div>
-              </div>
-              <label className="block text-xs font-medium text-[var(--color-text-secondary)]">
-                Monto contado
-                <Input
-                  className="mt-1" type="number" min="0" step="0.01"
-                  value={differenceAmount}
-                  onChange={(event) => setDifferenceAmount(event.target.value)}
-                  disabled={reviewingId === differenceTarget.id}
-                />
-              </label>
-              {(differenceTarget.expectedUsdAmount ?? 0) > 0 && (
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)]">
-                  Dólares contados (debía haber US$ {differenceTarget.expectedUsdAmount})
-                  <Input
-                    className="mt-1" type="number" min="0" step="0.01"
-                    value={differenceUsd}
-                    onChange={(event) => setDifferenceUsd(event.target.value)}
-                    disabled={reviewingId === differenceTarget.id}
-                  />
-                </label>
-              )}
-              <label className="block text-xs font-medium text-[var(--color-text-secondary)]">
+              <label className="block max-w-xl text-xs font-medium text-[var(--color-text-secondary)]">
                 Nota
                 <textarea
-                  className="hm-input mt-1 min-h-20 w-full rounded-lg px-3 py-2"
+                  className="hm-input mt-1 min-h-16 w-full rounded-lg px-3 py-2"
                   value={differenceNote}
                   onChange={(event) => setDifferenceNote(event.target.value)}
                   placeholder="Quién contó y cuándo, y por qué no cuadra si hay diferencia"
                   disabled={reviewingId === differenceTarget.id}
                 />
               </label>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-[var(--color-border)] px-5 py-4">
-              <Button variant="secondary" size="sm" onClick={() => setDifferenceTarget(null)} disabled={reviewingId === differenceTarget.id}>
-                Cancelar
-              </Button>
-              <Button size="sm" loading={reviewingId === differenceTarget.id} onClick={submitDifference}>
-                Guardar revision
-              </Button>
+              <CashCount
+                key={differenceTarget.id}
+                busy={reviewingId === differenceTarget.id}
+                usdRate={differenceUsdRate}
+                verb="Guardar revisión con"
+                busyText="Guardando…"
+                blockedText={differenceNote.trim().length < 5 ? "Escribe la nota para guardar" : null}
+                onConfirm={(count) => void submitDifference(count)}
+              />
             </div>
           </div>
         </div>

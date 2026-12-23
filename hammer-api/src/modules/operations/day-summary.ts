@@ -68,7 +68,7 @@ export async function calculateOperationalSummaryTx(
     cashMovements,
     offDrawerExpenses,
   ] = await Promise.all([
-    tx.cashSession.count({ where: { operationalDayId: day.id, status: CashSessionStatus.OPEN } }),
+    tx.cashSession.count({ where: { operationalDayId: day.id, status: { in: [CashSessionStatus.OPEN, CashSessionStatus.RECONCILING] } } }),
     tx.cashSession.count({ where: { operationalDayId: day.id, status: CashSessionStatus.AUTO_CLOSED_PENDING_REVIEW, requiresReview: true } }),
     tx.dispatchTicket.count({ where: { branchId: day.branchId, status: { in: ["PENDING", "IN_PROGRESS"] }, createdAt: { gte: start, lt: end } } }),
     // prompt-brain-centro-decisiones.md Fase 4.1 — PENDIENTES de verdad, no

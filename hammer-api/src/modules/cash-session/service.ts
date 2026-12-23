@@ -7,6 +7,7 @@ import { resolveAutoCloseReview } from "@/modules/cash-session/review-policy";
 import { cashCloseDifference, cashMovementsNetTotal, computeExpectedCash } from "@/modules/cash-session/expected-cash";
 import { createAutoDefaultedDeclarationTx } from "@/modules/treasury/service";
 import { raiseCashDiscrepancy } from "@/modules/treasury/discrepancy-signals";
+import { makeDecisionFingerprint } from "@/modules/brain/scoring";
 
 function toDecimal(value: number): Prisma.Decimal {
   return new Prisma.Decimal(value);
@@ -762,6 +763,8 @@ export async function reviewAutoClosedCashSession(input: {
   countedCashAmount?: number;
   countedUsdAmount?: number | null;
   note?: string | null;
+  cashFundAmount?: number | null;
+  cashFundNote?: string | null;
   actorUserId: string;
 }) {
   return prisma.$transaction(async (tx) => {
@@ -826,6 +829,8 @@ export async function reviewAutoClosedCashSession(input: {
       branchId: session.physicalCashBox.branchId,
       countedCashAmount: countedCash,
       actorUserId: input.actorUserId,
+      cashFundAmount: input.cashFundAmount,
+      notes: input.cashFundNote,
     });
 
     await tx.auditLog.create({
@@ -849,7 +854,8 @@ export async function reviewAutoClosedCashSession(input: {
     });
 
     const relatedDecision = await tx.brainDecision.findUnique({
-      where: { fingerprint: `cash:auto-close-review:${session.id}` },
+      // La misma huella con la que el cierre automático crea el aviso; con otra, el aviso quedaba abierto.
+      where: { fingerprint: makeDecisionFingerprint(["cash", "auto-closed-pending-review", session.id]) },
       select: { id: true, status: true },
     });
     if (relatedDecision && relatedDecision.status !== "EXECUTED" && relatedDecision.status !== "DISMISSED") {

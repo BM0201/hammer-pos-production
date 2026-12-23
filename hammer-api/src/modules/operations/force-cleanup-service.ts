@@ -29,7 +29,6 @@ function toJsonValue(value: unknown): Prisma.InputJsonValue {
 
 type ForceCleanupActions = {
   closeStaleOpenCashSessions?: boolean;
-  resolveAutoClosedPendingReview?: boolean;
   refreshOperationalDaySummaries?: boolean;
 };
 
@@ -174,60 +173,6 @@ export async function forceCleanupBranch(input: ForceCleanupInput): Promise<Forc
         actionsTaken.push(`Caja ${session.physicalCashBox.code} → AUTO_CLOSED_PENDING_REVIEW.`);
       } catch (err) {
         errors.push(`Error al cerrar caja ${session.physicalCashBox.code}: ${err instanceof Error ? err.message : "UNKNOWN"}`);
-      }
-    }
-  }
-
-  // ── Action 2: Resolve AUTO_CLOSED_PENDING_REVIEW sessions ────────────────
-  if (input.actions.resolveAutoClosedPendingReview) {
-    for (const session of autoClosedPendingSessions) {
-      try {
-        await prisma.$transaction(async (tx) => {
-          await tx.$queryRaw`SELECT id FROM "CashSession" WHERE id = ${session.id} FOR UPDATE`;
-          const locked = await tx.cashSession.findUniqueOrThrow({
-            where: { id: session.id },
-            include: { physicalCashBox: { select: { branchId: true, code: true } } },
-          });
-          if (locked.status !== CashSessionStatus.AUTO_CLOSED_PENDING_REVIEW) return;
-
-          const counted = locked.expectedCashAmount ?? decimal(0);
-          await tx.cashSession.update({
-            where: { id: locked.id },
-            data: {
-              status: CashSessionStatus.AUTO_CLOSED,
-              requiresReview: false,
-              countedCashAmount: counted,
-              closingAmount: counted,
-              differenceAmount: decimal(0),
-              closedAt: locked.closedAt ?? locked.autoClosedAt ?? now,
-              reviewedAt: now,
-              reviewedByUserId: input.actorUserId,
-              reviewNote: `Cierre forzado MASTER. ${input.note}`,
-            },
-          });
-
-          await tx.auditLog.create({
-            data: {
-              actorUserId: input.actorUserId,
-              branchId: locked.physicalCashBox.branchId,
-              module: "operations",
-              action: "FORCE_CLEANUP_AUTO_CLOSED_RESOLVED",
-              entityType: "CashSession",
-              entityId: locked.id,
-              metadataJson: toJsonValue({
-                note: input.note,
-                physicalCashBoxCode: locked.physicalCashBox.code,
-                expectedCashAmount: locked.expectedCashAmount,
-                acceptedAsCounted: true,
-              }),
-            },
-          });
-
-          await refreshOperationalDaySummaryTx(tx, locked.operationalDayId);
-        });
-        actionsTaken.push(`Sesión auto-cerrada ${session.physicalCashBox.code} revisada y aceptada por MASTER.`);
-      } catch (err) {
-        errors.push(`Error al resolver sesión ${session.physicalCashBox.code}: ${err instanceof Error ? err.message : "UNKNOWN"}`);
       }
     }
   }
