@@ -59,6 +59,8 @@ export const confirmCardSettlementSchema = z.object({
   bankAccountId: z.string().cuid(),
   grossAmount: z.coerce.number().positive(),
   feeAmount: z.coerce.number().nonnegative().optional(),
+  /** % de comisión usado; si viene, se guarda en la cuenta por liquidar para proponerlo la próxima vez. */
+  feePercent: z.coerce.number().min(0).max(100).optional(),
   settledAt: z.coerce.date().optional(),
   referenceNumber: z.string().max(100).optional().nullable(),
   notes: z.string().max(500).optional().nullable(),

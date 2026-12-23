@@ -70,6 +70,8 @@ type BankAccount = {
   isActive: boolean;
   owner: string | null;
   acceptsCustomerPayments: boolean;
+  /** Solo la cuenta por liquidar: % de comisión del adquirente guardado. */
+  cardFeePercent?: number | string | null;
   balance: TreasuryAccountBalance;
   cards?: TreasuryCard[];
 };
@@ -654,6 +656,7 @@ function TreasuryScreen() {
         settlementAccountId={settlementSheetAccountId ?? ""}
         settlementBalance={accounts.find((a) => a.id === settlementSheetAccountId)?.balance.balance ?? 0}
         settlementCurrencyCode={accounts.find((a) => a.id === settlementSheetAccountId)?.currencyCode ?? "NIO"}
+        savedFeePercent={Number(accounts.find((a) => a.id === settlementSheetAccountId)?.cardFeePercent ?? 0) || null}
         accounts={bankAccountsOnly}
         onDone={() => void load()}
       />

@@ -34,10 +34,14 @@ type BankAccountOption = {
  * dejaría un monto mal denominado sin ningún tipo de cambio real aplicado).
  * Las cuentas de otra moneda se MUESTRAN deshabilitadas, no se ocultan.
  */
+/** Comisión que propone el %: bruto × % ÷ 100, a centavos. */
+const feeFor = (gross: number, percent: number) => (Math.round(gross * percent) / 100).toFixed(2);
+
 export function CardSettlementSheet({
   settlementAccountId,
   settlementBalance,
   settlementCurrencyCode,
+  savedFeePercent,
   accounts,
   open,
   onClose,
@@ -46,6 +50,8 @@ export function CardSettlementSheet({
   settlementAccountId: string;
   settlementBalance: number;
   settlementCurrencyCode: string;
+  /** % de comisión guardado en la cuenta por liquidar (el último que se usó); null = nunca se ha puesto. */
+  savedFeePercent: number | null;
   accounts: BankAccountOption[];
   open: boolean;
   onClose: () => void;
@@ -55,6 +61,7 @@ export function CardSettlementSheet({
   const eligibleAccounts = bankAccounts.filter((a) => a.currencyCode === settlementCurrencyCode);
 
   const [grossAmount, setGrossAmount] = useState(settlementBalance.toFixed(2));
+  const [feePercent, setFeePercent] = useState("");
   const [feeAmount, setFeeAmount] = useState("0.00");
   const [bankAccountId, setBankAccountId] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
@@ -68,7 +75,8 @@ export function CardSettlementSheet({
   useEffect(() => {
     if (!open) return;
     setGrossAmount(settlementBalance.toFixed(2));
-    setFeeAmount("0.00");
+    setFeePercent(savedFeePercent ? String(savedFeePercent) : "");
+    setFeeAmount(feeFor(settlementBalance, savedFeePercent ?? 0));
     setBankAccountId((prev) => (prev && eligibleAccounts.some((a) => a.id === prev) ? prev : eligibleAccounts[0]?.id ?? ""));
     setReferenceNumber("");
     setNotes("");
@@ -105,6 +113,16 @@ export function CardSettlementSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Con % puesto, la comisión se propone sola al cambiar el bruto o el %; se puede corregir a mano con lo que diga el banco.
+  function changeGross(value: string) {
+    setGrossAmount(value);
+    if (Number(feePercent) > 0) setFeeAmount(feeFor(Number(value) || 0, Number(feePercent)));
+  }
+  function changePercent(value: string) {
+    setFeePercent(value);
+    setFeeAmount(feeFor(Number(grossAmount) || 0, Number(value) || 0));
+  }
+
   function handleClose() {
     onClose();
     setTimeout(() => {
@@ -116,6 +134,7 @@ export function CardSettlementSheet({
 
   const grossNumber = Number(grossAmount) || 0;
   const feeNumber = Number(feeAmount) || 0;
+  const percentNumber = Number(feePercent) || 0;
   const netAmount = Math.max(0, grossNumber - feeNumber);
   const overCap = grossNumber > settlementBalance + 0.01;
   const feeTooHigh = feeNumber >= grossNumber && grossNumber > 0;
@@ -138,6 +157,7 @@ export function CardSettlementSheet({
           bankAccountId,
           grossAmount: grossNumber,
           feeAmount: feeNumber,
+          feePercent: percentNumber > 0 ? percentNumber : undefined,
           referenceNumber: referenceNumber.trim() || undefined,
           notes: notes.trim() || undefined,
         }),
@@ -193,28 +213,48 @@ export function CardSettlementSheet({
                   step="0.01"
                   min="0.01"
                   value={grossAmount}
-                  onChange={(e) => setGrossAmount(e.target.value)}
+                  onChange={(e) => changeGross(e.target.value)}
                   className={overCap ? "border-[var(--color-danger-400)]" : ""}
                   required
                 />
-                <Button type="button" variant="secondary" size="sm" onClick={() => setGrossAmount(settlementBalance.toFixed(2))}>Todo</Button>
+                <Button type="button" variant="secondary" size="sm" onClick={() => changeGross(settlementBalance.toFixed(2))}>Todo</Button>
               </div>
               <p className={["mt-1 text-[0.6875rem]", overCap ? "font-semibold text-[var(--color-danger-600)]" : "text-[var(--color-text-soft)]"].join(" ")}>
                 Máximo por liquidar: {money(settlementBalance)}
               </p>
             </label>
 
-            <label className="block text-xs font-semibold text-[var(--color-text-muted)]">
-              Comisión del adquirente
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                value={feeAmount}
-                onChange={(e) => setFeeAmount(e.target.value)}
-                className={["mt-1", feeTooHigh ? "border-[var(--color-danger-400)]" : ""].join(" ")}
-              />
-            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                % de comisión
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
+                  value={feePercent}
+                  onChange={(e) => changePercent(e.target.value)}
+                  placeholder="Ej.: 3.5"
+                  className="mt-1"
+                  data-testid="card-settlement-fee-percent"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                Comisión del adquirente
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={feeAmount}
+                  onChange={(e) => setFeeAmount(e.target.value)}
+                  className={["mt-1", feeTooHigh ? "border-[var(--color-danger-400)]" : ""].join(" ")}
+                  data-testid="card-settlement-fee-amount"
+                />
+              </label>
+            </div>
+            <p className="-mt-2 text-[0.6875rem] text-[var(--color-text-soft)]">
+              El % queda guardado para la próxima liquidación. Si el banco cobró otra cosa, corrige la comisión a mano.
+            </p>
 
             <div className="rounded-lg bg-[var(--color-surface-alt)] p-3 text-sm">
               <span className="text-[var(--color-text-muted)]">Neto a acreditar: </span>

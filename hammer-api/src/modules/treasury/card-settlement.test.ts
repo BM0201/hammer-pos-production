@@ -44,6 +44,7 @@ function buildFakeTx(opts: { settlementOpeningBalance: number }) {
         if (!account) throw new Error(`fake tx: cuenta ${where.id} no existe`);
         return account;
       },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => Object.assign(accounts.get(where.id)!, data),
     },
     treasuryEntry: {
       aggregate: async ({ where }: { where: { accountId: string; direction: string } }) => {
@@ -62,7 +63,7 @@ function buildFakeTx(opts: { settlementOpeningBalance: number }) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 
-  return { tx, treasuryEntries };
+  return { tx, treasuryEntries, accounts };
 }
 
 test("LA QUE IMPORTA — liquidación con comisión: SETTLEMENT baja el bruto, banco sube el neto, comisión es una tercera fila sin transferId", async () => {
@@ -222,4 +223,15 @@ test("la cuenta destino inactiva se rechaza", async () => {
     /VALIDATION_ERROR.*inactiva/,
   );
   assert.equal(treasuryEntries.length, 0);
+});
+
+test("el % de comisión usado queda guardado en la cuenta por liquidar; sin % no se toca", async () => {
+  const { tx, accounts } = buildFakeTx({ settlementOpeningBalance: 10000 });
+  const saved = () => (accounts.get(SETTLEMENT_ACCOUNT_ID) as { cardFeePercent?: number }).cardFeePercent;
+
+  await confirmCardSettlementTx(tx, { settlementAccountId: SETTLEMENT_ACCOUNT_ID, bankAccountId: BANK_ACCOUNT_ID, grossAmount: 1000, feeAmount: 35, feePercent: 3.5, confirmedByUserId: CONFIRMED_BY_USER_ID });
+  assert.equal(saved(), 3.5);
+
+  await confirmCardSettlementTx(tx, { settlementAccountId: SETTLEMENT_ACCOUNT_ID, bankAccountId: BANK_ACCOUNT_ID, grossAmount: 1000, feeAmount: 40, confirmedByUserId: CONFIRMED_BY_USER_ID });
+  assert.equal(saved(), 3.5);
 });

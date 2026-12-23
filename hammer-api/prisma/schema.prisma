@@ -4617,6 +4617,8 @@ model TreasuryAccount {
   /// agrandar el botón" (§1.3). true por defecto: las cuentas ya cargadas
   /// hoy son todas de cobro; Master desmarca la que no corresponda.
   acceptsCustomerPayments Boolean             @default(true)
+  /// Solo cuentas SETTLEMENT: % que cobra el adquirente, para proponer la comisión al liquidar. Se guarda el último que se usó.
+  cardFeePercent          Decimal?            @db.Decimal(5, 2)
   /// Para "ordenadas por uso, para que la memoria muscular funcione" (§1.3)
   /// — se actualiza cada vez que un PaymentTender la usa como destino.
   lastUsedAt              DateTime?

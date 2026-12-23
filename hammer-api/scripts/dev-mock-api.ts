@@ -658,6 +658,8 @@ const mockCashCountFrom = new Date(Date.now() - 60_000).toISOString();
 const mockCash = new Map<string, MockCash>([["br-central", { id: "cs-1", status: "OPEN", opening: 2000, cashPayments: 17650.5, openedAt: mockCashOpenedAt }]]);
 let mockLastCashFund: { amount: number; note: string | null; declaredAt: string } | null = { amount: 2000, note: "Sencillo: 40 × C$20, 60 × C$10, 80 × C$5, 200 × C$1", declaredAt: mockCashOpenedAt };
 // Contar lo guardado: lo que el sistema cree que hay en Central y el último conteo que cuadró.
+// % de comisión de tarjeta guardado en la cuenta por liquidar (el último que se usó).
+let mockCardFeePercent: number | null = null;
 let mockRetainedCentral = 34120;
 let mockRetainedLastCount: { at: string; amount: number } | null = null;
 const mockCashMovements: Array<{ id: string; sessionId: string; type: string; amount: number; reason: string; createdAt: string; expense?: { category: string; conceptId: null; concept: null; receiptNumber: null; receiptPhotoUrl: string | null } }> = [
@@ -790,7 +792,7 @@ const server = http.createServer(async (req, res) => {
     const bal = (balance: number, pendingOpening = false) => ({ openingBalance: 0, openingBalanceAt: pendingOpening ? null : "2026-12-01T00:00:00.000Z", totalIn: balance, totalOut: 0, balance, pendingOpening });
     return ok(res, [
       ...mockBankAccounts.map((a, i) => ({ ...a, type: "BANK", branchId: null, isActive: true, acceptsCustomerPayments: true, cards: i === 0 ? [{ id: "card-1", accountId: a.id, label: "Tarjeta compras", brand: "VISA", last4: "4421", cardType: "DEBIT", isActive: true }] : [], balance: bal(i === 0 ? 48250.5 : 1200, i === 1) })),
-      { id: "ta-settle", type: "SETTLEMENT", bankName: "BAC", accountAlias: "Por liquidar · tarjeta", accountNumber: "", currencyCode: "NIO", branchId: null, branchIds: [], isActive: true, owner: null, acceptsCustomerPayments: false, cards: [], balance: bal(6380) },
+      { id: "ta-settle", type: "SETTLEMENT", bankName: "BAC", accountAlias: "Por liquidar · tarjeta", accountNumber: "", currencyCode: "NIO", branchId: null, branchIds: [], isActive: true, owner: null, acceptsCustomerPayments: false, cardFeePercent: mockCardFeePercent, cards: [], balance: bal(6380) },
       { id: "ta-safe", type: "SAFE", bankName: "Caja fuerte", accountAlias: "Caja fuerte Central", accountNumber: "", currencyCode: "NIO", branchId: "br-central", branchIds: [], isActive: true, owner: null, acceptsCustomerPayments: false, cards: [], balance: bal(15000) },
     ]);
   }
@@ -830,6 +832,11 @@ const server = http.createServer(async (req, res) => {
       { branch: { id: "br-demo", code: "DEMO", name: "Demo antigüedad" }, position: pos("br-demo", 9800, "ACCUMULATING", null), consecutivePostponements: 0 },
       { branch: { id: mockWarehouse.id, code: mockWarehouse.code, name: mockWarehouse.name }, position: pos(mockWarehouse.id, 0, "CLEAR", null), consecutivePostponements: 0 },
     ]);
+  }
+  if (path === "/api/master/treasury/card-settlements" && method === "POST") {
+    const body = await readJson(req) as { grossAmount: number; feeAmount?: number; feePercent?: number };
+    if (body.feePercent != null) mockCardFeePercent = Number(body.feePercent);
+    return ok(res, { grossAmount: body.grossAmount, feeAmount: body.feeAmount ?? 0, netAmount: Number(body.grossAmount) - Number(body.feeAmount ?? 0) });
   }
   if (path === "/api/master/treasury/retained-count" && method === "POST") {
     const body = await readJson(req) as { countedAmount: number; explain?: { kind: string; amount: number } };

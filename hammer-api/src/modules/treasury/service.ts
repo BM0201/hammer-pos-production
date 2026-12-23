@@ -1475,6 +1475,8 @@ export type ConfirmCardSettlementInput = {
   grossAmount: number;
   /** Comisión del adquirente. 0 = liquidación sin comisión (poco común, pero válida). */
   feeAmount?: number;
+  /** % de comisión usado. Si viene, queda guardado en la cuenta por liquidar para proponerlo la próxima vez. */
+  feePercent?: number;
   settledAt?: Date;
   referenceNumber?: string | null;
   notes?: string | null;
@@ -1549,6 +1551,10 @@ export async function confirmCardSettlementTx(tx: Prisma.TransactionClient, inpu
     notes: input.notes ?? null,
     createdByUserId: input.confirmedByUserId,
   });
+
+  if (input.feePercent != null) {
+    await tx.treasuryAccount.update({ where: { id: input.settlementAccountId }, data: { cardFeePercent: input.feePercent } });
+  }
 
   let feeEntryId: string | null = null;
   if (feeAmount > 0) {
