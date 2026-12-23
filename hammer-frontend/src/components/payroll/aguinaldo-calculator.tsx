@@ -145,9 +145,14 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
       const paid = mine.reduce((s, p) => s + Number(p.amount), 0);
       const debts = loans.filter((l) => l.employeeId === e.id && Number(l.outstandingBalance) > 0);
       const owed = debts.reduce((s, l) => s + Number(l.outstandingBalance), 0);
-      return { e, b, mine, paid, pending: Math.max(0, Math.round((b.amount - paid) * 100) / 100), debts, owed };
+      // Art. 93 CT: la parte proporcional es para quien lleva más de un mes.
+      const worked = diffYearsMonthsDays(anchorOf(e), nextDay(at));
+      const underMonth = b.amount > 0 && worked.years === 0 && worked.months === 0;
+      return { e, b, mine, paid, pending: Math.max(0, Math.round((b.amount - paid) * 100) / 100), debts, owed, underMonth };
     });
   }, [active, cutoff, payments, loans]);
+  // Art. 95 CT: pasado el 10-dic, cada día de atraso suma un día de salario.
+  const lateDays = Math.max(0, Math.floor((Date.parse(localToday()) - Date.UTC(periodYear, 11, 10)) / 86_400_000));
   const totalOwed = rows.reduce((s, r) => s + r.owed, 0);
   const total = rows.reduce((s, r) => s + r.b.amount, 0);
   const totalPaid = rows.reduce((s, r) => s + r.paid, 0);
@@ -192,7 +197,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ e, b, mine, paid, pending, debts, owed }) => {
+            {rows.map(({ e, b, mine, paid, pending, debts, owed, underMonth }) => {
               const vacDays = Math.max(0, e.payrollEstimate?.vacationDaysBalance ?? 0);
               const daySalary = (Number(e.monthlySalary) || 0) / 30;
               const editing = form?.employeeId === e.id ? form : null;
@@ -205,11 +210,19 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
                         {e.branch.code} · {money(e.monthlySalary)} · desde {fmtDateShort(b.from.toISOString())}
                       </div>
                     </td>
-                    <td>{periodText(b.months, b.days)}</td>
+                    <td>
+                      {periodText(b.months, b.days)}
+                      {underMonth && <div className="text-[0.75rem] text-[var(--color-text-soft)]">Menos de 1 mes: la ley no obliga a pagarlo</div>}
+                    </td>
                     <td className="text-right font-mono">{money(b.amount)}</td>
                     <td className="text-right font-mono">{paid > 0 ? money(paid) : "—"}</td>
                     <td className="text-right font-mono font-semibold">
                       {pending > 0 ? money(pending) : b.amount > 0 ? <span className="text-[var(--color-success-700)]">Pagado ✓</span> : "—"}
+                      {pending > 0 && lateDays > 0 && !underMonth && (
+                        <div className="whitespace-nowrap text-[0.75rem] font-normal text-[var(--color-danger-600)]">
+                          + {money(lateDays * daySalary)} por {plural(lateDays, "día", "días")} de atraso
+                        </div>
+                      )}
                     </td>
                     <td className="text-right font-mono">
                       {owed > 0 ? <span className="text-[var(--color-danger-600)]">{money(owed)}</span> : "—"}
@@ -426,7 +439,7 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
             </div>
             <div>
               Salario usado: <b>{money(usedSalary)}</b>
-              {salaryType === "variable" && <span className="text-[var(--color-text-soft)]"> (el más alto de junio a noviembre)</span>}
+              {salaryType === "variable" && <span className="text-[var(--color-text-soft)]"> (el más alto de junio a noviembre, sin horas extras)</span>}
             </div>
             <div className="text-base">
               Aguinaldo: <b className="font-mono text-[var(--color-success-700)]">{money(manual.amount)}</b>
@@ -436,9 +449,12 @@ export function AguinaldoCalculator({ employees }: { employees: Employee[] }) {
 
         <ul className="mt-3 list-disc space-y-0.5 pl-5 text-[0.75rem] text-[var(--color-text-soft)]">
           <li>Se calcula del 1 de diciembre del año anterior al 30 de noviembre. Año completo = un salario; si no, salario ÷ 12 por mes y ÷ 360 por día.</li>
-          <li>Tiene derecho todo trabajador con al menos 1 mes laborado al 30 de noviembre, aunque no tenga contrato.</li>
+          <li>Tiene derecho todo trabajador con más de 1 mes laborado al 30 de noviembre, aunque no tenga contrato (Art. 93).</li>
+          <li>Se paga con el último salario mensual. Si gana por comisión, obra o destajo: el mes más alto de los últimos seis. Comisiones e incentivos cuentan; las horas extras no (Arts. 84 y 94).</li>
+          <li>No se rebaja por vacaciones, permisos, faltas justificadas, feriados ni reposos del INSS: todo eso cuenta como tiempo trabajado (Art. 96).</li>
           <li>Trabajadores del hogar con dormida adentro: 50% adicional (aguinaldo y medio).</li>
-          <li>No lleva deducción de INSS ni IR; solo se puede deducir la pensión de alimentos. Se paga a más tardar el 10 de diciembre.</li>
+          <li>No lleva deducción de INSS ni IR; solo se puede deducir la pensión de alimentos (Art. 97).</li>
+          <li>Se paga a más tardar el 10 de diciembre, o a los 10 días de terminar el contrato. Cada día de atraso suma un día de salario (Art. 95).</li>
         </ul>
       </details>
     </div>
