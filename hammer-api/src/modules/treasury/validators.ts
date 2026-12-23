@@ -255,3 +255,16 @@ export const returnCustodyToRetainedSchema = z.object({
   amount: z.coerce.number().positive(),
   reason: z.string().min(10).max(300),
 });
+
+/** Contar lo guardado en la sucursal: sin `explain` deja escrito que cuadra; con `explain` registra qué pasó con parte de la diferencia. */
+export const retainedCountSchema = z.object({
+  branchId: z.string().cuid(),
+  countedAmount: z.coerce.number().min(0),
+  explain: z.object({
+    kind: z.enum(["EXPENSE", "SUPPLIER", "UNKNOWN", "SURPLUS"]),
+    amount: z.coerce.number().positive(),
+    note: z.string().trim().max(500).optional().nullable(),
+    category: z.string().max(40).optional().nullable(),
+    purchaseOrderId: z.string().cuid().optional().nullable(),
+  }).optional(),
+});

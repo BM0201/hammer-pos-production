@@ -4,6 +4,7 @@ import { ok } from "@/lib/api/response";
 import { toHttpErrorResponse } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { getBranchCashPosition, countConsecutivePostponements } from "@/modules/treasury/cash-monitor";
+import { getLastRetainedCounts } from "@/modules/treasury/retained-count";
 
 /**
  * Master ve todas las sucursales colapsadas — el indicador de cada una,
@@ -20,10 +21,13 @@ export async function GET() {
     assertMaster(session);
 
     const branches = await prisma.branch.findMany({ where: { isActive: true }, select: { id: true, code: true, name: true } });
+    const lastCounts = await getLastRetainedCounts(branches.map((b) => b.id));
     const positions = await Promise.all(branches.map(async (branch) => ({
       branch,
       position: await getBranchCashPosition(branch.id),
       consecutivePostponements: await countConsecutivePostponements(branch.id),
+      // Última vez que alguien contó lo guardado y cuadró; null = nunca.
+      lastCount: lastCounts.get(branch.id) ?? null,
     })));
     return ok(positions);
   } catch (error) {

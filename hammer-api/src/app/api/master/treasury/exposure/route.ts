@@ -4,6 +4,8 @@ import { ok, fail } from "@/lib/api/response";
 import { toHttpErrorResponse } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { getBranchExposureStatus } from "@/modules/treasury/service";
+import { getAccumulatedRetainedTx } from "@/modules/treasury/cash-monitor";
+import { computeExposureAlert } from "@/modules/treasury/decomposition";
 
 /**
  * Exposición acumulada por sucursal (§1.3) — informa, nunca bloquea.
@@ -40,7 +42,10 @@ export async function GET(request: Request) {
       }
     }
 
-    return ok(await getBranchExposureStatus(branchId, threshold));
+    // Un solo número para "lo guardado": el mismo de Tesorería (cierres − depósitos − gastos ± ajustes).
+    // De la otra cuenta solo se usa la antigüedad; antes los dos montos podían no coincidir.
+    const [status, { accumulatedAmount }] = await Promise.all([getBranchExposureStatus(branchId, threshold), getAccumulatedRetainedTx(prisma, branchId)]);
+    return ok({ ...status, outstandingAmount: accumulatedAmount, alert: computeExposureAlert(accumulatedAmount, status.businessDaysWithoutDeposit, threshold) });
   } catch (error) {
     return toHttpErrorResponse(error);
   }

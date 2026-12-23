@@ -2775,7 +2775,7 @@ export async function recordAccountPayment(input: {
 // negativo (H-2, Fase 1) escrito directo sobre createTreasuryEntryTx, sobre
 // la cuenta SAFE.
 
-const EXPENSE_CATEGORY_COUNTERPARTY: Record<ExpenseCategory, TreasuryCounterpartyType> = {
+export const EXPENSE_CATEGORY_COUNTERPARTY: Record<ExpenseCategory, TreasuryCounterpartyType> = {
   PAYROLL: "EMPLOYEE",
   UTILITIES: "SUPPLIER",
   RENT: "SUPPLIER",

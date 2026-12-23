@@ -657,6 +657,9 @@ const mockCashCloseAt = new Date(Date.now() + 20 * 60_000).toISOString();
 const mockCashCountFrom = new Date(Date.now() - 60_000).toISOString();
 const mockCash = new Map<string, MockCash>([["br-central", { id: "cs-1", status: "OPEN", opening: 2000, cashPayments: 17650.5, openedAt: mockCashOpenedAt }]]);
 let mockLastCashFund: { amount: number; note: string | null; declaredAt: string } | null = { amount: 2000, note: "Sencillo: 40 × C$20, 60 × C$10, 80 × C$5, 200 × C$1", declaredAt: mockCashOpenedAt };
+// Contar lo guardado: lo que el sistema cree que hay en Central y el último conteo que cuadró.
+let mockRetainedCentral = 34120;
+let mockRetainedLastCount: { at: string; amount: number } | null = null;
 const mockCashMovements: Array<{ id: string; sessionId: string; type: string; amount: number; reason: string; createdAt: string; expense?: { category: string; conceptId: null; concept: null; receiptNumber: null; receiptPhotoUrl: string | null } }> = [
   { id: "cm-1", sessionId: "cs-1", type: "EXPENSE_OUT", amount: 850, reason: "Almuerzo del personal", createdAt: mockCashOpenedAt, expense: { category: "FOOD", conceptId: null, concept: null, receiptNumber: null, receiptPhotoUrl: null } },
   { id: "cm-2", sessionId: "cs-1", type: "CASH_OUT", amount: 350, reason: "Retiro de efectivo (cambio a otra caja)", createdAt: mockCashOpenedAt },
@@ -823,10 +826,25 @@ const server = http.createServer(async (req, res) => {
       projection: policy ? { earliestDate: "2026-12-12", likelyDate: "2026-12-13", basis: "promedio 7 días", confidence: "MEDIUM" } : null, anomaly: null,
     });
     return ok(res, [
-      { branch: { id: "br-central", code: "CEN", name: "Central" }, position: pos("br-central", 34120, "READY", { thresholdAmount: 30000, maxDaysHolding: 3 }), consecutivePostponements: 1 },
+      { branch: { id: "br-central", code: "CEN", name: "Central" }, position: pos("br-central", mockRetainedCentral, "READY", { thresholdAmount: 30000, maxDaysHolding: 3 }), consecutivePostponements: 1, lastCount: mockRetainedLastCount },
       { branch: { id: "br-demo", code: "DEMO", name: "Demo antigüedad" }, position: pos("br-demo", 9800, "ACCUMULATING", null), consecutivePostponements: 0 },
       { branch: { id: mockWarehouse.id, code: mockWarehouse.code, name: mockWarehouse.name }, position: pos(mockWarehouse.id, 0, "CLEAR", null), consecutivePostponements: 0 },
     ]);
+  }
+  if (path === "/api/master/treasury/retained-count" && method === "POST") {
+    const body = await readJson(req) as { countedAmount: number; explain?: { kind: string; amount: number } };
+    if (!body.explain) {
+      if (Math.abs(body.countedAmount - mockRetainedCentral) > 0.005) return send(res, 400, { ok: false, error: { code: "VALIDATION_ERROR", message: "Todavía hay diferencia sin explicar" } });
+      mockRetainedLastCount = { at: new Date().toISOString(), amount: body.countedAmount };
+      return ok(res, { countedAt: mockRetainedLastCount.at, countedAmount: body.countedAmount });
+    }
+    mockRetainedCentral = Math.round((mockRetainedCentral + (body.explain.kind === "SURPLUS" ? body.explain.amount : -body.explain.amount)) * 100) / 100;
+    return ok(res, { systemAmount: mockRetainedCentral, difference: Math.round((body.countedAmount - mockRetainedCentral) * 100) / 100 });
+  }
+  if (path === "/api/master/treasury/branch-deposits" && method === "POST") {
+    const body = await readJson(req) as { amount: number };
+    mockRetainedCentral = Math.round((mockRetainedCentral - Number(body.amount)) * 100) / 100;
+    return ok(res, { depositId: "dep-mock" });
   }
   if (path === "/api/master/treasury/custody-accounts") return ok(res, [
     { account: { id: "cu-1", accountAlias: "Custodia Central", branch: { id: "br-central", code: "CEN", name: "Central" }, holderUser: { id: "u-2", fullName: "Cajera Central" } }, balance: { openingBalance: 0, openingBalanceAt: null, totalIn: 12500, totalOut: 0, balance: 12500, pendingOpening: false }, intendedBankAccountId: "ba-1", isLegacyCustody: false },

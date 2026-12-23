@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import toast from "react-hot-toast";
 import { STATE_META, type CashPosition, type CashIndicatorState } from "@/components/navigation/cash-indicator-panel";
 import { CashAccumulationBar } from "@/components/finance/cash-accumulation-bar";
-import { money, formatBankAccountOption, localToday } from "@/lib/format";
+import { money, formatBankAccountOption, localToday, fmtDate } from "@/lib/format";
 import { treasuryVisibleState } from "@/lib/treasury-visible-state";
 import { ExchangeRatePanel } from "@/components/treasury/exchange-rate-panel";
 import { computeTreasuryTotals } from "@/lib/treasury-totals";
@@ -26,6 +26,7 @@ import { computeTreasuryTotals } from "@/lib/treasury-totals";
 const RetainedCashExpenseSheet = dynamic(() => import("@/components/finance/retained-cash-expense-sheet").then((m) => m.RetainedCashExpenseSheet), { ssr: false });
 const RetainedCashExpenseList = dynamic(() => import("@/components/finance/retained-cash-expense-list").then((m) => m.RetainedCashExpenseList), { ssr: false });
 const DirectDepositSheet = dynamic(() => import("@/components/finance/direct-deposit-sheet").then((m) => m.DirectDepositSheet), { ssr: false });
+const RetainedCountSheet = dynamic(() => import("@/components/treasury/retained-count-sheet").then((m) => m.RetainedCountSheet), { ssr: false });
 const CardSettlementSheet = dynamic(() => import("@/components/finance/card-settlement-sheet").then((m) => m.CardSettlementSheet), { ssr: false });
 // prompt-cxp.md Fase 4 — "Por pagar" pide su propia consulta agrupada al
 // montarse; igual que el resto de los paneles de esta página, se difiere.
@@ -85,7 +86,7 @@ type Position = {
 
 type DepositPolicy = { id: string; branchId: string; thresholdAmount: string; maxDaysHolding: number };
 
-type CashPositionRow = { branch: { id: string; code: string; name: string }; position: CashPosition; consecutivePostponements: number };
+type CashPositionRow = { branch: { id: string; code: string; name: string }; position: CashPosition; consecutivePostponements: number; lastCount?: { at: string; amount: number } | null };
 
 type DepositSummary = {
   period: { from: string; to: string };
@@ -187,6 +188,7 @@ function TreasuryScreen() {
   const [expenseSheetBranchId, setExpenseSheetBranchId] = useState<string | null>(null);
   const [expenseListRefreshKey, setExpenseListRefreshKey] = useState(0);
   const [depositSheetBranchId, setDepositSheetBranchId] = useState<string | null>(null);
+  const [countSheetBranchId, setCountSheetBranchId] = useState<string | null>(null);
   const [settlementSheetAccountId, setSettlementSheetAccountId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -468,6 +470,8 @@ function TreasuryScreen() {
                         onToggle={() => setExpandedCashBranchId((current) => (current === row.branch.id ? null : row.branch.id))}
                         onRegisterExpense={() => setExpenseSheetBranchId(row.branch.id)}
                         onDeposit={() => setDepositSheetBranchId(row.branch.id)}
+                        onCount={() => setCountSheetBranchId(row.branch.id)}
+                        lastCount={row.lastCount ?? null}
                         refreshKey={expenseListRefreshKey}
                       />
                     ))}
@@ -623,6 +627,16 @@ function TreasuryScreen() {
         onSaved={() => { setExpenseListRefreshKey((k) => k + 1); void load(); }}
       />
 
+      <RetainedCountSheet
+        open={countSheetBranchId !== null}
+        onClose={() => setCountSheetBranchId(null)}
+        branchId={countSheetBranchId ?? ""}
+        branchName={branches.find((b) => b.id === countSheetBranchId)?.name ?? ""}
+        systemAmount={cashPositions.find((r) => r.branch.id === countSheetBranchId)?.position.accumulatedAmount ?? 0}
+        accounts={bankAccountsOnly}
+        onChanged={() => void load()}
+      />
+
       <DirectDepositSheet
         open={depositSheetBranchId !== null}
         onClose={() => setDepositSheetBranchId(null)}
@@ -746,6 +760,8 @@ function CashPositionRowItem({
   onToggle,
   onRegisterExpense,
   onDeposit,
+  onCount,
+  lastCount,
   refreshKey,
 }: {
   branch: { id: string; code: string; name: string };
@@ -755,6 +771,8 @@ function CashPositionRowItem({
   onToggle: () => void;
   onRegisterExpense: () => void;
   onDeposit: () => void;
+  onCount: () => void;
+  lastCount: { at: string; amount: number } | null;
   refreshKey: number;
 }) {
   const meta = STATE_META[treasuryVisibleState(position.state)];
@@ -800,6 +818,7 @@ function CashPositionRowItem({
         <div className="space-y-3 border-t border-[var(--color-border)] p-3">
           <CashAccumulationBar position={position} configureHref="?sec=ajustes#politica-de-deposito" />
           <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={onCount} data-testid={`retained-count-open-${branch.code}`}>Contar lo guardado</Button>
             <Button variant="secondary" size="sm" onClick={onRegisterExpense}>Registrar gasto con efectivo retenido</Button>
             <Button
               variant="success"
@@ -811,6 +830,7 @@ function CashPositionRowItem({
               Depositar a cuenta
             </Button>
           </div>
+          <p className="text-xs text-[var(--color-text-muted)]">{lastCount ? `Contado por última vez el ${fmtDate(lastCount.at)}: ${money(lastCount.amount)}.` : "Nadie ha contado este dinero todavía."}</p>
           <RetainedCashExpenseList branchId={branch.id} refreshKey={refreshKey} />
         </div>
       )}
