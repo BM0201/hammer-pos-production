@@ -89,8 +89,8 @@ export function CashCloseReminder({ closeAt, countFrom, cashSessionId, branchId 
     >
       <div className="space-y-3 text-sm text-[var(--color-text-secondary)]" data-testid="cash-close-reminder">
         <p>
-          Hay que decidir a dónde va el dinero de la gaveta, <strong className="text-[var(--color-text)]">pero antes hay que contar cuánto hay</strong>.
-          {phase === "overdue" ? " Si no la cierras tú, el sistema la cierra solo y queda pendiente de revisión, sin destino declarado." : ""}
+          Antes de irte hay que <strong className="text-[var(--color-text)]">contar la gaveta y cerrar la caja</strong>.
+          {phase === "overdue" ? " Si no la cierras tú, el sistema la cierra sola y queda esperando el conteo." : ""}
         </p>
         <ol className="space-y-2">
           {[

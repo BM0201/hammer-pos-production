@@ -1,5 +1,6 @@
 "use client";
 
+import { money } from "@/lib/format";
 import { CheckCircle2, CloudOff, Loader2, WifiOff } from "lucide-react";
 import type { SyncState } from "@/hooks/use-offline-mode";
 
@@ -62,7 +63,7 @@ export function OfflineBanner({ isOffline, pendingCount, syncState, lastSyncResu
         {failedSales.map((sale) => (
           <div key={sale.offlineId} className="flex items-center justify-between gap-2 text-xs">
             <span>
-              Venta de C$ {sale.grandTotal.toFixed(2)} ({new Date(sale.createdAt).toLocaleString("es-NI")}): el servidor la rechazó
+              Venta de {money(sale.grandTotal)} ({new Date(sale.createdAt).toLocaleString("es-NI")}): el servidor la rechazó
               {sale.syncError ? ` — ${sale.syncError}` : ""}. Si ya se cobró a mano, descártala.
             </span>
             {onDiscard ? (

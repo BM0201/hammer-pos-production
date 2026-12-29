@@ -5,7 +5,7 @@ export function AppFooter() {
         <span className="font-medium tracking-wide">H.A.M.M.E.R. V2 &nbsp;·&nbsp; POS / ERP Multi-Sucursal</span>
         <span className="flex items-center gap-2">
           <span className="hm-pulse-dot" />
-          <span className="font-medium">Operacion segura</span>
+          <span className="font-medium">Operación segura</span>
         </span>
       </div>
     </footer>

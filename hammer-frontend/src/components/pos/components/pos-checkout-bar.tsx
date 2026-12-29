@@ -1,5 +1,6 @@
 "use client";
 
+import { money } from "@/lib/format";
 import type { ReactNode } from "react";
 import { Check, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ export function PosCheckoutBar({
   onCompleteQueue,
   onOpenChargeDialog,
 }: PosCheckoutBarProps) {
-  const totalLabel = `C$ ${displayedTotalAmount.toFixed(2)}`;
+  const totalLabel = money(displayedTotalAmount);
   const transportBlocked = Boolean(includeTransport && transportValidationError);
   const baseDisabled = isBusy || !hasOrder || !hasTicketLines || transportBlocked;
 

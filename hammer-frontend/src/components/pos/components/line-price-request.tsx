@@ -1,5 +1,6 @@
 "use client";
 
+import { money } from "@/lib/format";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import type { TicketLine } from "../types";
@@ -72,7 +73,7 @@ export function LinePriceRequestControl({ orderId, line, request, disabled, onAs
   if (request && isPending(request)) {
     return (
       <p className="mt-1 text-[11px] font-semibold text-[var(--color-warning-700)]" role="status">
-        Esperando confirmación: C$ {request.requestedPrice.toFixed(2)} c/u
+        Esperando confirmación: {money(request.requestedPrice)} c/u
       </p>
     );
   }
@@ -80,7 +81,7 @@ export function LinePriceRequestControl({ orderId, line, request, disabled, onAs
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const value = Number(price);
-    if (!(value > 0) || value >= current) { setError(`Tiene que ser menor que C$ ${current.toFixed(2)}.`); return; }
+    if (!(value > 0) || value >= current) { setError(`Tiene que ser menor que ${money(current)}.`); return; }
     if (note.trim().length < 3) { setError("Escribe por qué."); return; }
     setSaving(true);
     setError("");
@@ -109,7 +110,7 @@ export function LinePriceRequestControl({ orderId, line, request, disabled, onAs
       <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
         {request?.status === "REJECTED" ? (
           <span className="text-[var(--color-danger-600)]">
-            No se confirmó C$ {request.requestedPrice.toFixed(2)}{request.resolutionNotes ? `: ${request.resolutionNotes}` : ""}
+            No se confirmó {money(request.requestedPrice)}{request.resolutionNotes ? `: ${request.resolutionNotes}` : ""}
           </span>
         ) : null}
         <button

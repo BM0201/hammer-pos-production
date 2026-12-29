@@ -1,5 +1,6 @@
 "use client";
 
+import { money } from "@/lib/format";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Calculator, TreePine, DollarSign, Ruler, Settings2, PackagePlus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -400,11 +401,11 @@ export function TimberCalculator({ showHeader = true }: { showHeader?: boolean }
         <div className="p-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <ResultCell label="Pies Tablares" value={`${(calc.boardFeet * quantity).toFixed(2)}`} sublabel="por pieza" subvalue={calc.boardFeet.toFixed(4)} />
-            <ResultCell label="Costo" value={`C$${(calc.baseCost * quantity).toFixed(2)}`} sublabel="por pieza" subvalue={`C$${calc.baseCost.toFixed(2)}`} />
-            <ResultCell label="Precio Venta" value={`C$${(calc.sellingPrice * quantity).toFixed(2)}`} sublabel="por pieza" subvalue={`C$${calc.sellingPrice.toFixed(2)}`} highlight />
+            <ResultCell label="Costo" value={money(calc.baseCost * quantity)} sublabel="por pieza" subvalue={money(calc.baseCost)} />
+            <ResultCell label="Precio Venta" value={money(calc.sellingPrice * quantity)} sublabel="por pieza" subvalue={money(calc.sellingPrice)} highlight />
             <ResultCell
               label="Ganancia"
-              value={`C$${(calc.profitPerPiece * quantity).toFixed(2)}`}
+              value={money(calc.profitPerPiece * quantity)}
               sublabel="margen"
               subvalue={`${(calc.marginPercent * 100).toFixed(1)}%`}
               marginColor={calc.marginPercent >= 0.4 ? "var(--color-success-600)" : calc.marginPercent >= 0.3 ? "var(--color-warning-600)" : "var(--color-danger-600)"}
@@ -412,8 +413,8 @@ export function TimberCalculator({ showHeader = true }: { showHeader?: boolean }
           </div>
           <div className="mt-3 pt-3 border-t border-[var(--color-border)] flex flex-wrap gap-4 text-[0.6875rem] text-[var(--color-text-muted)]">
             <span>Largo: {calc.varaLength} pies</span>
-            <span>P/Pulgada: C${calc.pricePerInch.toFixed(2)}</span>
-            <span>Costo/Pie: C${pricing.costPerFoot.toFixed(2)}</span>
+            <span>P/Pulgada: {money(calc.pricePerInch)}</span>
+            <span>Costo/Pie: {money(pricing.costPerFoot)}</span>
             <span>Piezas: {quantity}</span>
           </div>
           <div className="mt-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3">

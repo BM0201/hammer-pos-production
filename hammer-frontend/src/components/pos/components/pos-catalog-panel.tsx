@@ -1,5 +1,6 @@
 "use client";
 
+import { money } from "@/lib/format";
 import { useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { Search, ScanLine } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -144,7 +145,7 @@ export function PosCatalogPanel({
                 data-testid={`pos-product-${p.id}`}
               >
                 <span>{p.size ?? "—"}</span>
-                <span className="text-[10px] font-normal">{noPrice ? "Sin precio" : stock <= 0 ? "Sin stock" : `C$ ${Number(p.effectivePrice).toFixed(2)} · ${stock % 1 === 0 ? stock : stock.toFixed(2)}`}</span>
+                <span className="text-[10px] font-normal">{noPrice ? "Sin precio" : stock <= 0 ? "Sin stock" : `${money(Number(p.effectivePrice))} · ${stock % 1 === 0 ? stock : stock.toFixed(2)}`}</span>
               </button>
             );
           })}
@@ -201,7 +202,7 @@ export function PosCatalogPanel({
           <ProductNameHighlight name={product.name} family={familyForHighlight} />
         </div>
         <div className="mt-auto text-[17px] font-semibold tabular-nums text-[var(--color-text)]">
-          {hasNoPrice ? "Sin precio" : `C$ ${Number(displayPrice).toFixed(2)}`}
+          {hasNoPrice ? "Sin precio" : money(Number(displayPrice))}
         </div>
         <div
           className={[

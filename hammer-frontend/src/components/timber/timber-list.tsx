@@ -1,5 +1,6 @@
 "use client";
 
+import { money } from "@/lib/format";
 import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -298,11 +299,11 @@ export function TimberList() {
                     <TD className="text-right font-mono">{parseFloat(item.boardFeet.toString()).toFixed(2)}</TD>
                     <TD className="text-right font-mono">{item.stockOnHand !== undefined ? (item.stockOnHand * parseFloat(item.boardFeet.toString())).toFixed(2) : "N/D"}</TD>
                     <TD className="text-right font-mono">
-                      {baseCost > 0 ? `C$${baseCost.toFixed(2)}` : "N/D"}
+                      {baseCost > 0 ? money(baseCost) : "N/D"}
                       {item.costSource ? <div className="text-[0.6rem] text-[var(--color-text-soft)]">{item.costSource}</div> : null}
                     </TD>
                     <TD className="text-right font-mono font-semibold text-[var(--color-warehouse-700)]">
-                      {sellingPrice !== null ? `C$${sellingPrice.toFixed(2)}` : "Sin precio"}
+                      {sellingPrice !== null ? money(sellingPrice) : "Sin precio"}
                       {item.priceSource ? <div className="text-[0.6rem] text-[var(--color-text-soft)]">{PRICE_SOURCE_LABEL[item.priceSource]}</div> : null}
                     </TD>
                     <TD className="text-right">

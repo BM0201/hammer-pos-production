@@ -28,7 +28,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     subtitle: "Control global de sucursales, usuarios, inventario y decisiones.",
   },
   branch: {
-    title: "Operacion de sucursal",
+    title: "Operación de sucursal",
     subtitle: "Ventas, caja, despacho e inventario operativo.",
   },
   owner: {
@@ -79,14 +79,20 @@ function resolveHeaderMeta(segments: string[]) {
     return { title: "Historial de ventas", subtitle: "Ordenes, devoluciones y anulaciones de la sucursal." };
   }
   if (root === "branch" && segments[1] === "sales") {
-    return { title: "Punto de Venta", subtitle: "Captura de tickets y envio fluido a caja." };
+    return { title: "Punto de Venta", subtitle: "Captura de tickets." };
+  }
+  // Esta pantalla no trae título propio: sin esto quedaría sin nombre.
+  if (root === "branch" && segments[1] === "operations") {
+    return { title: "Operación de hoy", subtitle: "Ventas, caja y pendientes del día." };
   }
   if (root === "branch" && segments[1] === "cashier") {
     return { title: "Caja & Cobros", subtitle: "Cobro operativo y control de caja en tiempo real." };
   }
 
   const section = [...segments].reverse().find((segment) => SECTION_META[segment]);
-  return section ? SECTION_META[section] : MODULE_META[root] ?? MODULE_META.master;
+  if (section) return SECTION_META[section];
+  // El título del módulo es el de su portada: en una pantalla de adentro salía "Centro Master" sobre Madera, Pedidos, etc.
+  return segments.length > 1 ? { title: "", subtitle: "" } : MODULE_META[root] ?? MODULE_META.master;
 }
 
 export function AppShellRouter({

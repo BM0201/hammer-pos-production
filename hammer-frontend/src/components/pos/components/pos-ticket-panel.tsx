@@ -1,5 +1,6 @@
 "use client";
 
+import { money } from "@/lib/format";
 import React from "react";
 import { Receipt, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -172,9 +173,9 @@ export function PosTicketPanel({
                           {line.product?.name ?? line.productId}
                         </div>
                         <div className="text-[11px] text-[var(--color-text-muted)]">
-                          C$ {Number(line.unitPrice).toFixed(2)} c/u
+                          {money(Number(line.unitPrice))} c/u
                           {Number(line.discountAmount) > 0
-                            ? ` · -C$ ${Number(line.discountAmount).toFixed(2)}`
+                            ? ` · -${money(Number(line.discountAmount))}`
                             : ""}
                           {line.brand && (line.product?.brandOptions?.length ?? 0) <= 1 ? ` · ${line.brand}` : ""}
                         </div>
@@ -265,7 +266,7 @@ export function PosTicketPanel({
 
                       {/* Line total */}
                       <span className="ml-auto min-w-[64px] text-right text-[13px] font-semibold tabular-nums text-[var(--color-text)] sm:ml-0">
-                        C$ {Number(line.lineSubtotal).toFixed(2)}
+                        {money(Number(line.lineSubtotal))}
                       </span>
 
                       {/* Remove */}
@@ -306,14 +307,14 @@ export function PosTicketPanel({
               <div className="flex justify-between">
                 <span className="text-[var(--color-text-secondary)]">Subtotal</span>
                 <span className="tabular-nums text-[var(--color-text-secondary)]">
-                  C$ {Number(order?.subtotal ?? 0).toFixed(2)}
+                  {money(Number(order?.subtotal ?? 0))}
                 </span>
               </div>
               {Number(order?.discountTotal ?? 0) > 0 ? (
                 <div className="flex justify-between">
                   <span className="text-[var(--color-text-secondary)]">Descuento</span>
                   <span className="tabular-nums text-[var(--color-text-secondary)]">
-                    -C$ {Number(order?.discountTotal ?? 0).toFixed(2)}
+                    -{money(Number(order?.discountTotal ?? 0))}
                   </span>
                 </div>
               ) : null}
@@ -321,7 +322,7 @@ export function PosTicketPanel({
                 <div className="flex justify-between">
                   <span className="text-[var(--color-text-secondary)]">IVA</span>
                   <span className="tabular-nums text-[var(--color-text-secondary)]">
-                    C$ {Number(order?.taxTotal ?? 0).toFixed(2)}
+                    {money(Number(order?.taxTotal ?? 0))}
                   </span>
                 </div>
               ) : null}
@@ -329,7 +330,7 @@ export function PosTicketPanel({
                 <div className="flex justify-between">
                   <span className="text-[var(--color-text-secondary)]">Transporte</span>
                   <span className="tabular-nums text-[var(--color-text-secondary)]">
-                    C$ {transportAmountValue.toFixed(2)}
+                    {money(transportAmountValue)}
                   </span>
                 </div>
               ) : null}
@@ -337,7 +338,7 @@ export function PosTicketPanel({
                 <div className="flex justify-between">
                   <span className="text-[var(--color-text-secondary)]">Corte de madera</span>
                   <span className="tabular-nums text-[var(--color-text-secondary)]">
-                    C$ {cuttingAmountValue.toFixed(2)}
+                    {money(cuttingAmountValue)}
                   </span>
                 </div>
               ) : null}

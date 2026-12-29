@@ -282,7 +282,7 @@ function buildNavSections(
     operationItems.push({ href: "/app/branch/sales/history", label: "Historial de ventas", icon: History });
   }
   if (hasAny(CAPABILITIES.OPERATIONS_VIEW) && canInAnyAssignedBranch(session, CAPABILITIES.OPERATIONS_VIEW)) {
-    operationItems.push({ href: "/app/branch/operations", label: "Operacion de hoy", icon: ClipboardList });
+    operationItems.push({ href: "/app/branch/operations", label: "Operación de hoy", icon: ClipboardList });
   }
   if (hasAny(CAPABILITIES.CASH_VIEW, CAPABILITIES.CASH_SESSION_MANAGE) && canInAnyAssignedBranch(session, CAPABILITIES.CASH_VIEW)) {
     operationItems.push({ href: "/app/branch/cash", label: "Caja", icon: Wallet });

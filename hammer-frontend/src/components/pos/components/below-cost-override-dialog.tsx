@@ -1,5 +1,6 @@
 "use client";
 
+import { money as formatMoney } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ProductRow } from "../types";
@@ -20,7 +21,7 @@ type BelowCostOverrideDialogProps = {
 };
 
 function money(value: number | null) {
-  return value === null ? "—" : `C$ ${value.toFixed(2)}`;
+  return value === null ? "—" : formatMoney(value);
 }
 
 /**

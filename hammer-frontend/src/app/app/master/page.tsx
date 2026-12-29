@@ -36,7 +36,7 @@ import {
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import { isViewerRole } from "@/modules/rbac/role-routing";
-import { fmtDateNumeric, localToday, qty2 } from "@/lib/format";
+import { fmtDateNumeric, localToday, money, qty2 } from "@/lib/format";
 import { useOperationalPolling } from "@/lib/realtime/use-operational-polling";
 import { PayrollSuggestedCard } from "@/components/finance/payroll-suggested-card";
 import { AttendanceTodayCard } from "@/components/payroll/attendance-today-card";
@@ -324,7 +324,8 @@ type OrderDetail = {
 
 /* ── Helpers ── */
 
-const money = (n: number) => `C$${n.toFixed(2)}`;
+const pl = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
   DRAFT: "Borrador", PENDING_PAYMENT: "Pago pendiente", PAID: "Pagada",
@@ -596,7 +597,7 @@ function TodayHero({
           {money(totals.salesToday)}
         </p>
         <p className="text-[12.5px] text-[var(--color-text-secondary)]">
-          {totals.paidSalesCount} venta(s) cobrada(s)
+          {totals.paidSalesCount} {pl(totals.paidSalesCount, "venta cobrada", "ventas cobradas")}
           {(totals.creditTenderTotal ?? 0) > 0 ? <> · <strong className="tabular-nums text-[var(--color-warning-700)]">{money(totals.creditTenderTotal ?? 0)}</strong> al crédito, aún no entra a caja</> : null}
           {profit !== null ? <> · utilidad estimada <strong className="tabular-nums">{money(profit)}</strong></> : null}
           {totals.pendingPaymentCount > 0 ? <> · {totals.pendingPaymentCount} por cobrar</> : null}
@@ -609,7 +610,7 @@ function TodayHero({
           style={{ color: tone, borderColor: `color-mix(in srgb, ${tone} 35%, transparent)`, background: `color-mix(in srgb, ${tone} 8%, transparent)` }}
         >
           {decisions > 0 ? <AlertTriangle className="h-4 w-4" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
-          {decisions > 0 ? `${decisions} cosa(s) esperan tu decisión` : "Sin alertas pendientes"}
+          {decisions > 0 ? `${decisions} ${pl(decisions, "cosa espera", "cosas esperan")} tu decisión` : "Sin alertas pendientes"}
         </a>
         <div className="flex items-center gap-2 text-[11px] text-[var(--color-text-soft)]">
           <span className="relative flex h-[7px] w-[7px]" aria-hidden>
@@ -976,7 +977,7 @@ function InvoicesManagementCard({
       const result = json?.data ?? {};
       toast.success(
         `Factura ${target.orderNumber} anulada.` +
-        (result.inventoryReversalsCount ? ` Inventario revertido: ${result.inventoryReversalsCount} producto(s).` : "") +
+        (result.inventoryReversalsCount ? ` Inventario revertido: ${result.inventoryReversalsCount} ${pl(result.inventoryReversalsCount, "producto", "productos")}.` : "") +
         (result.voidedPaymentsCount ? ` Pagos anulados: ${result.voidedPaymentsCount}.` : "")
       );
       setTarget(null); setReason(""); await loadOrders(1, false); onChanged();
@@ -1133,7 +1134,7 @@ function InvoicesManagementCard({
                 <TD>
                   <div className="flex flex-col">
                     <span className="font-medium text-[var(--color-text)]">{o.orderNumber}</span>
-                    <span className="text-xs text-[var(--color-text-muted)]">{o.linesCount} línea(s)</span>
+                    <span className="text-xs text-[var(--color-text-muted)]">{o.linesCount} {pl(o.linesCount, "línea", "líneas")}</span>
                   </div>
                 </TD>
                 <TD className="text-xs font-mono text-[var(--color-text-secondary)]">{o.branch.code}</TD>
@@ -1219,7 +1220,7 @@ function InvoicesManagementCard({
                     <InfoTile label="Sucursal" value={`${detail.branch.code} · ${detail.branch.name}`} />
                     <InfoTile label="Vendedor" value={detail.createdBy?.name ?? "—"} icon={<UserIcon className="h-3.5 w-3.5" />} />
                     <InfoTile label="Fecha y hora" value={localDateTime(detail.createdAt)} />
-                    <InfoTile label="Líneas" value={`${detail.lines.length} producto(s)`} />
+                    <InfoTile label="Líneas" value={`${detail.lines.length} ${pl(detail.lines.length, "producto", "productos")}`} />
                   </section>
                   <section>
                     <ModalSectionTitle icon={<UserIcon className="h-3.5 w-3.5" />}>Cliente</ModalSectionTitle>
@@ -1564,7 +1565,7 @@ function BranchCard({ branch: b, pct }: { branch: BranchBlock; pct: number }) {
         className="w-full flex items-center justify-between border-t border-[var(--color-border)] pt-2 mt-1.5 text-[11px] font-semibold text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-secondary)]"
         aria-expanded={cajaOpen}
       >
-        <span>Caja del día · {b.activeCashSessionIds.length} activa(s)</span>
+        <span>Caja del día · {b.activeCashSessionIds.length} {pl(b.activeCashSessionIds.length, "activa", "activas")}</span>
         <ChevronDown className={`h-3.5 w-3.5 transition-transform ${cajaOpen ? "rotate-180" : ""}`} />
       </button>
       {cajaOpen && (
@@ -1683,17 +1684,18 @@ export default function MasterCommandCenterPage() {
   // puede esperar ahí indefinidamente sin que nadie tenga que actuar; solo
   // los días ACTIVE realmente atascados de fecha pasada (staleActiveDays,
   // transitorio — el barrido los saca en minutos) son un genuino bloqueante.
-  const attentionItems: AttentionItem[] = [
-    { key: "closures", count: totals.pendingReviewSessions, label: "cierre(s) de caja por revisar", href: "#cierres", tone: "danger" },
-    { key: "stale", count: attention?.staleActiveDays ?? 0, label: "día(s) anterior(es) aún en curso (atascados)", href: "/app/master/operations", tone: "danger" },
-    { key: "security", count: attention?.openSecurityAlerts ?? 0, label: "alerta(s) de seguridad abiertas", href: "/app/master/security", tone: "danger" },
-    { key: "brain", count: attention?.criticalBrainDecisions ?? 0, label: "decisión(es) críticas en Brain", href: "/app/master/brain", tone: "danger" },
-    { key: "days", count: attention?.pendingReviewDays ?? 0, label: "día(s) esperando tu confirmación", href: "/app/master/operations", tone: "warning" },
-    { key: "approvals", count: attention?.pendingApprovals ?? 0, label: "aprobación(es) pendientes", href: "/app/master/approvals", tone: "warning" },
-    { key: "pendingPay", count: totals.pendingPaymentCount, label: `cobro(s) pendientes · ${money(totals.pendingPaymentTotal)}`, href: "/app/master/sales/orders", tone: "warning" },
-    { key: "noPrice", count: attention?.productsMissingPrice ?? 0, label: "producto(s) sin precio de venta", href: "/app/master/catalog-inventory?tab=products&filter=NO_PRICE", tone: "warning" },
-    { key: "dispatch", count: attention?.pendingDispatchTotal ?? 0, label: "despacho(s) pendientes", href: "/app/master/sales/orders", tone: "info" },
-  ];
+  // [clave, cuántos, uno, varios, enlace, tono]: el texto sale en singular o plural según el número.
+  const attentionItems: AttentionItem[] = ([
+    ["closures", totals.pendingReviewSessions, "cierre de caja por revisar", "cierres de caja por revisar", "#cierres", "danger"],
+    ["stale", attention?.staleActiveDays ?? 0, "día anterior aún en curso (atascado)", "días anteriores aún en curso (atascados)", "/app/master/operations", "danger"],
+    ["security", attention?.openSecurityAlerts ?? 0, "alerta de seguridad abierta", "alertas de seguridad abiertas", "/app/master/security", "danger"],
+    ["brain", attention?.criticalBrainDecisions ?? 0, "decisión crítica en Brain", "decisiones críticas en Brain", "/app/master/brain", "danger"],
+    ["days", attention?.pendingReviewDays ?? 0, "día esperando tu confirmación", "días esperando tu confirmación", "/app/master/operations", "warning"],
+    ["approvals", attention?.pendingApprovals ?? 0, "aprobación pendiente", "aprobaciones pendientes", "/app/master/approvals", "warning"],
+    ["pendingPay", totals.pendingPaymentCount, `cobro pendiente · ${money(totals.pendingPaymentTotal)}`, `cobros pendientes · ${money(totals.pendingPaymentTotal)}`, "/app/master/sales/orders", "warning"],
+    ["noPrice", attention?.productsMissingPrice ?? 0, "producto sin precio de venta", "productos sin precio de venta", "/app/master/catalog-inventory?tab=products&filter=NO_PRICE", "warning"],
+    ["dispatch", attention?.pendingDispatchTotal ?? 0, "despacho pendiente", "despachos pendientes", "/app/master/sales/orders", "info"],
+  ] as const).map(([key, count, one, many, href, tone]) => ({ key, count, label: pl(count, one, many), href, tone }));
   // Lo que espera a Master; los despachos (info) son de la sucursal, no suyos.
   const decisionCount = attentionItems.filter((i) => i.tone !== "info").reduce((s, i) => s + i.count, 0);
   const closureRows =
@@ -1728,7 +1730,7 @@ export default function MasterCommandCenterPage() {
       {/* ══ 1. Por decidir — lo que espera a Master va primero ══ */}
       {!readOnly && (
       <div id="por-decidir" className="scroll-mt-4 space-y-3">
-        <SectionTitle title="Por decidir" count={decisionCount > 0 ? `${decisionCount} pendiente(s)` : "sin alertas"} />
+        <SectionTitle title="Por decidir" count={decisionCount > 0 ? `${decisionCount} ${pl(decisionCount, "pendiente", "pendientes")}` : "sin alertas"} />
       {/* ── Requiere atención — señales accionables de todo el sistema ── */}
       {/* Las solicitudes ya se ven abajo con Aprobar/Rechazar; no repetirlas aquí. */}
       <AttentionStrip items={attentionItems.filter((i) => i.key !== "approvals")} />
