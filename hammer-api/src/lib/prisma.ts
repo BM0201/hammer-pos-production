@@ -81,6 +81,12 @@ export function isDatabaseConnectionError(error: unknown): boolean {
     return true;
   }
 
+  // Base lenta o saturada (no alcanza, se agotó el tiempo, cerró la conexión, cola de conexiones llena): también es "no disponible".
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && ["P1001", "P1002", "P1008", "P1017", "P2024"].includes(code)) {
+    return true;
+  }
+
   const message = error instanceof Error ? error.message.toLowerCase() : "";
   return (
     message.includes("can't reach database server") ||

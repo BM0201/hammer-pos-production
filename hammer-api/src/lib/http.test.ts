@@ -23,3 +23,10 @@ test("BELOW_COST_NOT_ALLOWED: 409 con el mensaje genérico", async () => {
   assert.equal(body.error.code, "BELOW_COST_NOT_ALLOWED");
   assert.equal(body.error.message, "El precio no puede ser menor al costo. Corrige el costo y el precio juntos.");
 });
+
+test("base lenta o saturada: 503, nunca 401 (un 401 saca a la tablet a la entrada)", async () => {
+  for (const code of ["P1001", "P2024"]) {
+    const res = toHttpErrorResponse(Object.assign(new Error("Timed out fetching a new connection from the connection pool"), { code }));
+    assert.equal(res.status, 503);
+  }
+});

@@ -27,42 +27,41 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [session, setSession] = useState<SessionPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
 
   // Una sola vez al abrir la app: antes dependía de pathname y volvía a pedir
   // la sesión (y re-dibujaba toda la app) en cada cambio de página.
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     // Recarga completa, no router.replace: con la sesión anulada la navegación suave a veces no llegaba y la pantalla se quedaba cargando.
     const toLogin = () => window.location.replace("/login");
-    apiFetch("/api/auth/session")
-      .then(async (r) => {
-        if (!r.ok) {
-          if (!cancelled) toLogin();
-          return null;
-        }
-        return r.json();
-      })
-      .then((payload) => {
+    // Solo "sin sesión" (401) saca a la entrada. Red caída o servidor lento NO es perder la sesión:
+    // se reintenta aquí mismo. Antes cualquier fallo mandaba a /login y la tablet quedaba yendo y viniendo.
+    const load = async (attempt: number) => {
+      try {
+        const r = await apiFetch("/api/auth/session");
         if (cancelled) return;
-        const data = unwrapApiData(payload as ApiResponse<{ authenticated: boolean; user: SessionPayload & { mustChangePassword?: boolean } }>);
-        if (data?.authenticated && data.user) {
-          setSession({
-            ...data.user,
-            sessionVersion: data.user.sessionVersion ?? 0,
-            mustChangePassword: data.user.mustChangePassword ?? false,
-            exp: data.user.exp ?? Math.floor(Date.now() / 1000) + 3600,
-          } as SessionPayload);
-        } else {
-          toLogin();
-        }
-      })
-      .catch(() => {
-        if (!cancelled) toLogin();
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => { cancelled = true; };
+        if (r.status === 401) return toLogin();
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const data = unwrapApiData((await r.json()) as ApiResponse<{ authenticated: boolean; user: SessionPayload & { mustChangePassword?: boolean } }>);
+        if (cancelled) return;
+        if (!data?.authenticated || !data.user) return toLogin();
+        setSession({
+          ...data.user,
+          sessionVersion: data.user.sessionVersion ?? 0,
+          mustChangePassword: data.user.mustChangePassword ?? false,
+          exp: data.user.exp ?? Math.floor(Date.now() / 1000) + 3600,
+        } as SessionPayload);
+        setLoading(false);
+      } catch {
+        if (cancelled) return;
+        setRetrying(attempt >= 1);
+        timer = setTimeout(() => void load(attempt + 1), Math.min(2000 * (attempt + 1), 10_000));
+      }
+    };
+    void load(0);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [router]);
 
   const mustChangePassword = Boolean(session?.mustChangePassword) && pathname !== "/app/change-password";
@@ -71,7 +70,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }, [mustChangePassword, router]);
 
   if (loading || !session || mustChangePassword) {
-    return <HammerSplash />;
+    return (
+      <>
+        <HammerSplash />
+        {retrying ? (
+          <p role="alert" style={{ position: "fixed", insetInline: 0, bottom: "12%", zIndex: 201, textAlign: "center", padding: "0 1rem", fontSize: "0.95rem", fontWeight: 600, color: "var(--color-text-secondary)" }}>
+            Sin conexión con el servidor. Reintentando solo…
+          </p>
+        ) : null}
+      </>
+    );
   }
 
   const usePosShell = isPosRoute(pathname);

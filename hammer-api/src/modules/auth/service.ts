@@ -244,7 +244,9 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
 
   // Auditoría 2026-12-10 #18: si la base no responde NO se da por buena la
   // sesión (antes se cacheaba 30 s sin verificar revocación ni usuario activo).
-  // 401 → el cliente reintenta cuando la base vuelva.
+  // Tampoco se contesta "sin sesión": el error sube y la ruta responde 503/500.
+  // Un 401 aquí sacaba a las tablets a la entrada y las dejaba recargando en bucle
+  // cada vez que la base tardaba.
   try {
     const revoked = await isTokenRevoked(raw);
     if (revoked) {
@@ -276,9 +278,9 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
       _sessionCache.delete(cacheKey);
       return null; // Session invalidated by version mismatch
     }
-  } catch {
+  } catch (error) {
     logRuntimeEnvWarnings();
-    return null;
+    throw error;
   }
 
   _sessionCache.set(cacheKey, { payload: session, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
