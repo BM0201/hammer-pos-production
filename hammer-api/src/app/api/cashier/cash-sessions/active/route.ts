@@ -51,7 +51,8 @@ export async function GET(request: Request) {
     // Masters/Owners/SystemAdmins bypass the operator check; branch-level users
     // must be explicitly assigned as operators before they can collect payments.
     let canOperate = false;
-    if (isMaster(session)) {
+    // Con rol de caja en la sucursal se usa la caja abierta, la haya abierto quien sea (una sola gaveta).
+    if (isMaster(session) || canOperateCash) {
       canOperate = true;
     } else {
       const op = await prisma.cashSessionOperator.findFirst({

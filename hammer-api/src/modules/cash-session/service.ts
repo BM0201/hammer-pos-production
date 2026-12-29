@@ -8,6 +8,7 @@ import { cashCloseDifference, cashMovementsNetTotal, computeExpectedCash } from 
 import { createAutoDefaultedDeclarationTx } from "@/modules/treasury/service";
 import { raiseCashDiscrepancy } from "@/modules/treasury/discrepancy-signals";
 import { makeDecisionFingerprint } from "@/modules/brain/scoring";
+import { can, CAPABILITIES } from "@/modules/rbac/policies";
 
 function toDecimal(value: number): Prisma.Decimal {
   return new Prisma.Decimal(value);
@@ -294,7 +295,15 @@ export async function userCanOperateCashSessionTx(tx: Prisma.TransactionClient, 
       revokedAt: null,
     },
   });
-  return Boolean(operator);
+  if (operator) return true;
+
+  // Una sola gaveta por sucursal: quien tiene rol de caja ahí trabaja sobre la caja abierta aunque la
+  // haya abierto un compañero. Antes solo valía quien la abrió y no hay pantalla para sumar operadores.
+  const [roles, disabled] = await Promise.all([
+    tx.userBranchRole.findMany({ where: { userId: input.userId, branchId: input.branchId, isActive: true }, select: { roleCode: true } }),
+    tx.branchRoleConfig.findMany({ where: { branchId: input.branchId, enabled: false }, select: { role: true } }),
+  ]);
+  return roles.some((r) => can(r.roleCode, CAPABILITIES.CASH_SESSION_OPERATE) && !disabled.some((d) => d.role === r.roleCode));
 }
 
 export async function assignCashSessionOperator(input: {

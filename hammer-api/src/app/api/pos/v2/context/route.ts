@@ -61,7 +61,8 @@ export async function GET(request: Request) {
         where: {
           status: "OPEN",
           physicalCashBox: { branchId, isActive: true },
-          operators: { some: { userId: session.userId, isActive: true, revokedAt: null } },
+          // Con rol de caja se usa la caja abierta de la sucursal, la haya abierto quien sea (una sola gaveta).
+          ...(canInBranch(session, branchId, CAPABILITIES.CASH_SESSION_OPERATE) ? {} : { operators: { some: { userId: session.userId, isActive: true, revokedAt: null } } }),
         },
         include: { physicalCashBox: true },
         orderBy: { openedAt: "desc" },
