@@ -100,6 +100,8 @@ export default function MfaSetupPage() {
       const res = await apiFetch("/api/account/mfa", {
         method: "DELETE",
         body: JSON.stringify({ code: disableCode }),
+        // Código incorrecto responde 401: se muestra el error aquí, sin saltar a la entrada.
+        suppressAuthRedirect: true,
       });
       const json = await res.json();
       if (!res.ok) {

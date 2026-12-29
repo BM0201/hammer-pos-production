@@ -62,6 +62,8 @@ export default function ChangePasswordPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ currentPassword, newPassword }),
+        // Contraseña actual incorrecta responde 401: se muestra el error aquí, sin saltar a la entrada.
+        suppressAuthRedirect: true,
       });
 
       const data = await res.json();
