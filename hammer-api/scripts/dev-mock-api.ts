@@ -2034,6 +2034,11 @@ const server = http.createServer(async (req, res) => {
     const employeeId = String(body.employeeId ?? "");
     const date = `${String(body.date)}T00:00:00.000Z`;
     const existing = absences.find((a) => a.employeeId === employeeId && a.date === date);
+    // Presente = quitar la marca de ese día (en el mock la tardanza va en la misma lista).
+    if (body.kind === "PRESENT") {
+      if (existing) absences.splice(absences.indexOf(existing), 1);
+      return send(res, 201, { ok: true, data: { employeeId, date, kind: "PRESENT" } });
+    }
     if (existing) {
       existing.kind = String(body.kind ?? "UNJUSTIFIED");
       existing.notes = body.notes ? String(body.notes) : null;

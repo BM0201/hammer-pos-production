@@ -14,7 +14,6 @@ export const ATTENDANCE_STATUS: Record<AttendanceStatus, { label: string; short:
 };
 
 export const ATTENDANCE_STATUS_ORDER = Object.keys(ATTENDANCE_STATUS) as AttendanceStatus[];
-export const ABSENCE_STATUS_ORDER = ATTENDANCE_STATUS_ORDER.filter((s) => s !== "PRESENT" && s !== "PRESENT_LATE");
 
 /** Motivos de permiso pagado del Código del Trabajo: un toque llena la nota. */
 export const PAID_LEAVE_REASONS = [

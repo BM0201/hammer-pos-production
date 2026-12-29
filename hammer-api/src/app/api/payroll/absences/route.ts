@@ -5,8 +5,7 @@ import { assertAuthenticated, assertFinanceAccess } from "@/modules/auth/access"
 import { requireCsrf } from "@/modules/security/csrf";
 import { toHttpErrorResponse } from "@/lib/http";
 import { ok, created, validationFail } from "@/lib/api/response";
-import { listAbsences, registerAbsence } from "@/modules/payroll/employee-absences-service";
-import { ABSENCE_KINDS } from "@/modules/payroll/absence-pay";
+import { listAbsences, listLateMarks, registerAbsence, ROLL_CALL_STATUSES } from "@/modules/payroll/employee-absences-service";
 import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 
 /**
@@ -17,7 +16,8 @@ import { readjustAfterAttendance } from "@/modules/payroll/payroll-service";
 const registerSchema = z.object({
   employeeId: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date debe ser YYYY-MM-DD"),
-  kind: z.enum(ABSENCE_KINDS),
+  // Incluye Presente y Llegó tarde: Master cambia a mano cualquier día.
+  kind: z.enum(ROLL_CALL_STATUSES),
   notes: z.string().max(300).optional(),
 });
 
@@ -40,13 +40,13 @@ export async function GET(req: NextRequest) {
       employeeId: url.searchParams.get("employeeId") || undefined,
       branchId: url.searchParams.get("branchId") || undefined,
     });
-    return ok({ year, month, absences });
+    return ok({ year, month, absences, lates: await listLateMarks({ year, month }) });
   } catch (err: unknown) {
     return toHttpErrorResponse(err);
   }
 }
 
-/** POST /api/payroll/absences — registra (o corrige) la falta de un día. */
+/** POST /api/payroll/absences — marca (o cambia) la asistencia de un trabajador en un día. */
 export async function POST(req: NextRequest) {
   try {
     const session = await getCurrentSession();

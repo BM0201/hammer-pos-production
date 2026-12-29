@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarX2, Loader2, ShieldCheck, Trash2 } from "lucide-react";
+import { CalendarX2, Loader2, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { apiFetch, unwrapApiData } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import { isMasterOrAbove } from "@/modules/rbac/role-routing";
 import { money, fmtTimeNumeric, localToday } from "@/lib/format";
 import { fmtDateShort, round2 } from "./payroll-calc";
-import { ABSENCE_STATUS_ORDER, ATTENDANCE_STATUS, ATTENDANCE_STATUS_ORDER, PAID_LEAVE_REASONS, absenceNotePlaceholder, type AttendanceStatus } from "@/components/payroll/absence-kinds";
+import { ATTENDANCE_STATUS, ATTENDANCE_STATUS_ORDER, PAID_LEAVE_REASONS, absenceNotePlaceholder, type AttendanceStatus } from "@/components/payroll/absence-kinds";
 
 /**
  * Asistencia correlacionada con la nómina (Finanzas › Planilla › Asistencia).
@@ -282,8 +282,9 @@ export function AttendancePanel() {
       ]);
       const empData = unwrapApiData(await empRes.json());
       setEmployees(Array.isArray(empData) ? (empData as EmployeeOption[]) : []);
-      const absData = unwrapApiData(await absRes.json()) as { absences?: Absence[] } | null;
-      setAbsences(Array.isArray(absData?.absences) ? absData.absences : []);
+      const absData = unwrapApiData(await absRes.json()) as { absences?: Absence[]; lates?: Absence[] } | null;
+      // Las llegadas tarde van en la misma lista: también se pueden cambiar o quitar.
+      setAbsences([...(absData?.absences ?? []), ...(absData?.lates ?? [])].sort((a, b) => b.date.localeCompare(a.date)));
     } catch {
       toast.error("Error al cargar la asistencia");
     } finally {
@@ -328,10 +329,10 @@ export function AttendancePanel() {
       });
       if (!r.ok) {
         const raw = (await r.json()) as { error?: { message?: string } };
-        toast.error(raw?.error?.message ?? "No se pudo registrar la falta");
+        toast.error(raw?.error?.message ?? "No se pudo guardar la asistencia");
         return;
       }
-      toast.success(`${kindLabel(form.kind)} registrado. ${ATTENDANCE_STATUS[form.kind].pay}.`);
+      toast.success([`${kindLabel(form.kind)} guardado`, ATTENDANCE_STATUS[form.kind].pay].filter(Boolean).join(". ") + ".");
       setForm((f) => ({ ...f, notes: "" }));
       await load();
     } catch {
@@ -341,15 +342,20 @@ export function AttendancePanel() {
     }
   }
 
-  async function remove(id: string) {
-    setDeletingId(id);
+  /** Quitar = dejarlo Presente ese día (sirve igual para una falta y para una llegada tarde). */
+  async function remove(a: Absence) {
+    setDeletingId(a.id);
     try {
-      const r = await apiFetch(`/api/payroll/absences/${id}`, { method: "DELETE" });
+      const r = await apiFetch("/api/payroll/absences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employeeId: a.employeeId, date: a.date.slice(0, 10), kind: "PRESENT" }),
+      });
       if (!r.ok) {
-        toast.error("No se pudo eliminar");
+        toast.error("No se pudo quitar");
         return;
       }
-      toast.success("Falta eliminada");
+      toast.success("Quedó como presente ese día");
       await load();
     } catch {
       toast.error("Error de conexión");
@@ -367,7 +373,7 @@ export function AttendancePanel() {
       <div className="hm-module-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
-            <CalendarX2 className="h-4 w-4 text-[var(--color-danger-600)]" /> Registrar falta
+            <CalendarX2 className="h-4 w-4 text-[var(--color-danger-600)]" /> Marcar tarde o falta
           </h3>
           <label className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
             Mes
@@ -389,8 +395,8 @@ export function AttendancePanel() {
           <label className="grid gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
             Tipo *
             <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as AttendanceStatus })} className="hm-input rounded-lg text-sm font-normal normal-case">
-              {ABSENCE_STATUS_ORDER.map((k) => (
-                <option key={k} value={k}>{ATTENDANCE_STATUS[k].label} — {ATTENDANCE_STATUS[k].pay}</option>
+              {ATTENDANCE_STATUS_ORDER.map((k) => (
+                <option key={k} value={k}>{[ATTENDANCE_STATUS[k].label, ATTENDANCE_STATUS[k].pay].filter(Boolean).join(" — ")}</option>
               ))}
             </select>
           </label>
@@ -421,15 +427,18 @@ export function AttendancePanel() {
             {form.kind === "JUSTIFIED_HALF" && <>Se le descuenta la mitad: <strong className="text-[var(--color-danger-600)]">−{money(round2(dailyRateOf(selectedEmployee) / 2))}</strong>.</>}
             {form.kind === "SICK_LEAVE" && <>Los 3 primeros días del reposo no descuentan; desde el 4.º se descuenta <strong className="text-[var(--color-danger-600)]">−{money(dailyRateOf(selectedEmployee))}</strong> por día, porque los paga el INSS. Registra cada día del reposo.</>}
             {form.kind === "JUSTIFIED" && "Permiso pagado: queda registrado, no descuenta."}
+            {form.kind === "PRESENT_LATE" && "Llegó tarde: queda anotado, no descuenta."}
+            {form.kind === "PRESENT" && "Presente: quita la falta o la tardanza de ese día."}
           </p>
         )}
+        <p className="text-xs text-[var(--color-text-soft)]">Puedes cambiar cualquier día, aunque ya esté confirmado: si ese día ya tiene marca, se reemplaza.</p>
         <button
           onClick={() => void submit()}
           disabled={saving}
           className="flex items-center gap-2 rounded-lg bg-[var(--btn-primary-bg)] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarX2 className="h-4 w-4" />}
-          Registrar falta
+          Guardar
         </button>
       </div>
 
@@ -453,12 +462,12 @@ export function AttendancePanel() {
       {/* ── Faltas del mes ── */}
       <div className="hm-module-card">
         <div className="border-b border-[var(--color-border)] px-4 py-3">
-          <h4 className="text-[0.8125rem] font-bold text-[var(--color-text)]">Faltas registradas · {period}</h4>
+          <h4 className="text-[0.8125rem] font-bold text-[var(--color-text)]">Tardes y faltas · {period}</h4>
         </div>
         {loading ? (
           <p className="px-4 py-4 text-xs text-[var(--color-text-muted)] animate-pulse">Cargando…</p>
         ) : absences.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-[var(--color-text-muted)]">Sin faltas registradas este mes — asistencia perfecta.</p>
+          <p className="px-4 py-6 text-center text-xs text-[var(--color-text-muted)]">Sin tardes ni faltas este mes — asistencia perfecta.</p>
         ) : (
           <div className="divide-y divide-[var(--color-border)]">
             {absences.map((a) => (
@@ -484,10 +493,19 @@ export function AttendancePanel() {
                   </span>
                 )}
                 <button
-                  onClick={() => void remove(a.id)}
+                  onClick={() => { setForm({ employeeId: a.employeeId, date: a.date.slice(0, 10), kind: a.kind as AttendanceStatus, notes: a.notes ?? "" }); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                  className="hm-icon-btn"
+                  title="Cambiar"
+                  aria-label={`Cambiar la marca de ${a.employee.fullName}`}
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => void remove(a)}
                   disabled={deletingId === a.id}
                   className="hm-icon-btn text-[var(--color-danger-600)] disabled:opacity-50"
-                  title="Eliminar (registrada por error)"
+                  title="Quitar (dejarlo presente)"
+                  aria-label={`Quitar la marca de ${a.employee.fullName}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

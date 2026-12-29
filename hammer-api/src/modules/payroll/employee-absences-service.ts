@@ -23,35 +23,69 @@ function absenceDate(iso: string): Date {
   return date;
 }
 
+/**
+ * Si ese día se pasó lista en la sucursal, la marca del trabajador sigue al cambio:
+ * sin esto el Calendario mostraba "Presente" a quien Master le puso falta a mano (y al revés).
+ */
+async function syncMarkWithStatus(employeeId: string, branchId: string, date: Date, status: RollCallStatus, notes: string | null) {
+  const rollCall = await prisma.attendanceRollCall.findUnique({ where: { branchId_date: { branchId, date } }, select: { id: true } });
+  if (!rollCall) return false;
+  const attended = attendedStatus(status);
+  await prisma.attendanceMark.upsert({
+    where: { rollCallId_employeeId: { rollCallId: rollCall.id, employeeId } },
+    create: { rollCallId: rollCall.id, employeeId, status, notes },
+    // La hora real de llegada se conserva; una falta no tiene hora.
+    update: { status, notes, ...(attended ? {} : { arrivalAt: null }) },
+  });
+  const marks = await prisma.attendanceMark.findMany({ where: { rollCallId: rollCall.id }, select: { status: true } });
+  const presentCount = marks.filter((m) => attendedStatus(m.status as RollCallStatus)).length;
+  await prisma.attendanceRollCall.update({ where: { id: rollCall.id }, data: { presentCount, absentCount: marks.length - presentCount } });
+  return true;
+}
+
+/**
+ * Master marca a mano la asistencia de un trabajador en un día, cuando quiera: falta, permiso,
+ * llegó tarde o presente (esto último quita la falta). El mismo día se puede cambiar las veces que haga falta.
+ */
 export async function registerAbsence(
-  input: { employeeId: string; date: string; kind: AbsenceKind; notes?: string | null },
+  input: { employeeId: string; date: string; kind: RollCallStatus; notes?: string | null },
   actorUserId?: string,
 ) {
-  if (!ABSENCE_KINDS.includes(input.kind)) {
-    throw new Error(`INVALID_INPUT: kind debe ser ${ABSENCE_KINDS.join(", ")}`);
+  if (!ROLL_CALL_STATUSES.includes(input.kind)) {
+    throw new Error(`INVALID_INPUT: kind debe ser ${ROLL_CALL_STATUSES.join(", ")}`);
   }
   const employee = await prisma.employee.findUnique({ where: { id: input.employeeId }, select: { id: true, branchId: true, fullName: true } });
   if (!employee) throw new Error("EMPLOYEE_NOT_FOUND");
   const date = absenceDate(input.date);
   if (date > new Date()) throw new Error("INVALID_INPUT: no se registran faltas de fechas futuras");
+  const notes = input.notes ?? null;
 
-  const absence = await prisma.employeeAbsence.upsert({
-    where: { employeeId_date: { employeeId: input.employeeId, date } },
-    create: { employeeId: input.employeeId, date, kind: input.kind, notes: input.notes ?? null, createdByUserId: actorUserId ?? null },
-    update: { kind: input.kind, notes: input.notes ?? null },
-  });
+  const hasMark = await syncMarkWithStatus(input.employeeId, employee.branchId, date, input.kind, notes);
+  if (attendedStatus(input.kind)) {
+    // "Llegó tarde" vive en la marca del pase: sin pase ese día no hay dónde anotarlo.
+    if (input.kind === "PRESENT_LATE" && !hasMark) {
+      throw new Error("INVALID_INPUT: ese día no se pasó lista en la sucursal; no hay llegada que marcar tarde");
+    }
+    await prisma.employeeAbsence.deleteMany({ where: { employeeId: input.employeeId, date } });
+  } else {
+    await prisma.employeeAbsence.upsert({
+      where: { employeeId_date: { employeeId: input.employeeId, date } },
+      create: { employeeId: input.employeeId, date, kind: input.kind, notes, createdByUserId: actorUserId ?? null },
+      update: { kind: input.kind, notes },
+    });
+  }
 
   await logAuditEvent({
     actorUserId: actorUserId ?? undefined,
     branchId: employee.branchId,
     module: "payroll",
     action: "employee_absence.registered",
-    entityType: "EmployeeAbsence",
-    entityId: absence.id,
+    entityType: "Employee",
+    entityId: input.employeeId,
     metadataJson: { employeeId: input.employeeId, date: input.date, kind: input.kind },
   });
 
-  return absence;
+  return { employeeId: input.employeeId, date, kind: input.kind };
 }
 
 export async function deleteAbsence(id: string, actorUserId?: string) {
@@ -61,6 +95,7 @@ export async function deleteAbsence(id: string, actorUserId?: string) {
   });
   if (!absence) throw new Error("ABSENCE_NOT_FOUND");
   await prisma.employeeAbsence.delete({ where: { id } });
+  await syncMarkWithStatus(absence.employeeId, absence.employee.branchId, absence.date, "PRESENT", null);
 
   await logAuditEvent({
     actorUserId: actorUserId ?? undefined,
@@ -73,6 +108,18 @@ export async function deleteAbsence(id: string, actorUserId?: string) {
   });
 
   return { deleted: true, employeeId: absence.employeeId, date: absence.date };
+}
+
+/** Llegadas tarde del mes: viven en la marca del pase, no en las faltas. Misma forma que una falta para la lista. */
+export async function listLateMarks(filters: { year: number; month: number }) {
+  const start = new Date(Date.UTC(filters.year, filters.month - 1, 1));
+  const end = new Date(Date.UTC(filters.year, filters.month, 1));
+  const marks = await prisma.attendanceMark.findMany({
+    where: { status: "PRESENT_LATE", rollCall: { date: { gte: start, lt: end } } },
+    include: { employee: { select: { id: true, fullName: true, position: true, branchId: true, monthlySalary: true } }, rollCall: { select: { date: true } } },
+    orderBy: { rollCall: { date: "desc" } },
+  });
+  return marks.map((m) => ({ id: m.id, employeeId: m.employeeId, date: m.rollCall.date, kind: "PRESENT_LATE" as const, notes: m.notes, deductDays: 0, employee: m.employee }));
 }
 
 /** Faltas del mes (todas las clases) con datos del empleado, para el tab Asistencia. */
