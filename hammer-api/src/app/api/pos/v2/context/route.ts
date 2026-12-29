@@ -4,7 +4,7 @@ import { getCurrentSession } from "@/modules/auth/service";
 import { ok, validationFail } from "@/lib/api/response";
 import { toApiErrorResponse } from "@/lib/api/errors";
 import { getBranchWorkflowConfig } from "@/modules/workflow/branch-workflow";
-import { CAPABILITIES } from "@/modules/rbac/policies";
+import { CAPABILITIES, canCollectSale } from "@/modules/rbac/policies";
 import { canInBranch, requireBranchCapability } from "@/modules/rbac/guards";
 import { businessDateFromNow } from "@/modules/operations/service";
 import { z } from "zod";
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
 
     const todayBusinessDate = businessDateFromNow();
 
-    const [workflow, cashBoxes, assignedSessions, todayDay, branchBlockingSession] = await Promise.all([
+    const [workflow, cashBoxes, openSessions, todayDay, branchBlockingSession] = await Promise.all([
       getBranchWorkflowConfig(branchId),
       prisma.physicalCashBox.findMany({
         where: { branchId, isActive: true },
@@ -61,10 +61,8 @@ export async function GET(request: Request) {
         where: {
           status: "OPEN",
           physicalCashBox: { branchId, isActive: true },
-          // Con rol de caja se usa la caja abierta de la sucursal, la haya abierto quien sea (una sola gaveta).
-          ...(canInBranch(session, branchId, CAPABILITIES.CASH_SESSION_OPERATE) ? {} : { operators: { some: { userId: session.userId, isActive: true, revokedAt: null } } }),
         },
-        include: { physicalCashBox: true },
+        include: { physicalCashBox: true, operators: { where: { userId: session.userId, isActive: true, revokedAt: null }, select: { id: true } } },
         orderBy: { openedAt: "desc" },
       }),
       prisma.operationalDay.findFirst({
@@ -81,9 +79,12 @@ export async function GET(request: Request) {
       }),
     ]);
 
-    const rbacCanCollect = canInBranch(session, branchId, CAPABILITIES.POS_DIRECT_COLLECT)
-      || (canInBranch(session, branchId, CAPABILITIES.POS_SEND_TO_CASHIER)
-        && canInBranch(session, branchId, CAPABILITIES.PAYMENT_COLLECT_DIRECT));
+    const rbacCanCollect = canCollectSale(session, branchId, workflow.paymentWorkflowMode);
+    // Una sola gaveta: con rol de caja, o vendiendo donde no hay fila de Cobros, se usa la caja abierta
+    // de la sucursal la haya abierto quien sea. Si no, solo la caja donde uno es operador.
+    const sharesBranchBox = canInBranch(session, branchId, CAPABILITIES.CASH_SESSION_OPERATE)
+      || (rbacCanCollect && workflow.paymentWorkflowMode === "DIRECT_ONLY");
+    const assignedSessions = openSessions.filter((s) => sharesBranchBox || s.operators.length > 0);
     const canCollectHere = rbacCanCollect
       && workflow.paymentWorkflowMode !== "QUEUE_ONLY"
       && workflow.allowSellerDirectPayment;

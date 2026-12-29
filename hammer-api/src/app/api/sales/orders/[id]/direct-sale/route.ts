@@ -5,8 +5,9 @@ import { getCurrentSession } from "@/modules/auth/service";
 import { assertAuthenticated } from "@/modules/auth/access";
 import { submitDirectSale } from "@/modules/sales/service";
 import { prisma } from "@/lib/prisma";
-import { CAPABILITIES } from "@/modules/rbac/policies";
-import { canInBranch, requireBranchCapability } from "@/modules/rbac/guards";
+import { CAPABILITIES, canCollectSale } from "@/modules/rbac/policies";
+import { requireBranchCapability } from "@/modules/rbac/guards";
+import { getBranchModuleConfig } from "@/modules/branch-config/service";
 import { requireCsrf } from "@/modules/security/csrf";
 import { saleOrderDirectSaleSchema } from "@/modules/sales/validators";
 import { ok, validationFail, fail, notFound } from "@/lib/api/response";
@@ -45,12 +46,9 @@ async function handlePost(request: Request, { params }: { params: Promise<{ id: 
       return fail("ORDER_NOT_DRAFT", "La orden no esta en estado editable.", 409);
     }
 
-    // RBAC checks: direct collection is allowed either by explicit direct POS
-    // permission or by combined seller + cashier permissions in the branch.
-    const canDirectCollect = canInBranch(session, order.branchId, CAPABILITIES.POS_DIRECT_COLLECT);
-    const canSellAndCollect = canInBranch(session, order.branchId, CAPABILITIES.POS_SEND_TO_CASHIER)
-      && canInBranch(session, order.branchId, CAPABILITIES.PAYMENT_COLLECT_DIRECT);
-    if (!canDirectCollect && !canSellAndCollect) {
+    // Cobra quien tiene rol que cobra y, donde no hay fila de Cobros, también quien solo vende (canCollectSale).
+    const { paymentWorkflowMode } = await getBranchModuleConfig(order.branchId);
+    if (!canCollectSale(session, order.branchId, paymentWorkflowMode)) {
       requireBranchCapability(session, order.branchId, CAPABILITIES.POS_DIRECT_COLLECT);
     }
 

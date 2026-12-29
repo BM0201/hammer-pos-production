@@ -5,8 +5,9 @@ import { PaymentMethod } from "@prisma/client";
 import { getCurrentSession } from "@/modules/auth/service";
 import { assertAuthenticated } from "@/modules/auth/access";
 import { requireCsrf } from "@/modules/security/csrf";
-import { canInBranch, requireBranchCapability } from "@/modules/rbac/guards";
-import { CAPABILITIES } from "@/modules/rbac/policies";
+import { requireBranchCapability } from "@/modules/rbac/guards";
+import { CAPABILITIES, canCollectSale } from "@/modules/rbac/policies";
+import { getBranchModuleConfig } from "@/modules/branch-config/service";
 import { syncOfflineSale } from "@/modules/sales/offline-sync.service";
 import { ok, validationFail, fail } from "@/lib/api/response";
 import { toApiErrorResponse } from "@/lib/api/errors";
@@ -53,10 +54,8 @@ export async function POST(request: Request) {
     // RBAC: sincronizar una venta offline equivale a una venta directa cobrada
     // (crea orden DISPATCHED + pago POSTED en un solo paso) — mismo requisito
     // que /api/sales/orders/[id]/direct-sale.
-    const canDirectCollect = canInBranch(session, body.branchId, CAPABILITIES.POS_DIRECT_COLLECT);
-    const canSellAndCollect = canInBranch(session, body.branchId, CAPABILITIES.POS_SEND_TO_CASHIER)
-      && canInBranch(session, body.branchId, CAPABILITIES.PAYMENT_COLLECT_DIRECT);
-    if (!canDirectCollect && !canSellAndCollect) {
+    const { paymentWorkflowMode } = await getBranchModuleConfig(body.branchId);
+    if (!canCollectSale(session, body.branchId, paymentWorkflowMode)) {
       requireBranchCapability(session, body.branchId, CAPABILITIES.POS_DIRECT_COLLECT);
     }
 

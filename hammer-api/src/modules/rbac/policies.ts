@@ -379,6 +379,17 @@ export function getCapabilitiesForRole(roleCode: RoleCode): Capability[] {
 /** Minimal session shape required for capability checks */
 type CapabilitySession = Pick<SessionPayload, "globalRoles" | "branchMemberships"> | null;
 
+/**
+ * Quién termina una venta cobrándola. Con rol que cobra, siempre. Y donde no hay fila de Cobros
+ * (DIRECT_ONLY) también quien solo vende: su venta entra a la caja abierta de la sucursal (una sola
+ * gaveta), sin poder abrirla, contarla ni cerrarla.
+ */
+export function canCollectSale(session: CapabilitySession, branchId: string, paymentWorkflowMode: string): boolean {
+  if (canInBranch(session, branchId, CAPABILITIES.POS_DIRECT_COLLECT)) return true;
+  return canInBranch(session, branchId, CAPABILITIES.POS_SEND_TO_CASHIER)
+    && (paymentWorkflowMode === "DIRECT_ONLY" || canInBranch(session, branchId, CAPABILITIES.PAYMENT_COLLECT_DIRECT));
+}
+
 export function canInBranch(session: CapabilitySession, branchId: string, capability: Capability): boolean {
   if (!session || !branchId) return false;
   if (session.globalRoles.includes("SYSTEM_ADMIN")) return can("SYSTEM_ADMIN", capability);

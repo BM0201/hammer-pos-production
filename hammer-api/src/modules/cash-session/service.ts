@@ -9,6 +9,7 @@ import { createAutoDefaultedDeclarationTx } from "@/modules/treasury/service";
 import { raiseCashDiscrepancy } from "@/modules/treasury/discrepancy-signals";
 import { makeDecisionFingerprint } from "@/modules/brain/scoring";
 import { can, CAPABILITIES } from "@/modules/rbac/policies";
+import { getBranchModuleConfig } from "@/modules/branch-config/service";
 
 function toDecimal(value: number): Prisma.Decimal {
   return new Prisma.Decimal(value);
@@ -279,6 +280,8 @@ export async function userCanOperateCashSessionTx(tx: Prisma.TransactionClient, 
   cashSessionId: string;
   userId: string;
   branchId: string;
+  /** Registrar una venta (no mover ni cerrar la caja): donde no hay fila de Cobros también vale quien solo vende. */
+  sale?: boolean;
 }) {
   const actor = await tx.user.findUnique({
     where: { id: input.userId },
@@ -303,7 +306,11 @@ export async function userCanOperateCashSessionTx(tx: Prisma.TransactionClient, 
     tx.userBranchRole.findMany({ where: { userId: input.userId, branchId: input.branchId, isActive: true }, select: { roleCode: true } }),
     tx.branchRoleConfig.findMany({ where: { branchId: input.branchId, enabled: false }, select: { role: true } }),
   ]);
-  return roles.some((r) => can(r.roleCode, CAPABILITIES.CASH_SESSION_OPERATE) && !disabled.some((d) => d.role === r.roleCode));
+  const enabled = roles.filter((r) => !disabled.some((d) => d.role === r.roleCode));
+  if (enabled.some((r) => can(r.roleCode, CAPABILITIES.CASH_SESSION_OPERATE))) return true;
+  return Boolean(input.sale)
+    && enabled.some((r) => can(r.roleCode, CAPABILITIES.POS_SEND_TO_CASHIER))
+    && (await getBranchModuleConfig(input.branchId)).paymentWorkflowMode === "DIRECT_ONLY";
 }
 
 export async function assignCashSessionOperator(input: {

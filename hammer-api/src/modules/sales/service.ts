@@ -1014,6 +1014,7 @@ export async function submitDirectSale(input: {
       cashSessionId: session.id,
       userId: input.actorUserId,
       branchId: order.branchId,
+      sale: true,
     }))) {
       throw new Error("CASH_SESSION_OPERATOR_REQUIRED");
     }
