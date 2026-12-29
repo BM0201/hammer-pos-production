@@ -32,10 +32,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   // la sesión (y re-dibujaba toda la app) en cada cambio de página.
   useEffect(() => {
     let cancelled = false;
+    // Recarga completa, no router.replace: con la sesión anulada la navegación suave a veces no llegaba y la pantalla se quedaba cargando.
+    const toLogin = () => window.location.replace("/login");
     apiFetch("/api/auth/session")
       .then(async (r) => {
         if (!r.ok) {
-          if (!cancelled) router.replace("/login");
+          if (!cancelled) toLogin();
           return null;
         }
         return r.json();
@@ -51,11 +53,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             exp: data.user.exp ?? Math.floor(Date.now() / 1000) + 3600,
           } as SessionPayload);
         } else {
-          router.replace("/login");
+          toLogin();
         }
       })
       .catch(() => {
-        if (!cancelled) router.replace("/login");
+        if (!cancelled) toLogin();
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

@@ -28,7 +28,6 @@ import { NextResponse, type NextRequest } from "next/server";
  *  - Performs a SHALLOW cookie-presence check for `/app/*` pages. The HMAC
  *    of the session is validated by the backend on every API request, so
  *    we deliberately do NOT decode tokens here (no node:crypto, no DB).
- *  - Redirects authenticated users away from /login (cookie present).
  *  - Generates a per-request CSP nonce and sets the Content-Security-Policy
  *    header dynamically. In production, `script-src` uses
  *    `'nonce-...' 'strict-dynamic'` (NO 'unsafe-inline'); Next.js reads the
@@ -103,18 +102,17 @@ export function middleware(request: NextRequest) {
 
   const hasSession = request.cookies.has(SESSION_COOKIE);
 
-  // Gate /app/* on cookie presence (a stale cookie will be cleared by the
-  // backend's 401 on the first apiFetch). Las PUBLIC_PATHS no pasan por aquí
+  // Gate /app/* on cookie presence (si la cookie ya no vale, el backend da 401
+  // en el primer apiFetch y el layout manda a /login). Las PUBLIC_PATHS no pasan por aquí
   // (ninguna vive bajo /app) pero sí reciben CSP con nonce más abajo.
   if (!hasSession && pathname.startsWith("/app")) {
     const url = new URL("/login", request.url);
     return NextResponse.redirect(url);
   }
 
-  // Already authenticated visitors should not see the login page.
-  if (hasSession && pathname === "/login") {
-    return NextResponse.redirect(new URL("/app", request.url));
-  }
+  // /login NO se rebota a /app aunque haya cookie: la cookie puede ser de una sesión anulada (rol
+  // cambiado, contraseña nueva) y /app ↔ /login quedaba en un bucle con la pantalla cargando para
+  // siempre. La página de login ya revisa la sesión de verdad y manda adentro a quien sí la tiene.
 
   // CSP con nonce por request para las páginas que sí se renderizan.
   const nonce = btoa(crypto.randomUUID());
