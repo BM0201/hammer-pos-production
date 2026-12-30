@@ -133,6 +133,8 @@ export async function payDisbursementsForPeriodTx(
   payrollRunId: string,
   period: "FIRST_HALF" | "SECOND_HALF",
   actorUserId: string,
+  /** Solo esta sucursal: una planilla de todas las sucursales no se paga entera desde el filtro de una. */
+  branchId?: string,
 ): Promise<{ paidIds: string[]; affectedBranchIds: string[] }> {
   const run = await tx.payrollRun.findUnique({ where: { id: payrollRunId } });
   if (!run) throw new Error("PAYROLL_RUN_NOT_FOUND");
@@ -146,7 +148,7 @@ export async function payDisbursementsForPeriodTx(
     period === "FIRST_HALF" ? PayrollDisbursementPeriod.FIRST_HALF : PayrollDisbursementPeriod.SECOND_HALF;
 
   const disbursements = await tx.payrollDisbursement.findMany({
-    where: { payrollRunId, period: periodEnum, status: PayrollDisbursementStatus.PENDING },
+    where: { payrollRunId, period: periodEnum, status: PayrollDisbursementStatus.PENDING, ...(branchId ? { branchId } : {}) },
   });
 
   const now = new Date();
@@ -193,9 +195,10 @@ export async function payDisbursementsForPeriod(
   payrollRunId: string,
   period: "FIRST_HALF" | "SECOND_HALF",
   actorUserId: string,
+  branchId?: string,
 ): Promise<{ paid: number; cashSync: Array<{ branchId: string; applied: boolean; appliedGroups?: number; reason?: string }> }> {
   const { paidIds, affectedBranchIds } = await prisma.$transaction((tx) =>
-    payDisbursementsForPeriodTx(tx, payrollRunId, period, actorUserId),
+    payDisbursementsForPeriodTx(tx, payrollRunId, period, actorUserId, branchId),
   );
 
   if (paidIds.length === 0) {
@@ -223,6 +226,8 @@ export async function payAllPendingDisbursements(
   period: "FIRST_HALF" | "SECOND_HALF",
   actorUserId: string,
   branchId?: string,
+  /** Solo las planillas de ese mes: el corte de diciembre no arrastra una quincena vieja de otro mes. */
+  month?: { year: number; month: number },
 ): Promise<{
   paid: number;
   runsProcessed: number;
@@ -238,7 +243,7 @@ export async function payAllPendingDisbursements(
       period: periodEnum,
       status: PayrollDisbursementStatus.PENDING,
       ...(branchId ? { branchId } : {}),
-      payrollRun: { status: "POSTED" },
+      payrollRun: { status: "POSTED", ...(month ?? {}) },
     },
     select: { payrollRunId: true },
   });
@@ -253,7 +258,7 @@ export async function payAllPendingDisbursements(
   const cashByBranch = new Map<string, { applied: boolean; appliedGroups?: number; reason?: string }>();
 
   for (const runId of runIds) {
-    const result = await payDisbursementsForPeriod(runId, period, actorUserId);
+    const result = await payDisbursementsForPeriod(runId, period, actorUserId, branchId);
     totalPaid += result.paid;
     perRun.push({ payrollRunId: runId, paid: result.paid });
     for (const c of result.cashSync) {
@@ -273,7 +278,7 @@ export async function payAllPendingDisbursements(
   };
 }
 
-/** Lista disbursements pendientes, opcionalmente filtrados por sucursal y período. */
+/** Quincenas pendientes de planillas POSTEADAS (un borrador no se debe todavía), con la línea para mostrar qué se descontó. */
 export async function listPendingDisbursements(
   branchId?: string,
   period?: "FIRST_HALF" | "SECOND_HALF",
@@ -289,10 +294,14 @@ export async function listPendingDisbursements(
       ...(branchId ? { branchId } : {}),
       ...(periodEnum ? { period: periodEnum } : {}),
       status: PayrollDisbursementStatus.PENDING,
+      payrollRun: { status: "POSTED" },
     },
     include: {
       employee: { select: { id: true, fullName: true, position: true } },
       payrollRun: { select: { id: true, year: true, month: true, status: true } },
+      payrollLine: {
+        select: { grossSalary: true, inssLaboral: true, ir: true, loanDeductions: true, firstHalfDeductions: true, firstHalfAbsence: true, absenceDeduction: true, otherDeductions: true },
+      },
     },
     orderBy: [{ scheduledDate: "asc" }, { branchId: "asc" }],
   });

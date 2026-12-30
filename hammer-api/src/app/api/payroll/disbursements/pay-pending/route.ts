@@ -8,7 +8,7 @@ import { payAllPendingDisbursements } from "@/modules/payroll/payroll-disburseme
 
 /**
  * POST /api/payroll/disbursements/pay-pending
- * Body: { period: "FIRST_HALF" | "SECOND_HALF", branchId?: string }
+ * Body: { period: "FIRST_HALF" | "SECOND_HALF", branchId?: string, year?: number, month?: number }
  *
  * Procesamiento masivo del "corte por quincena": paga de una sola vez todas las
  * quincenas pendientes (de todas las corridas POSTED) del período indicado,
@@ -21,14 +21,15 @@ export async function POST(req: NextRequest) {
     await requireCsrf(req, session);
     assertFinanceAccess(session);
 
-    const body = (await req.json()) as { period?: string; branchId?: string };
+    const body = (await req.json()) as { period?: string; branchId?: string; year?: number; month?: number };
     const period =
       body.period === "FIRST_HALF" ? "FIRST_HALF" : body.period === "SECOND_HALF" ? "SECOND_HALF" : null;
     if (!period) {
       return fail("INVALID_INPUT", "El período debe ser 'FIRST_HALF' o 'SECOND_HALF'", 400);
     }
 
-    const result = await payAllPendingDisbursements(period, session.userId, body.branchId || undefined);
+    const month = Number.isInteger(body.year) && Number.isInteger(body.month) ? { year: body.year!, month: body.month! } : undefined;
+    const result = await payAllPendingDisbursements(period, session.userId, body.branchId || undefined, month);
     return ok(result);
   } catch (err: unknown) {
     return toHttpErrorResponse(err);

@@ -497,6 +497,10 @@ function serializeDisbursement(d: MockDisbursement) {
     ...d,
     employee: { id: d.employeeId, fullName: emp?.fullName ?? "—", position: emp?.position ?? "—" },
     payrollRun: { id: "run-2026-07", year: 2026, month: 7, status: "POSTED" },
+    // Lo que Cortes quincenales muestra como descontado: aquí solo INSS/IR (bruto − neto).
+    payrollLine: emp?.isActive
+      ? { grossSalary: Number(emp.monthlySalary), inssLaboral: round2(Number(emp.monthlySalary) - withEstimate(emp).payrollEstimate!.netPay), ir: 0, loanDeductions: 0, firstHalfDeductions: 0, firstHalfAbsence: 0, absenceDeduction: 0, otherDeductions: 0 }
+      : null,
   };
 }
 

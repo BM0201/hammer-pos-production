@@ -67,8 +67,8 @@ function createDisbursementFakeStore(opts: { runStatus?: string } = {}) {
       findUnique: async () => run,
     },
     payrollDisbursement: {
-      findMany: async ({ where }: { where: { payrollRunId: string; period: PayrollDisbursementPeriod; status: PayrollDisbursementStatus } }) =>
-        disbursements.filter((d) => d.payrollRunId === where.payrollRunId && d.period === where.period && d.status === where.status),
+      findMany: async ({ where }: { where: { payrollRunId: string; period: PayrollDisbursementPeriod; status: PayrollDisbursementStatus; branchId?: string } }) =>
+        disbursements.filter((d) => d.payrollRunId === where.payrollRunId && d.period === where.period && d.status === where.status && (!where.branchId || d.branchId === where.branchId)),
       updateMany: async ({ where, data }: { where: { id: string; status: PayrollDisbursementStatus }; data: Record<string, unknown> }) => {
         const row = disbursements.find((d) => d.id === where.id);
         if (!row || row.status !== where.status) return { count: 0 };
@@ -118,6 +118,13 @@ test("una fila ya pagada por OTRA ejecucion concurrente se salta en silencio, la
   assert.deepEqual(result.affectedBranchIds, [BRANCH_B]);
   assert.equal(auditLogs.length, 1, "solo se audita la fila que esta ejecucion realmente pago");
   assert.equal(disbursements[0].paidByUserId, "otro-user", "la fila ya pagada por otro no se toca");
+});
+
+test("con sucursal: de una planilla de todas las sucursales solo se paga esa sucursal", async () => {
+  const { tx, disbursements } = createDisbursementFakeStore();
+  const result = await payDisbursementsForPeriodTx(tx, RUN_ID, "FIRST_HALF", "user-1", BRANCH_A);
+  assert.deepEqual(result.paidIds, ["disb-1"]);
+  assert.equal(disbursements[1].status, "PENDING", "la otra sucursal queda pendiente");
 });
 
 test("corrida no POSTED: rechaza sin tocar ningun desembolso", async () => {
